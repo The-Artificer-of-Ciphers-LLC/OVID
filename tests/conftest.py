@@ -1,6 +1,6 @@
 """Repo-root E2E test conftest — bridges ovid-client and API test infrastructure.
 
-Sets DATABASE_URL and OVID_SECRET_KEY *before* any api module is imported
+Sets DATABASE_URL, OVID_SECRET_KEY, and OVID_ENV *before* any api module is imported
 (per K008: api/app/database.py creates an engine at module scope).
 
 Provides:
@@ -17,6 +17,10 @@ import os
 # ── Env vars MUST be set before any app.* import (K008) ──────────────
 os.environ["DATABASE_URL"] = "sqlite://"
 os.environ.setdefault("OVID_SECRET_KEY", "test-secret-key-for-e2e-tests-32byte")
+# Auth config also requires OVID_ENV at import time (no default). This line is
+# load-bearing: without it every e2e test fails to import once OVID_ENV became
+# required. setdefault keeps any explicitly-exported value intact.
+os.environ.setdefault("OVID_ENV", "development")
 
 import uuid  # noqa: E402
 
@@ -120,4 +124,28 @@ def test_user(db_session: Session) -> User:
 @pytest.fixture()
 def auth_header(test_user: User) -> dict[str, str]:
     token = create_access_token(test_user.id)
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture()
+def second_test_user(db_session: Session) -> User:
+    """A second, distinct contributor — required by the anti-echo VERIFY-02
+    contract (a disc can only be verified by someone other than the
+    original submitter)."""
+    user = User(
+        id=uuid.uuid4(),
+        username="e2e_user_2",
+        email="e2e2@example.com",
+        display_name="E2E User 2",
+        role="contributor",
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    return user
+
+
+@pytest.fixture()
+def second_auth_header(second_test_user: User) -> dict[str, str]:
+    token = create_access_token(second_test_user.id)
     return {"Authorization": f"Bearer {token}"}

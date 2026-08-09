@@ -145,6 +145,7 @@ class TestPipelineRoundTrip:
         synthetic_disc: Disc,
         client: TestClient,
         auth_header: dict[str, str],
+        second_auth_header: dict[str, str],
     ):
         """Fingerprint → POST /v1/disc → GET /v1/disc/{fp} → verify all fields."""
         disc = synthetic_disc
@@ -193,6 +194,30 @@ class TestPipelineRoundTrip:
         assert data["total_discs"] == 1
         assert data["status"] == "unverified"
         assert data["confidence"] == "medium"  # unverified → medium
+
+        # Anti-echo redaction (D-09/D-12): the submitted structural payload
+        # (titles → chapters / main-feature marker / audio+subtitle tracks)
+        # is deliberately withheld while the disc is UNVERIFIED, so a
+        # sockpuppet cannot "confirm" by echoing the first submitter's
+        # upload. Do not "fix" this back to a title count — the disc rows
+        # exist (proven below once verified), they are just not exposed yet.
+        assert data["titles"] == []
+
+        # ── Verify (second, distinct contributor) ──────────────────────
+        # VERIFY-02: a different contributor reproducing the same
+        # structure + release metadata via POST /v1/disc auto-verifies the
+        # disc. The original submitter can never self-confirm (anti-echo
+        # rule), so a second identity is required here.
+        verify_resp = client.post(
+            "/v1/disc", json=payload, headers=second_auth_header
+        )
+        assert verify_resp.status_code == 200, f"Verify failed: {verify_resp.text}"
+        assert verify_resp.json()["status"] == "verified"
+
+        resp = client.get(f"/v1/disc/{disc.fingerprint}")
+        assert resp.status_code == 200, f"Post-verify lookup failed: {resp.text}"
+        data = resp.json()
+        assert data["status"] == "verified"
 
         # Titles: VTS1 has 1 PGC, VTS2 has 2 PGCs → 3 titles total
         titles = data["titles"]
