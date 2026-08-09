@@ -28,7 +28,7 @@ OVID is an open, community-driven database that identifies physical DVD, Blu-ray
 
 - Python 3.12 (CI), `>=3.9` supported — API server (`api/`) and disc-fingerprinting client (`ovid-client/`)
 - TypeScript — web frontend (`web/`), Next.js 16 App Router
-- Shell scripts — `arm/entrypoint_wrapper.sh`, `arm/start_arm_container.sh` (Automatic Ripping Machine integration)
+- Shell scripts — `arm/entrypoint_wrapper.sh` (Automatic Ripping Machine integration; the container itself is managed by `docker-compose.arm.yml`)
 - Bash/YAML — CI workflows in `.github/workflows/`
 
 ## Runtime
