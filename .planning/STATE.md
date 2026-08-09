@@ -31,8 +31,8 @@ Phase: 07 (web-ui-production-readiness) — EXECUTING
 Current Phase Name: web-ui-production-readiness
 Plan: 8 of 8
 Status: Phase complete — ready for verification
-Last activity: 2026-07-08
-Last Activity Description: Phase 07 execution started; quick task 260707-u7v (sync docs/deployment.md Staging section with live D-06 deploy) completed 2026-07-08
+Last activity: 2026-08-09
+Last Activity Description: Completed quick task 260809-c6v: ARM container moved to Docker Compose (`ovid-arm` project) and refreshed to the 2026-08-09 upstream image on holodeck; vendored identify_original.py resynced and ARM's database migrated to head
 
 Progress: [███░░░░░░░] 38%
 
@@ -200,6 +200,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|--------------|------|--------|-----------|
 | 260707-u7v | Sync deployment.md staging section with live D-06 deploy | 2026-07-08 | bdd705d | [260707-u7v-staging-deploy-doc-sync](./quick/260707-u7v-staging-deploy-doc-sync/) |
+| 260809-c6v | Move ARM container to Docker Compose and refresh to latest upstream image | 2026-08-09 | 23a287c | [260809-c6v-move-arm-container-to-docker-compose-and](./quick/260809-c6v-move-arm-container-to-docker-compose-and/) |
 
 ## Deferred Items
 
