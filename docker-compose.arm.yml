@@ -1,0 +1,132 @@
+# Automatic Ripping Machine (ARM) with OVID integration.
+#
+#   docker compose -f docker-compose.arm.yml up -d
+#
+# This is a STANDALONE Compose project (`ovid-arm`) — not an override of
+# docker-compose.yml. It is deliberately decoupled from the ovid / ovid-prod
+# projects so that:
+#   * `docker compose down` on the API stack can never kill a rip in progress,
+#   * ARM can be redeployed without touching the API/web/db deployment, and
+#   * hosts without an optical drive never have to parse a service that
+#     demands /dev/sr0 and --privileged.
+#
+# ARM reaches the OVID API over the API stack's network, joined below as an
+# EXTERNAL network — Compose will not create it. Bring the OVID stack up first.
+#
+# ── OPERATOR SETUP ────────────────────────────────────────────────────────
+# See docs/arm-integration.md ("Deploying the OVID shim into ARM") for the
+# full procedure. In short, stage these into ${ARM_OVID_DIR} on the host:
+#
+#   arm/identify_ovid.py
+#   arm/identify.py
+#   arm/identify_original.py     (extracted from the ARM image — see docs)
+#   arm/entrypoint_wrapper.sh    (must be mode 755; Compose cannot chmod a mount)
+#   ovid_client-<version>-py3-none-any.whl
+#
+# Every OVID mount below sets `create_host_path: false`, so a missing or
+# misnamed source aborts `up` with a clear error instead of Docker silently
+# creating a directory in its place and ARM failing weirdly at rip time.
+# ──────────────────────────────────────────────────────────────────────────
+
+name: ovid-arm
+
+services:
+
+  arm:
+    # Intentionally unpinned: ARM ships no stable version tags worth tracking,
+    # and the integration surface we depend on is one function (identify(job)).
+    # Refresh with an explicit `pull` — see docs/arm-integration.md. When you
+    # do, re-extract identify_original.py from the new image in the same pass;
+    # it is mounted OVER the image's identify.py, so a stale copy silently
+    # negates the upgrade and runs old code against new internals.
+    image: automaticrippingmachine/automatic-ripping-machine:latest
+    container_name: arm-rippers
+    # `unless-stopped`, not `always`: matches the rest of the OVID stack, and
+    # keeps a deliberately-stopped ripper stopped across daemon restarts.
+    restart: unless-stopped
+
+    # ARM drives the optical hardware directly (MakeMKV, libdvdread, eject).
+    privileged: true
+    cpuset: "${ARM_CPUSET:-2-7}"
+
+    devices:
+      - "${ARM_OPTICAL_DEVICE:-/dev/sr0}:${ARM_OPTICAL_DEVICE:-/dev/sr0}"
+
+    ports:
+      # ARM web UI on the LAN.
+      - "${ARM_UI_PORT:-8080}:8080"
+
+    environment:
+      # ── ARM ──
+      ARM_UID: "${ARM_UID:-1001}"
+      ARM_GID: "${ARM_GID:-1002}"
+      TZ: "${TZ:-Etc/UTC}"
+      # ── OVID ──
+      OVID_ENABLED: "${OVID_ENABLED:-true}"
+      # Service-discovery name on the joined OVID network.
+      OVID_API_URL: "${OVID_API_URL:-http://ovid-prod-api:8000}"
+      OVID_API_TOKEN: "${OVID_API_TOKEN:-}"
+
+    networks:
+      - ovid
+
+    volumes:
+      # ── ARM standard mounts ──
+      - type: bind
+        source: "${ARM_HOME:-/home/arm}"
+        target: /home/arm
+      - type: bind
+        source: "${ARM_MUSIC_DIR:-/home/arm/music}"
+        target: /home/arm/music
+      - type: bind
+        source: "${ARM_LOGS_DIR:-/home/arm/logs}"
+        target: /home/arm/logs
+      - type: bind
+        source: "${ARM_MEDIA_DIR:-/home/arm/media}"
+        target: /home/arm/media
+      - type: bind
+        source: "${ARM_CONFIG_DIR:-/home/arm/config}"
+        target: /etc/arm/config
+
+      # ── OVID integration overlays ──
+      # create_host_path: false → fail loudly on a missing source rather than
+      # letting Docker materialize a directory where a .py file belongs.
+      - type: bind
+        source: "${ARM_OVID_DIR:-/home/arm/ovid}/identify_ovid.py"
+        target: /opt/arm/arm/ripper/identify_ovid.py
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${ARM_OVID_DIR:-/home/arm/ovid}/identify.py"
+        target: /opt/arm/arm/ripper/identify.py
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${ARM_OVID_DIR:-/home/arm/ovid}/identify_original.py"
+        target: /opt/arm/arm/ripper/identify_original.py
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${ARM_OVID_DIR:-/home/arm/ovid}/entrypoint_wrapper.sh"
+        target: /entrypoint_wrapper.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${ARM_OVID_DIR:-/home/arm/ovid}/${OVID_CLIENT_WHEEL:-ovid_client-0.1.0-py3-none-any.whl}"
+        target: "/home/arm/ovid/${OVID_CLIENT_WHEEL:-ovid_client-0.1.0-py3-none-any.whl}"
+        read_only: true
+        bind:
+          create_host_path: false
+
+    # The wrapper installs ovid-client from the wheel, verifies the
+    # identify_original.py backup, then execs ARM's own init.
+    entrypoint: /entrypoint_wrapper.sh
+    command: /sbin/my_init
+
+networks:
+  ovid:
+    external: true
+    # The OVID API stack's network. Compose project `ovid-prod` creates
+    # `ovid-prod_default`; override for a dev/staging stack or a custom network.
+    name: "${OVID_NETWORK:-ovid-prod_default}"
