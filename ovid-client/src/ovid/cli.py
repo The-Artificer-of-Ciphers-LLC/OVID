@@ -629,6 +629,22 @@ def _build_bd_submit_payload(
             longest_dur = dur
             longest_idx = i
 
+    # Attempt bdmt parsing for disc title and per-title names
+    # (D-08: silent skip on missing). Runs before the titles loop so
+    # title_names can annotate playlists with display_name.
+    disc_title = None
+    title_names: dict[str, str] = {}
+    try:
+        meta_dir = Path(bd_disc.reader.meta_path())
+        bdmt_path = find_bdmt_file(meta_dir, region_code=region_code)
+        if bdmt_path is not None:
+            bdmt_data = parse_bdmt(bdmt_path)
+            if bdmt_data is not None:
+                disc_title = bdmt_data.get("disc_title")
+                title_names = bdmt_data.get("title_names", {})
+    except (AttributeError, OSError):
+        pass
+
     for i, pl in enumerate(bd_disc.playlists):
         total_duration = sum(pi.duration_seconds for pi in pl.play_items)
         chapter_count = len([m for m in pl.chapter_marks if m.mark_type == 1])
@@ -650,7 +666,7 @@ def _build_bd_submit_payload(
                 "language_code": stream.language,
             })
 
-        titles.append({
+        title_entry: dict = {
             "title_index": title_index,
             "is_main_feature": (i == longest_idx),
             "duration_secs": total_duration,
@@ -658,20 +674,16 @@ def _build_bd_submit_payload(
             "audio_tracks": audio_tracks,
             "subtitle_tracks": subtitle_tracks,
             "chapters": chapters,
-        })
+        }
+        # Per-title bdmt name (CHAP-10): matched case-insensitively against
+        # the playlist's source MPLS filename; truncated to the
+        # DiscTitle.display_name String(200) column width. No hit → no key.
+        if getattr(pl, "mpls_name", None):
+            bdmt_name = title_names.get(pl.mpls_name.lower())
+            if bdmt_name:
+                title_entry["display_name"] = bdmt_name[:200]
+        titles.append(title_entry)
         title_index += 1
-
-    # Attempt bdmt parsing for disc title (D-08: silent skip on missing)
-    disc_title = None
-    try:
-        meta_dir = Path(bd_disc.reader.meta_path())
-        bdmt_path = find_bdmt_file(meta_dir, region_code=region_code)
-        if bdmt_path is not None:
-            bdmt_data = parse_bdmt(bdmt_path)
-            if bdmt_data is not None:
-                disc_title = bdmt_data.get("disc_title")
-    except (AttributeError, OSError):
-        pass
 
     release: dict = {
         "title": title,

@@ -10,6 +10,7 @@ Usage::
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from dataclasses import dataclass, field
 
@@ -93,7 +94,11 @@ class BDDisc:
             try:
                 data = reader.read_mpls(fname)
                 pl = parse_mpls(data)
-                parsed_playlists.append((fname, pl))
+                # Stamp the source filename so playlists keep it past the
+                # tuple-unpack assignments below (bdmt title matching needs
+                # it). build_bd_canonical_string never reads mpls_name, so
+                # the fingerprint stays byte-identical.
+                parsed_playlists.append((fname, dataclasses.replace(pl, mpls_name=fname)))
             except (ValueError, OSError) as exc:
                 logger.warning("Skipping malformed MPLS %s: %s", fname, exc)
                 continue
