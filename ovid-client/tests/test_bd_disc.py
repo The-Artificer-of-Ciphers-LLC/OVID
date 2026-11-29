@@ -227,6 +227,38 @@ class TestBDDiscTier2:
         parts = disc.canonical_string.split("|")
         assert parts[1] == "2"
 
+    def test_playlists_expose_mpls_name(self, tmp_path):
+        """BDDisc playlists carry their source MPLS filename; fingerprint stable.
+
+        mpls_name plumbing (03-04 Task 3) must not alter the Tier 2 structure
+        hash: the fingerprint constant below was captured with the same
+        fixture BEFORE the mpls_name source change.
+        """
+        # Captured pre-change: bd2-6c9d906728fd48445d2c38cb459f389c48824700
+        PREVIOUS_FINGERPRINT = "bd2-6c9d906728fd48445d2c38cb459f389c48824700"
+        PREVIOUS_CANONICAL = (
+            "OVID-BD-2|2|1:180:5:AC3+eng+6:eng|1:120:5:AC3+eng+6:eng"
+        )
+
+        root = _make_bd_dir(
+            tmp_path,
+            mpls_files={
+                "00001.mpls": _make_long_playlist(duration_seconds=120.0),
+                "00002.mpls": _make_long_playlist(duration_seconds=180.0),
+            },
+        )
+
+        disc = BDDisc.from_path(str(root))
+
+        # Fingerprint stability: identical to the pre-change values
+        assert disc.fingerprint == PREVIOUS_FINGERPRINT
+        assert disc.canonical_string == PREVIOUS_CANONICAL
+
+        # Every exposed playlist knows its source filename
+        assert len(disc.playlists) == 2
+        names = sorted(pl.mpls_name for pl in disc.playlists)
+        assert names == ["00001.mpls", "00002.mpls"]
+
 
 # ===================================================================
 # Negative / error path tests

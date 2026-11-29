@@ -586,3 +586,72 @@ class TestBdmtPayload:
         payload = mock_client.submit.call_args[0][0]
         assert payload["region_code"] == "B"
         assert "disc_label" not in payload  # no bdmt present → silent skip
+
+    def test_bd_submit_payload_display_names(self, tmp_path) -> None:
+        """bdmt title_names land on matching titles' display_name (CHAP-10).
+
+        Matching is case-insensitive against the playlist's mpls_name; the
+        unmatched title gains no display_name key; an oversized (>200 char)
+        XML track name arrives truncated to 200 (String(200) column).
+        """
+        from ovid.cli import _build_bd_submit_payload
+        from ovid.mpls_parser import ChapterMark, MplsHeader, MplsPlaylist, PlayItem
+
+        def _pl(name: str) -> MplsPlaylist:
+            return MplsPlaylist(
+                header=MplsHeader(version="0200", playlist_start=40, mark_start=100),
+                play_items=[PlayItem(clip_id="00001", in_time=0, out_time=45000 * 120, duration_seconds=120.0)],
+                audio_streams=[],
+                subtitle_streams=[],
+                chapter_marks=[
+                    ChapterMark(mark_type=1, play_item_ref=0, timestamp=0, duration_seconds=0.0),
+                ],
+                mpls_name=name,
+            )
+
+        long_name = "L" * 250
+        xml_content = f"""\
+<?xml version="1.0" encoding="UTF-8"?>
+<disclib xmlns="urn:BDA:bdmv;discinfo" xmlns:di="urn:BDA:bdmv;discinfo">
+  <di:discinfo>
+    <di:title>
+      <di:name>Disc With Names</di:name>
+    </di:title>
+    <di:albumInfo>
+      <di:album>
+        <di:trackInfo>
+          <di:track di:name="Main Feature"><di:file di:name="00000.mpls"/></di:track>
+          <di:track di:name="{long_name}"><di:file di:name="00001.mpls"/></di:track>
+        </di:trackInfo>
+      </di:album>
+    </di:albumInfo>
+  </di:discinfo>
+</disclib>
+"""
+        dl_dir = tmp_path / "META" / "DL"
+        dl_dir.mkdir(parents=True)
+        (dl_dir / "bdmt_eng.xml").write_text(xml_content)
+
+        bd_disc = MagicMock()
+        bd_disc.fingerprint = "bd2-names-test"
+        bd_disc.format_type = "bluray"
+        # Second playlist uses an uppercase extension: lookup is case-insensitive
+        bd_disc.playlists = [_pl("00000.mpls"), _pl("00001.MPLS"), _pl("00002.mpls")]
+        bd_disc.reader = MagicMock()
+        bd_disc.reader.meta_path.return_value = str(dl_dir)
+
+        payload = _build_bd_submit_payload(
+            bd_disc=bd_disc,
+            title="Test",
+            year=2021,
+            tmdb_id=None,
+            imdb_id="",
+            edition_name=None,
+            disc_number=1,
+            total_discs=1,
+        )
+
+        titles = payload["titles"]
+        assert titles[0]["display_name"] == "Main Feature"
+        assert titles[1]["display_name"] == "L" * 200  # truncated to String(200)
+        assert "display_name" not in titles[2]
