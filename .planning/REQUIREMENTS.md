@@ -44,16 +44,16 @@ Requirements for the 0.3.0 milestone. Each maps to roadmap phases.
 
 ### Chapter Names
 
-- [ ] **CHAP-01**: New `disc_chapters` table (disc_title_id, chapter_index, name, start_time_secs) with unique constraint on (disc_title_id, chapter_index)
-- [ ] **CHAP-02**: `ChapterResponse` and `ChapterCreate` Pydantic schemas
-- [ ] **CHAP-03**: `POST /v1/disc` accepts chapter data in title submissions (default empty list, backward-compatible)
-- [ ] **CHAP-04**: `GET /v1/disc/{fingerprint}` returns chapter data eagerly loaded with titles
-- [ ] **CHAP-05**: Sync feed schemas include chapter data so mirrors stay current
-- [ ] **CHAP-06**: Web UI disc detail page shows chapter names under each title when present
-- [ ] **CHAP-07**: Web UI submission form has optional chapter name entry per title (expandable section)
-- [ ] **CHAP-08**: CLI `ovid submit` wizard offers optional chapter name step
-- [ ] **CHAP-09**: Blu-ray fingerprinting extracts MPLS chapter timestamps (start_time_secs) during scan
-- [ ] **CHAP-10**: Blu-ray fingerprinting parses `bdmt_*.xml` for disc title and title names when present
+- [x] **CHAP-01**: New `disc_chapters` table (disc_title_id, chapter_index, name, start_time_secs) with unique constraint on (disc_title_id, chapter_index)
+- [x] **CHAP-02**: `ChapterResponse` and `ChapterCreate` Pydantic schemas
+- [x] **CHAP-03**: `POST /v1/disc` accepts chapter data in title submissions (default empty list, backward-compatible)
+- [x] **CHAP-04**: `GET /v1/disc/{fingerprint}` returns chapter data eagerly loaded with titles
+- [x] **CHAP-05**: Sync feed schemas include chapter data so mirrors stay current
+- [x] **CHAP-06**: Web UI disc detail page shows chapter names under each title when present
+- [x] **CHAP-07**: Web UI submission form has optional chapter name entry per title (expandable section)
+- [x] **CHAP-08**: CLI `ovid submit` wizard offers optional chapter name step
+- [x] **CHAP-09**: Blu-ray fingerprinting extracts MPLS chapter timestamps (start_time_secs) during scan
+- [x] **CHAP-10**: Blu-ray fingerprinting parses `bdmt_*.xml` for disc title and title names when present
 
 ### Sync and Mirror Hardening
 
@@ -178,16 +178,16 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SET-06 | Phase 2 | Pending |
 | SET-07 | Phase 2 | Pending |
 | SET-08 | Phase 2 | Pending |
-| CHAP-01 | Phase 3 | Pending |
-| CHAP-02 | Phase 3 | Pending |
-| CHAP-03 | Phase 3 | Pending |
-| CHAP-04 | Phase 3 | Pending |
-| CHAP-05 | Phase 3 | Pending |
-| CHAP-06 | Phase 3 | Pending |
-| CHAP-07 | Phase 3 | Pending |
-| CHAP-08 | Phase 3 | Pending |
-| CHAP-09 | Phase 3 | Pending |
-| CHAP-10 | Phase 3 | Pending |
+| CHAP-01 | Phase 3 | Complete |
+| CHAP-02 | Phase 3 | Complete |
+| CHAP-03 | Phase 3 | Complete |
+| CHAP-04 | Phase 3 | Complete |
+| CHAP-05 | Phase 3 | Complete |
+| CHAP-06 | Phase 3 | Complete |
+| CHAP-07 | Phase 3 | Complete |
+| CHAP-08 | Phase 3 | Complete |
+| CHAP-09 | Phase 3 | Complete |
+| CHAP-10 | Phase 3 | Complete |
 | SYNC-01 | Phase 4 | Pending |
 | SYNC-02 | Phase 4 | Pending |
 | SYNC-03 | Phase 4 | Pending |

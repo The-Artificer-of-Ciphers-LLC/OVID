@@ -14,7 +14,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [ ] **Phase 1: Security Hardening & Infrastructure** - Fix all P0 security bugs, auth flow, and rate limiting before any public exposure
 - [ ] **Phase 2: Multi-Disc Set Support** - API and data model for box sets and multi-disc releases
-- [ ] **Phase 3: Chapter Name Data** - Chapter metadata table, API surface, and Blu-ray extraction
+- [x] **Phase 3: Chapter Name Data** - Chapter metadata table, API surface, and Blu-ray extraction (completed 2026-11-29)
 - [ ] **Phase 4: Sync Protocol & Mirror Hardening** - Snapshot generation, integrity verification, and mirror bootstrap
 - [ ] **Phase 5: CLI Scanner Tool** - Three-mode scanner for database seeding and PyPI publication
 - [ ] **Phase 6: Web UI Completeness** - Surface all v0.3.0 features on www.oviddb.org
@@ -66,13 +66,14 @@ Plans:
   2. Blu-ray fingerprinting extracts MPLS chapter timestamps and bdmt_*.xml disc/title names when present
   3. Sync feed includes chapter data so mirrors receive chapter metadata
   4. Web UI shows chapter names under each title on the disc detail page
-**Plans:** 3 plans
+**Plans:** 4/4 plans complete
 **UI hint**: yes
 
 Plans:
 - [x] 03-01-PLAN.md — DiscChapter model, schemas, migration, submit/lookup/sync chapter integration (API layer)
 - [x] 03-02-PLAN.md — MPLS chapter extraction, bdmt parser, DVD IFO timestamps, CLI chapter payload (Client extraction)
-- [ ] 03-03-PLAN.md — ChapterList display, ChapterEditor entry, DiscStructure/SubmitForm integration (Web UI)
+- [x] 03-03-PLAN.md — ChapterList display, ChapterEditor entry, DiscStructure/SubmitForm integration (Web UI)
+- [x] 03-04-PLAN.md — Gap closure: bdmt disc_title→disc_label, per-title names→display_name, --region pass-through (CHAP-10)
 
 ### Phase 4: Sync Protocol & Mirror Hardening
 **Goal**: Self-hosted mirrors can bootstrap from a snapshot and stay current with integrity-verified incremental syncs
@@ -161,7 +162,7 @@ Phases 4 and 5 can execute in parallel (sync and CLI have no mutual deps).
 |-------|----------------|--------|-----------|
 | 1. Security Hardening & Infrastructure | 0/3 | Planned | - |
 | 2. Multi-Disc Set Support | 0/3 | Planned | - |
-| 3. Chapter Name Data | 0/3 | Planned | - |
+| 3. Chapter Name Data | 4/4 | Complete    | 2026-11-29 |
 | 4. Sync Protocol & Mirror Hardening | 0/2 | Not started | - |
 | 5. CLI Scanner Tool | 0/2 | Not started | - |
 | 6. Web UI Completeness | 0/3 | Not started | - |
