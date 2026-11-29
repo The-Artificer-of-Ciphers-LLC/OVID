@@ -429,3 +429,160 @@ class TestChapterPayloads:
         )
         assert "titles" in payload
         assert len(payload["titles"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# bdmt disc_label / region_code in BD submit payloads (gap G1 / IN-01, IN-02)
+# ---------------------------------------------------------------------------
+
+_BDMT_DISCINFO_XML = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<disclib xmlns="urn:BDA:bdmv;discinfo">
+  <di:discinfo xmlns:di="urn:BDA:bdmv;discinfo">
+    <di:title>
+      <di:name>The Test Movie Disc</di:name>
+    </di:title>
+  </di:discinfo>
+</disclib>
+"""
+
+
+def _make_bd_mock_with_playlist(meta_dir: str) -> MagicMock:
+    """Mock bd_disc with one playlist whose reader reports *meta_dir*."""
+    from ovid.mpls_parser import ChapterMark, MplsHeader, MplsPlaylist, PlayItem
+
+    pl = MplsPlaylist(
+        header=MplsHeader(version="0200", playlist_start=40, mark_start=100),
+        play_items=[PlayItem(clip_id="00001", in_time=0, out_time=45000 * 120, duration_seconds=120.0)],
+        audio_streams=[],
+        subtitle_streams=[],
+        chapter_marks=[
+            ChapterMark(mark_type=1, play_item_ref=0, timestamp=0, duration_seconds=0.0),
+        ],
+    )
+    bd_disc = MagicMock()
+    bd_disc.fingerprint = "bd2-label-test"
+    bd_disc.format_type = "bluray"
+    bd_disc.playlists = [pl]
+    bd_disc.reader = MagicMock()
+    bd_disc.reader.meta_path.return_value = meta_dir
+    return bd_disc
+
+
+class TestBdmtPayload:
+    """Parsed bdmt metadata reaches the BD submit payload (gap G1)."""
+
+    def test_bd_submit_payload_includes_disc_label(self, tmp_path) -> None:
+        """Parsed bdmt disc_title lands in payload['disc_label'] (IN-01)."""
+        from ovid.cli import _build_bd_submit_payload
+
+        dl_dir = tmp_path / "META" / "DL"
+        dl_dir.mkdir(parents=True)
+        (dl_dir / "bdmt_eng.xml").write_text(_BDMT_DISCINFO_XML)
+
+        bd_disc = _make_bd_mock_with_playlist(str(dl_dir))
+        payload = _build_bd_submit_payload(
+            bd_disc=bd_disc,
+            title="User Chosen Title",
+            year=2021,
+            tmdb_id=None,
+            imdb_id="",
+            edition_name=None,
+            disc_number=1,
+            total_discs=1,
+        )
+
+        assert payload["disc_label"] == "The Test Movie Disc"
+        # disc_title must never override the user's release title choice
+        assert payload["release"]["title"] == "User Chosen Title"
+
+    def test_bd_submit_payload_region_passed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """--region reaches find_bdmt_file and the payload (IN-02 / D-09)."""
+        import ovid.bdmt_parser as bdmt_parser
+
+        from ovid.cli import _build_bd_submit_payload
+
+        calls: list[dict] = []
+
+        def fake_find_bdmt_file(meta_dir, region_code=None):
+            calls.append({"meta_dir": meta_dir, "region_code": region_code})
+            return None
+
+        monkeypatch.setattr(bdmt_parser, "find_bdmt_file", fake_find_bdmt_file)
+
+        bd_disc = _make_bd_mock_with_playlist("/nonexistent/META/DL")
+        payload = _build_bd_submit_payload(
+            bd_disc=bd_disc,
+            title="Test",
+            year=2021,
+            tmdb_id=None,
+            imdb_id="",
+            edition_name=None,
+            disc_number=1,
+            total_discs=1,
+            region_code="C",
+        )
+
+        assert len(calls) == 1
+        assert calls[0]["region_code"] == "C"
+        assert payload["region_code"] == "C"
+
+    def test_bd_submit_payload_no_region_no_disc_label(self) -> None:
+        """No bdmt and no --region: no disc_label/region_code keys, no error (D-08)."""
+        from ovid.cli import _build_bd_submit_payload
+
+        bd_disc = _make_bd_mock_with_playlist("/nonexistent/META/DL")
+        payload = _build_bd_submit_payload(
+            bd_disc=bd_disc,
+            title="Test",
+            year=2021,
+            tmdb_id=None,
+            imdb_id="",
+            edition_name=None,
+            disc_number=1,
+            total_discs=1,
+        )
+
+        assert "disc_label" not in payload
+        assert "region_code" not in payload
+
+    def test_submit_accepts_region_flag(self, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Entry-point leg: --region B flows through the wizard into the payload.
+
+        Uses a REAL Tier-2 BDDisc (a MagicMock cannot satisfy the
+        isinstance(disc, BDDisc) dispatch in _build_submit_payload). Its real
+        reader's meta_path() points at a nonexistent BDMV/META/DL, so the
+        bdmt lookup silent-skips (D-08).
+        """
+        from conftest_bd import make_mpls_file
+
+        from ovid.bd_disc import BDDisc
+
+        playlist_dir = tmp_path / "BDMV" / "PLAYLIST"
+        playlist_dir.mkdir(parents=True)
+        mpls = make_mpls_file(
+            play_items=[{"clip_id": "00001", "in_time": 0.0, "out_time": 7200.0}],
+            chapter_marks=[{"mark_type": 1, "play_item_ref": 0, "timestamp": 0.0}],
+        )
+        (playlist_dir / "00001.mpls").write_bytes(mpls)
+        disc = BDDisc.from_path(str(tmp_path))
+
+        monkeypatch.delenv("TMDB_API_KEY", raising=False)
+        mock_client = MagicMock()
+        mock_client.submit.return_value = {"status": "pending"}
+
+        with patch("ovid.cli._open_disc", return_value=disc), patch(
+            "ovid.client.OVIDClient", return_value=mock_client
+        ):
+            runner = CliRunner()
+            # Input: title, year, edition (blank), disc#, total, set N
+            result = runner.invoke(
+                main,
+                ["submit", "/dev/bluray", "--token", "tok", "--region", "B"],
+                input="The Matrix\n1999\n\n1\n1\nN\n",
+            )
+
+        assert result.exit_code == 0, result.output
+        payload = mock_client.submit.call_args[0][0]
+        assert payload["region_code"] == "B"
+        assert "disc_label" not in payload  # no bdmt present → silent skip

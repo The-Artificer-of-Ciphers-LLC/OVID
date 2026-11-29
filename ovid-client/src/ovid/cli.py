@@ -67,7 +67,15 @@ def lookup(fingerprint: str, api_url: str | None, token: str | None) -> None:
 @click.argument("path")
 @click.option("--api-url", default=None, help="OVID API base URL.")
 @click.option("--token", default=None, help="Bearer token for API auth.")
-def submit(path: str, api_url: str | None, token: str | None) -> None:
+@click.option(
+    "--region",
+    type=click.Choice(["A", "B", "C"], case_sensitive=False),
+    default=None,
+    help="Disc region code; selects the bdmt language variant for Blu-rays (D-09).",
+)
+def submit(
+    path: str, api_url: str | None, token: str | None, region: str | None
+) -> None:
     """Submit disc metadata to the OVID database via an interactive wizard.
 
     PATH may be a VIDEO_TS folder, an ISO image, or a block device.
@@ -229,6 +237,7 @@ def submit(path: str, api_url: str | None, token: str | None) -> None:
         edition_name=edition_name or None,
         disc_number=disc_number,
         total_discs=total_discs,
+        region_code=region,
     )
     if disc_set_id:
         payload["disc_set_id"] = disc_set_id
@@ -477,6 +486,7 @@ def _build_submit_payload(
     edition_name: str | None,
     disc_number: int,
     total_discs: int,
+    region_code: str | None = None,
 ) -> dict:
     """Build the POST /v1/disc JSON payload from Disc or BDDisc structure."""
     from ovid.bd_disc import BDDisc
@@ -491,6 +501,7 @@ def _build_submit_payload(
             edition_name=edition_name,
             disc_number=disc_number,
             total_discs=total_discs,
+            region_code=region_code,
         )
 
     return _build_dvd_submit_payload(
@@ -593,6 +604,7 @@ def _build_bd_submit_payload(
     edition_name: str | None,
     disc_number: int,
     total_discs: int,
+    region_code: str | None = None,
 ) -> dict:
     """Build the POST /v1/disc JSON payload from BDDisc structure.
 
@@ -653,7 +665,7 @@ def _build_bd_submit_payload(
     disc_title = None
     try:
         meta_dir = Path(bd_disc.reader.meta_path())
-        bdmt_path = find_bdmt_file(meta_dir)
+        bdmt_path = find_bdmt_file(meta_dir, region_code=region_code)
         if bdmt_path is not None:
             bdmt_data = parse_bdmt(bdmt_path)
             if bdmt_data is not None:
@@ -681,6 +693,15 @@ def _build_bd_submit_payload(
     }
     if edition_name:
         payload["edition_name"] = edition_name
+
+    # Disc-printed name from bdmt_*.xml (IN-01): the API's existing
+    # Disc.disc_label field. Truncate to the String(100) column width.
+    # Silent skip when absent (D-08). Never overrides release["title"],
+    # which is the user's TMDB/manual choice.
+    if disc_title:
+        payload["disc_label"] = disc_title[:100]
+    if region_code:
+        payload["region_code"] = region_code
 
     return payload
 
