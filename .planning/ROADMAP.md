@@ -15,7 +15,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Security Hardening & Infrastructure** - Fix all P0 security bugs, auth flow, and rate limiting before any public exposure (completed 2026-11-29)
 - [x] **Phase 2: Multi-Disc Set Support** - API and data model for box sets and multi-disc releases (completed 2026-11-29)
 - [x] **Phase 3: Chapter Name Data** - Chapter metadata table, API surface, and Blu-ray extraction (completed 2026-11-29)
-- [ ] **Phase 4: Sync Protocol & Mirror Hardening** - Snapshot generation, integrity verification, and mirror bootstrap
+- [x] **Phase 4: Sync Protocol & Mirror Hardening** - Snapshot generation, integrity verification, and mirror bootstrap (completed 2026-11-30)
 - [ ] **Phase 5: CLI Scanner Tool** - Three-mode scanner for database seeding and PyPI publication
 - [ ] **Phase 6: Web UI Completeness** - Surface all v0.3.0 features on www.oviddb.org
 - [ ] **Phase 7: Documentation** - Self-hosting guide, sync spec, governance, and moderation docs
@@ -84,7 +84,7 @@ Plans:
   2. Diff sync rejects out-of-order sequence numbers and retries transient failures with exponential backoff
   3. All sync-tracked tables appear in the sync feed (chapters nested under their disc per Phase 3 D-06)
   4. Monthly CC0 database dump is published and downloadable
-**Plans**: 7/8 plans executed, waves 1–4 (W1: 01 · W2: 02 ∥ 03 ∥ 05 ∥ 08 · W3: 04 · W4: 06 ∥ 07)
+**Plans**: 8/8 plans complete, waves 1–4 (W1: 01 · W2: 02 ∥ 03 ∥ 05 ∥ 08 · W3: 04 · W4: 06 ∥ 07)
 
 Plans:
 - [x] 04-01-PLAN.md — Tracer: snapshot→bootstrap end-to-end + locked v1 wire contract (nested disc_set, protocol_version, compressed-bytes hash gates)
@@ -93,7 +93,7 @@ Plans:
 - [x] 04-04-PLAN.md — Bootstrap hardening: Range resume, staleness refusal, UA/install-uuid, dead-man pings, parity freeze
 - [x] 04-05-PLAN.md — Hosting: behind-edge Caddyfile (auto_https off), compose services, redshirt vhost artifact, edge human-verify checkpoint
 - [x] 04-06-PLAN.md — docs/sync-spec.md normative v1 + spec-vs-schema pass + D-16 REQUIREMENTS/ROADMAP amendment
-- [ ] 04-07-PLAN.md — Ops cutover checkpoints: holodeck crontab, healthchecks checks, live bootstrap rehearsal
+- [x] 04-07-PLAN.md — Ops cutover checkpoints: holodeck crontab, healthchecks checks, live bootstrap rehearsal
 - [x] 04-08-PLAN.md — Legacy retirement: delete root dump_cc0.py + cc0-dump.yml workflow (T-04-04 credential rotation note), docs rewrite
 
 ### Phase 5: CLI Scanner Tool
@@ -169,7 +169,7 @@ Phases 4 and 5 can execute in parallel (sync and CLI have no mutual deps).
 | 1. Security Hardening & Infrastructure | 3/3 | Complete    | 2026-11-29 |
 | 2. Multi-Disc Set Support | 3/3 | Complete    | 2026-11-29 |
 | 3. Chapter Name Data | 4/4 | Complete    | 2026-11-29 |
-| 4. Sync Protocol & Mirror Hardening | 7/8 | In Progress | - |
+| 4. Sync Protocol & Mirror Hardening | 8/8 | Complete    | 2026-11-30 |
 | 5. CLI Scanner Tool | 0/2 | Not started | - |
 | 6. Web UI Completeness | 0/3 | Not started | - |
 | 7. Documentation | 0/1 | Not started | - |

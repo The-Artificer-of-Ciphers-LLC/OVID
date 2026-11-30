@@ -63,7 +63,7 @@ Requirements for the 0.3.0 milestone. Each maps to roadmap phases.
 - [x] **SYNC-04**: Diff sync verifies monotonic sequence numbers and rejects out-of-order records
 - [x] **SYNC-05**: Sync daemon retries with exponential backoff on transient failures
 - [x] **SYNC-06**: All sync-tracked tables appear in the sync feed (chapters nested under their disc per Phase 3 D-06)
-- [ ] **SYNC-07**: Snapshots hosted at snapshots.oviddb.org (static file serving)
+- [ ] **SYNC-07**: Snapshots hosted at snapshots.oviddb.org (static file serving) — *code shipped; live URL pending owner UAT Gap 1 (edge cutover, 04-HUMAN-UAT.md)*
 - [x] **SYNC-08**: Monthly CC0 database dump published (PostgreSQL dump + NDJSON)
 
 ### CLI Scanner Tool
@@ -194,7 +194,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SYNC-04 | Phase 4 | Complete |
 | SYNC-05 | Phase 4 | Complete |
 | SYNC-06 | Phase 4 | Complete |
-| SYNC-07 | Phase 4 | Pending |
+| SYNC-07 | Phase 4 | Pending (owner UAT Gap 1) |
 | SYNC-08 | Phase 4 | Complete |
 | CLI-01 | Phase 5 | Pending |
 | CLI-02 | Phase 5 | Pending |

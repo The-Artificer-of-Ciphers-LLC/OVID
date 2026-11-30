@@ -1,8 +1,8 @@
 ---
 phase: 04-sync-protocol-mirror-hardening
 verified: 2026-11-30T14:56:58Z
-status: human_needed
-score: 4/4 must-haves verified (code side; live-publication clauses in human_verification)
+status: passed
+score: 4/4 must-haves verified (code side; live-publication clauses dispositioned in 04-HUMAN-UAT.md — owner approval on record 2026-11-30, close-with-deferred-UAT; 4 live steps tracked as UAT Gaps)
 covered_files:
   - ".env.example"
   - ".planning/phases/04-sync-protocol-mirror-hardening/04-01-PLAN.md"
@@ -65,7 +65,7 @@ coincidental_reliance_items: []
 
 **Phase Goal:** Self-hosted mirrors can bootstrap from a snapshot and stay current with integrity-verified incremental syncs
 **Verified:** 2026-11-30T14:56:58Z (refreshed — full suite re-run 390 green at current HEAD; digest re-issued to cover `04-07-SUMMARY.md`; verdicts unchanged)
-**Status:** human_needed — **code side fully verified; this is the "passed-with-deferred-owner-items" shape.** No gaps, no blockers, no failed truths. Every remaining item is an owner-side checkpoint (host access / edge TLS / credential rotation) that the plans deliberately deferred.
+**Status:** passed (with deferred owner items) — **code side fully verified; owner approval on record 2026-11-30 to close with deferred UAT.** No gaps, no blockers, no failed truths. Every remaining item is an owner-side checkpoint (host access / edge TLS / credential rotation) tracked in 04-HUMAN-UAT.md § Gaps.
 **Re-verification:** No — initial verification
 
 ## Full test suite (run by verifier)
