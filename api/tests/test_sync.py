@@ -4,7 +4,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from app.models import Disc, DiscChapter, DiscRelease, DiscTitle, DiscTrack, GlobalSeq, Release, SyncState
+from app.models import Disc, DiscChapter, DiscRelease, DiscSet, DiscTitle, DiscTrack, GlobalSeq, Release, SyncState
 
 
 # ---------------------------------------------------------------------------
@@ -410,3 +410,139 @@ class TestSyncDiffChapters:
         data = resp.json()
         title = data["records"][0]["titles"][0]
         assert title["chapters"] == []
+
+
+# ---------------------------------------------------------------------------
+# /v1/sync/head additive fields (Phase 4 — D-18/D-21)
+# ---------------------------------------------------------------------------
+class TestSyncHeadProtocol:
+    def test_head_returns_protocol_version_and_counts(self, client, db_session):
+        """head carries protocol_version=1 and counts; discs exclude rejected."""
+        _seed_disc_with_seq(db_session, "fp-head-1", seq_num=1, with_titles=True)
+        _seed_disc_with_seq(db_session, "fp-head-2", seq_num=2, with_titles=True)
+
+        # One rejected disc with a title+chapter — must not be counted.
+        rejected = Disc(
+            fingerprint="fp-head-rejected",
+            format="DVD",
+            status="rejected",
+            seq_num=3,
+        )
+        db_session.add(rejected)
+        db_session.flush()
+        t = DiscTitle(
+            disc_id=rejected.id,
+            title_index=1,
+            title_type="main_feature",
+        )
+        db_session.add(t)
+        db_session.flush()
+        db_session.add(
+            DiscChapter(disc_title_id=t.id, chapter_index=1, start_time_secs=0)
+        )
+        db_session.commit()
+
+        resp = client.get("/v1/sync/head")
+        assert resp.status_code == 200
+        data = resp.json()
+
+        assert data["protocol_version"] == 1
+        assert data["counts"] is not None
+        # 2 non-rejected discs (each with 1 title, 0 chapters); rejected excluded
+        assert data["counts"]["discs"] == 2
+        assert data["counts"]["titles"] == 2
+        assert data["counts"]["chapters"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Nested disc_set in diff records (Phase 4 — owner decision 1, SYNC-06)
+# ---------------------------------------------------------------------------
+class TestSyncDiffDiscSet:
+    def test_diff_record_contains_nested_disc_set(self, client, db_session):
+        """A set-member disc's diff record carries disc_set id/edition_name/total_discs."""
+        release = Release(title="Set Film", year=2021, content_type="movie")
+        db_session.add(release)
+        db_session.flush()
+
+        disc_set = DiscSet(
+            release_id=release.id,
+            edition_name="Complete Series",
+            total_discs=4,
+        )
+        db_session.add(disc_set)
+        db_session.flush()
+
+        disc = Disc(
+            fingerprint="fp-setmember",
+            format="Blu-ray",
+            status="verified",
+            seq_num=1,
+            disc_set_id=disc_set.id,
+            disc_number=1,
+            total_discs=4,
+        )
+        db_session.add(disc)
+        db_session.commit()
+
+        resp = client.get("/v1/sync/diff", params={"since": 0})
+        assert resp.status_code == 200
+        rec = resp.json()["records"][0]
+
+        assert rec["disc_set_id"] == str(disc_set.id)
+        assert rec["disc_set"] is not None
+        assert rec["disc_set"]["id"] == str(disc_set.id)
+        assert rec["disc_set"]["edition_name"] == "Complete Series"
+        assert rec["disc_set"]["total_discs"] == 4
+
+    def test_diff_record_disc_set_null_for_non_member(self, client, db_session):
+        """Additive field: discs outside a set return disc_set=None."""
+        _seed_disc_with_seq(db_session, "fp-noset", seq_num=1)
+
+        resp = client.get("/v1/sync/diff", params={"since": 0})
+        rec = resp.json()["records"][0]
+        assert rec["disc_set"] is None
+
+
+# ---------------------------------------------------------------------------
+# /v1/sync/snapshot generated_at (Phase 4 — D-14, sixth sync_state key)
+# ---------------------------------------------------------------------------
+class TestSyncSnapshotGeneratedAt:
+    def test_snapshot_returns_generated_at_when_seeded(self, client, db_session):
+        """With the sixth key seeded, the response carries generated_at."""
+        meta = _seed_snapshot_metadata(db_session)
+        generated_at = "2026-11-30T03:00:00+00:00"
+        db_session.add(SyncState(key="snapshot_generated_at", value=generated_at))
+        db_session.commit()
+
+        resp = client.get("/v1/sync/snapshot")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["generated_at"] == generated_at
+        # Existing fields unchanged
+        assert data["snapshot_seq"] == int(meta["snapshot_seq"])
+
+    def test_snapshot_generated_at_optional_for_older_canonicals(
+        self, client, db_session
+    ):
+        """Five required keys without the sixth still returns 200, generated_at=None."""
+        _seed_snapshot_metadata(db_session)
+
+        resp = client.get("/v1/sync/snapshot")
+        assert resp.status_code == 200
+        assert resp.json()["generated_at"] is None
+
+    def test_snapshot_still_404_with_generated_at_but_missing_required_key(
+        self, client, db_session
+    ):
+        """The all-five-or-404 rule is unchanged: the optional key never
+        rescues a partial snapshot."""
+        for key in ("snapshot_url", "snapshot_seq", "snapshot_size_bytes", "snapshot_sha256"):
+            db_session.add(SyncState(key=key, value="x"))
+        db_session.add(
+            SyncState(key="snapshot_generated_at", value="2026-11-30T03:00:00+00:00")
+        )
+        db_session.commit()
+
+        resp = client.get("/v1/sync/snapshot")
+        assert resp.status_code == 404
+        assert "snapshot_record_count" in resp.json()["detail"]

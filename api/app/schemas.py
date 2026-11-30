@@ -274,6 +274,18 @@ class SyncReleaseRecord(BaseModel):
     original_language: str | None = None
 
 
+class SyncDiscSetRecord(BaseModel):
+    """Disc-set data nested in sync diff records (owner decision 1, Phase 4).
+
+    Mirrors the DiscSet model fields the mirror needs to reconstruct set
+    membership.  ``id`` is the canonical UUID — mirrors upsert by it.
+    """
+
+    id: str
+    edition_name: str | None = None
+    total_discs: int = 1
+
+
 class SyncDiffRecord(BaseModel):
     """A single disc record in a sync diff response.
 
@@ -293,6 +305,7 @@ class SyncDiffRecord(BaseModel):
     disc_number: int = 1
     total_discs: int = 1
     disc_set_id: str | None = None  # Phase 2: set link for sync
+    disc_set: SyncDiscSetRecord | None = None  # Phase 4: nested set payload (D-14 additive)
     titles: list[SyncTitleRecord] = Field(default_factory=list)
     release: SyncReleaseRecord | None = None
 
@@ -305,11 +318,25 @@ class SyncDiffResponse(BaseModel):
     has_more: bool
 
 
+class SyncHeadCounts(BaseModel):
+    """Row-count parity reference for mirror drift checks (D-18, Phase 4).
+
+    Counted with the same rejected-exclusion rule as snapshots so mirrors
+    can compare against their local non-rejected rows.
+    """
+
+    discs: int
+    titles: int
+    chapters: int
+
+
 class SyncHeadResponse(BaseModel):
     """Response for GET /v1/sync/head — current sequence position."""
 
     seq: int
     timestamp: str
+    protocol_version: int = 1  # D-21: version-mismatched mirrors refuse the feed
+    counts: SyncHeadCounts | None = None  # D-18: additive, computed same-request
 
 
 class SyncSnapshotResponse(BaseModel):
@@ -320,6 +347,7 @@ class SyncSnapshotResponse(BaseModel):
     size_bytes: int
     record_count: int
     sha256: str
+    generated_at: str | None = None  # D-14 staleness support (sixth sync_state key)
 
 
 # ---------------------------------------------------------------------------

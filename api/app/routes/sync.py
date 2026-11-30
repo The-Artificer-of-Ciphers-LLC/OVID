@@ -11,14 +11,15 @@ import logging
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, subqueryload
 
 from app.deps import get_db
-from app.models import Disc, DiscTitle, GlobalSeq, SyncState
+from app.models import Disc, DiscChapter, DiscTitle, GlobalSeq, SyncState
 from app.rate_limit import _dynamic_limit, limiter
 from app.schemas import (
     SyncDiffResponse,
+    SyncHeadCounts,
     SyncHeadResponse,
     SyncSnapshotResponse,
 )
@@ -47,13 +48,51 @@ def sync_head(request: Request, db: Session = Depends(get_db)) -> SyncHeadRespon
     """Return the current global sequence number and server timestamp.
 
     Mirrors poll this to decide whether they need to call ``/diff``.
-    No authentication required.
+    Also returns ``protocol_version`` (D-21) and row-count ``counts``
+    (D-18) computed in the same request so a mirror can pair them
+    atomically with ``seq``.  Counts exclude rejected discs — the same
+    exclusion rule snapshots use.  No authentication required.
     """
     row = db.execute(select(GlobalSeq).where(GlobalSeq.id == 1)).scalar_one_or_none()
     seq = row.current_seq if row is not None else 0
     now = datetime.now(timezone.utc).isoformat()
 
-    return SyncHeadResponse(seq=seq, timestamp=now)
+    not_rejected = Disc.status != "rejected"
+    disc_count = (
+        db.query(func.count())
+        .select_from(Disc)
+        .filter(not_rejected)
+        .scalar()
+        or 0
+    )
+    title_count = (
+        db.query(func.count(DiscTitle.id))
+        .join(Disc, DiscTitle.disc_id == Disc.id)
+        .filter(not_rejected)
+        .scalar()
+        or 0
+    )
+    chapter_count = (
+        db.query(func.count(DiscChapter.id))
+        .join(DiscTitle, DiscChapter.disc_title_id == DiscTitle.id)
+        .join(Disc, DiscTitle.disc_id == Disc.id)
+        .filter(not_rejected)
+        .scalar()
+        or 0
+    )
+
+    logger.info(
+        "sync_head seq=%d ua=%s", seq, request.headers.get("user-agent", "")
+    )
+
+    return SyncHeadResponse(
+        seq=seq,
+        timestamp=now,
+        protocol_version=1,
+        counts=SyncHeadCounts(
+            discs=disc_count, titles=title_count, chapters=chapter_count
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -87,6 +126,7 @@ def sync_diff(
             subqueryload(Disc.titles).subqueryload(DiscTitle.tracks),
             subqueryload(Disc.titles).subqueryload(DiscTitle.chapters),
             subqueryload(Disc.releases),
+            subqueryload(Disc.disc_set),
         )
         .filter(Disc.seq_num > since)
         .order_by(Disc.seq_num.asc())
@@ -100,12 +140,13 @@ def sync_diff(
     has_more = len(discs) == effective_limit
 
     logger.info(
-        "sync_diff since=%d limit=%d record_count=%d next_since=%d has_more=%s",
+        "sync_diff since=%d limit=%d record_count=%d next_since=%d has_more=%s ua=%s",
         since,
         effective_limit,
         len(records),
         next_since,
         has_more,
+        request.headers.get("user-agent", ""),
     )
 
     return SyncDiffResponse(
@@ -126,6 +167,11 @@ _SNAPSHOT_KEYS = [
     "snapshot_sha256",
 ]
 
+# Optional sixth key (D-14 staleness support).  The all-five-required rule
+# below is unchanged — this key is fetched alongside and simply omitted
+# when absent, so older canonicals stay compatible.
+_SNAPSHOT_OPTIONAL_KEYS = ["snapshot_generated_at"]
+
 
 @router.get("/snapshot", response_model=SyncSnapshotResponse)
 @limiter.limit(_dynamic_limit)
@@ -140,7 +186,7 @@ def sync_snapshot(
     """
     rows = (
         db.query(SyncState)
-        .filter(SyncState.key.in_(_SNAPSHOT_KEYS))
+        .filter(SyncState.key.in_(_SNAPSHOT_KEYS + _SNAPSHOT_OPTIONAL_KEYS))
         .all()
     )
     state = {row.key: row.value for row in rows}
@@ -153,10 +199,17 @@ def sync_snapshot(
             detail=f"No snapshot available (missing keys: {', '.join(missing)})",
         )
 
+    logger.info(
+        "sync_snapshot snapshot_seq=%s ua=%s",
+        state["snapshot_seq"],
+        request.headers.get("user-agent", ""),
+    )
+
     return SyncSnapshotResponse(
         snapshot_seq=int(state["snapshot_seq"]),
         url=state["snapshot_url"],
         size_bytes=int(state["snapshot_size_bytes"]),
         record_count=int(state["snapshot_record_count"]),
         sha256=state["snapshot_sha256"],
+        generated_at=state.get("snapshot_generated_at"),
     )
