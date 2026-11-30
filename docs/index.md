@@ -56,6 +56,7 @@ source.
 |----------|-------------|
 | [API Reference](api-reference.md) | Full REST API documentation |
 | [Fingerprint Spec](fingerprint-spec.md) | How disc fingerprints are computed |
+| [Sync Protocol Spec](sync-spec.md) | Normative v1 mirror sync protocol (snapshot + diff feed) |
 | [Contributing](contributing.md) | How to submit discs and code |
 | [Deployment](deployment.md) | Production deployment guide |
 | [ARM Integration](arm-integration.md) | Using OVID with Automatic Ripping Machine |
