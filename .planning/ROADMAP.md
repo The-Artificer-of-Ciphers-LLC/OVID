@@ -82,7 +82,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. A new mirror can bootstrap from a snapshot file (NDJSON + gzip) downloaded from snapshots.oviddb.org, then catch up via incremental diffs
   2. Diff sync rejects out-of-order sequence numbers and retries transient failures with exponential backoff
-  3. All sync-tracked tables (including disc_sets and disc_chapters) have seq_num columns and appear in the sync feed
+  3. All sync-tracked tables appear in the sync feed (chapters nested under their disc per Phase 3 D-06)
   4. Monthly CC0 database dump is published and downloadable
 **Plans**: 8 plans, waves 1–4 (W1: 01 · W2: 02 ∥ 03 ∥ 05 ∥ 08 · W3: 04 · W4: 06 ∥ 07)
 

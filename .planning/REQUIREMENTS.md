@@ -62,7 +62,7 @@ Requirements for the 0.3.0 milestone. Each maps to roadmap phases.
 - [ ] **SYNC-03**: New mirrors bootstrap from snapshot before pulling diffs
 - [ ] **SYNC-04**: Diff sync verifies monotonic sequence numbers and rejects out-of-order records
 - [ ] **SYNC-05**: Sync daemon retries with exponential backoff on transient failures
-- [ ] **SYNC-06**: All sync-tracked tables (including disc_sets, disc_chapters) have seq_num columns
+- [ ] **SYNC-06**: All sync-tracked tables appear in the sync feed (chapters nested under their disc per Phase 3 D-06)
 - [ ] **SYNC-07**: Snapshots hosted at snapshots.oviddb.org (static file serving)
 - [ ] **SYNC-08**: Monthly CC0 database dump published (PostgreSQL dump + NDJSON)
 
