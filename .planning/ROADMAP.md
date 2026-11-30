@@ -106,11 +106,16 @@ Plans:
   3. `ovid scan --batch /path/to/isos` processes a folder of ISOs and submits all misses in one run
   4. Auto mode extracts bdmt_*.xml disc title and MPLS chapter timestamps when scanning Blu-rays
   5. Platform-specific install docs exist for macOS (Homebrew deps) and Linux (apt/dnf deps)
-**Plans**: TBD
+**Plans**: 0/7 complete, waves 1–6 (W1: 01 · W2: 02 ∥ 03 · W3: 04 · W4: 05 · W5: 06 · W6: 07)
 
 Plans:
-- [ ] 05-01: TBD
-- [ ] 05-02: TBD
+- [ ] 05-01-PLAN.md — Tracer: `scan <ISO>` end-to-end + frozen exit-code/JSON contract (R-D1) + CLI-04 payload assertion
+- [ ] 05-02-PLAN.md — Mount seam: discover/mount/eject, --wait/--drive/--eject, macOS BD no-mount fallback (R-D5), unparseable_bd class
+- [ ] 05-03-PLAN.md — Config layer: 0600 TOML + lock, per-server tokens (D-27), D-19 canonical default, 429 backoff, Pitfall 8 fixes
+- [ ] 05-04-PLAN.md — Auth: `login`/`logout`/`whoami` + API loopback-redirect allowlist (R-D2, phase's only API change)
+- [ ] 05-05-PLAN.md — Wizard extraction shared with `submit` (CLI-02) + always-finish `--batch` engine (CLI-03)
+- [ ] 05-06-PLAN.md — Release plumbing: 0.3.0 metadata, dual-tag release.yml (no new file), tar.gz + honest universal2, install docs (CLI-06)
+- [ ] 05-07-PLAN.md — Publication: blocking-human decision gate, tag push, PyPI/GitHub Release verification (CLI-05)
 
 ### Phase 6: Web UI Completeness
 **Goal**: Every v0.3.0 feature is accessible through www.oviddb.org — functional, not polished
@@ -170,7 +175,7 @@ Phases 4 and 5 can execute in parallel (sync and CLI have no mutual deps).
 | 2. Multi-Disc Set Support | 3/3 | Complete    | 2026-11-29 |
 | 3. Chapter Name Data | 4/4 | Complete    | 2026-11-29 |
 | 4. Sync Protocol & Mirror Hardening | 8/8 | Complete    | 2026-11-30 |
-| 5. CLI Scanner Tool | 0/2 | Not started | - |
+| 5. CLI Scanner Tool | 0/7 | Planned | - |
 | 6. Web UI Completeness | 0/3 | Not started | - |
 | 7. Documentation | 0/1 | Not started | - |
 | 8. Load Testing & Launch | 0/2 | Not started | - |
