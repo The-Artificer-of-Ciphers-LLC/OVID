@@ -53,6 +53,11 @@ from app.models import (  # noqa: E402
 
 logger = logging.getLogger("ovid.sync")
 
+# The sync protocol version this daemon understands (D-21).  Mirrors refuse
+# any feed advertising a different version; absence of the field means a
+# pre-v1 canonical and is treated as compatible.
+SUPPORTED_PROTOCOL_VERSION = 1
+
 # ---------------------------------------------------------------------------
 # Database helpers
 # ---------------------------------------------------------------------------
@@ -248,9 +253,49 @@ def _replace_titles(db: Session, disc: Disc, titles_data: list[dict]) -> None:
 
 
 def apply_diff(db: Session, records: list[dict]) -> int:
-    """Apply a list of diff records to the local database. Returns count applied."""
+    """Apply a list of diff records to the local database. Returns count applied.
+
+    Monotonic guard (D-15/SYNC-04): a record whose ``seq_num`` is not strictly
+    greater than the highest seq accepted so far (the sync_state cursor at
+    batch start, or a higher record earlier in this batch) is dropped with a
+    warning — the batch always finishes; one bad record never stops a mirror.
+    The daemon only ever *copies* feed seq values, never mints them.
+    """
     count = 0
+    prev_seq = get_last_seq(db)
     for record in records:
+        # 0. Ordering guard (D-15): drop out-of-order / duplicate records.
+        seq = record.get("seq_num")
+        if isinstance(seq, int) and seq <= prev_seq:
+            logger.warning(
+                "sync_out_of_order seq=%d last_seq=%d fingerprint=%s",
+                seq, prev_seq, record.get("fingerprint"),
+            )
+            continue
+
+        # 0b. Rejected-disc rule (D-03/Pitfall 4): the mirror deletes its
+        # local copy instead of upserting — "not served, not resurrected".
+        # ORM cascade on the relationships removes titles -> tracks and
+        # chapters (works on SQLite without PRAGMA foreign_keys; PG FK
+        # ondelete covers the DB level).  Idempotent: a second application
+        # finds no disc and is a no-op.
+        if record.get("status") == "rejected":
+            rejected_disc = (
+                db.query(Disc)
+                .filter_by(fingerprint=record["fingerprint"])
+                .first()
+            )
+            if rejected_disc is not None:
+                db.delete(rejected_disc)
+                db.flush()
+                logger.info(
+                    "sync_rejected_deleted fingerprint=%s", record["fingerprint"]
+                )
+            count += 1
+            if isinstance(seq, int):
+                prev_seq = max(prev_seq, seq)
+            continue
+
         # 1. Find-or-create release
         release = None
         release_data = record.get("release")
@@ -297,6 +342,8 @@ def apply_diff(db: Session, records: list[dict]) -> int:
         _replace_titles(db, disc, record.get("titles", []))
 
         count += 1
+        if isinstance(seq, int):
+            prev_seq = max(prev_seq, seq)
 
     return count
 
@@ -322,6 +369,19 @@ def sync_once(source_url: str, db: Session, client: httpx.Client | None = None) 
         head_resp.raise_for_status()
         head_data = head_resp.json()
         head_seq = head_data["seq"]
+
+        # D-21: refuse a feed advertising an unsupported protocol version.
+        # A missing field means an older canonical — proceed (pre-v1 compatible).
+        advertised = head_data.get("protocol_version")
+        if advertised is not None and advertised != SUPPORTED_PROTOCOL_VERSION:
+            logger.error(
+                "sync_protocol_unsupported advertised=%s supported=%s",
+                advertised, SUPPORTED_PROTOCOL_VERSION,
+            )
+            raise ValueError(
+                f"canonical feed advertises protocol_version={advertised}, "
+                f"daemon supports {SUPPORTED_PROTOCOL_VERSION} — refusing sync"
+            )
 
         last_seq = get_last_seq(db)
 

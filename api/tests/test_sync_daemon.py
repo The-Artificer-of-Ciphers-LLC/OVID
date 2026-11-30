@@ -482,3 +482,163 @@ class TestSyncOnce:
 
         with pytest.raises(httpx.HTTPError):
             sync_daemon.sync_once("http://fake", db_session, client=mock_client)
+
+
+# ---------------------------------------------------------------------------
+# Monotonic-seq guard tests (D-15 / SYNC-04)
+# ---------------------------------------------------------------------------
+
+class TestOutOfOrderGuard:
+    """Out-of-order records are DROPPED with a warning; the batch never aborts."""
+
+    def test_out_of_order_record_dropped(self, db_session, caplog):
+        """seq 5 after seq 7 (last_synced_seq 4): drop+warn, rest applied, no abort."""
+        sync_daemon.set_last_seq(db_session, 4)
+        db_session.commit()
+
+        mock_client = MagicMock(spec=httpx.Client)
+        head_resp = _mock_response({"seq": 8, "timestamp": "2025-01-01T00:00:00Z"})
+        diff_resp = _mock_response({
+            "records": [
+                _make_diff_record("fp-new", seq_num=7),
+                _make_diff_record("fp-stale", seq_num=5),  # out of order
+                _make_diff_record("fp-later", seq_num=8),  # proves batch continued
+            ],
+            "next_since": 8,
+            "has_more": False,
+        })
+        mock_client.get.side_effect = [head_resp, diff_resp]
+
+        with caplog.at_level(logging.WARNING, logger="ovid.sync"):
+            result = sync_daemon.sync_once("http://fake", db_session, client=mock_client)
+
+        # The batch finished: both good records applied, the stale one dropped —
+        # a guard that aborted the batch would leave fp-later unapplied.
+        assert result == 2
+        assert db_session.query(Disc).filter_by(fingerprint="fp-new").one()
+        assert db_session.query(Disc).filter_by(fingerprint="fp-later").one()
+        assert db_session.query(Disc).filter_by(fingerprint="fp-stale").first() is None
+
+        # Warning names the dropped record's seq (D-15).
+        assert any(
+            "sync_out_of_order" in r.getMessage() and "seq=5" in r.getMessage()
+            for r in caplog.records
+        )
+
+        # Per-page set_last_seq(next_since) is UNCHANGED (Pitfall 8): the cursor
+        # advances normally so the next cycle re-pulls from last_synced_seq.
+        assert sync_daemon.get_last_seq(db_session) == 8
+
+    def test_duplicate_seq_dropped(self, db_session, caplog):
+        """A record with seq_num == the last accepted in the batch drops the same way."""
+        mock_client = MagicMock(spec=httpx.Client)
+        head_resp = _mock_response({"seq": 6, "timestamp": "2025-01-01T00:00:00Z"})
+        diff_resp = _mock_response({
+            "records": [
+                _make_diff_record("fp-a", seq_num=6),
+                _make_diff_record("fp-b", seq_num=6),  # duplicate seq
+            ],
+            "next_since": 6,
+            "has_more": False,
+        })
+        mock_client.get.side_effect = [head_resp, diff_resp]
+
+        with caplog.at_level(logging.WARNING, logger="ovid.sync"):
+            result = sync_daemon.sync_once("http://fake", db_session, client=mock_client)
+
+        assert result == 1
+        assert db_session.query(Disc).filter_by(fingerprint="fp-a").one()
+        assert db_session.query(Disc).filter_by(fingerprint="fp-b").first() is None
+        assert any("sync_out_of_order" in r.getMessage() for r in caplog.records)
+        assert sync_daemon.get_last_seq(db_session) == 6
+
+
+# ---------------------------------------------------------------------------
+# protocol_version refusal tests (D-21)
+# ---------------------------------------------------------------------------
+
+class TestProtocolVersion:
+    """A head advertising an unsupported protocol_version refuses the feed."""
+
+    def test_head_protocol_mismatch(self, db_session):
+        """protocol_version 2 aborts the cycle with an error naming both versions."""
+        mock_client = MagicMock(spec=httpx.Client)
+        head_resp = _mock_response({
+            "seq": 5,
+            "timestamp": "2025-01-01T00:00:00Z",
+            "protocol_version": 2,
+        })
+        mock_client.get.return_value = head_resp
+
+        with pytest.raises(ValueError) as excinfo:
+            sync_daemon.sync_once("http://fake", db_session, client=mock_client)
+
+        message = str(excinfo.value)
+        assert "2" in message  # advertised
+        assert "1" in message  # supported
+        # The refusal happens before any diff request.
+        mock_client.get.assert_called_once_with("http://fake/v1/sync/head")
+
+    def test_head_without_protocol_version_proceeds(self, db_session):
+        """Older canonical head WITHOUT the field is treated as compatible."""
+        mock_client = MagicMock(spec=httpx.Client)
+        head_resp = _mock_response({"seq": 5, "timestamp": "2025-01-01T00:00:00Z"})
+        diff_resp = _mock_response({
+            "records": [_make_diff_record("fp-001", seq_num=5)],
+            "next_since": 5,
+            "has_more": False,
+        })
+        mock_client.get.side_effect = [head_resp, diff_resp]
+
+        assert sync_daemon.sync_once("http://fake", db_session, client=mock_client) == 1
+        assert db_session.query(Disc).count() == 1
+
+
+# ---------------------------------------------------------------------------
+# Rejected-disc local-delete tests (D-03 / Pitfall 4)
+# ---------------------------------------------------------------------------
+
+class TestRejectedDiscDelete:
+    """status == 'rejected' deletes the local disc instead of upserting."""
+
+    def test_rejected_disc_deleted(self, db_session, caplog):
+        """Rejected record removes the disc AND cascaded titles/tracks/chapters."""
+        seed = _make_diff_record(
+            seq_num=3,
+            titles=[_title_with_chapters([_chapter(0, "A", 0)], title_index=0)],
+        )
+        sync_daemon.apply_diff(db_session, [seed])
+        db_session.commit()
+        assert db_session.query(Disc).count() == 1
+        assert db_session.query(DiscChapter).count() == 1
+
+        rejected = _make_diff_record(seq_num=4, status="rejected")
+        with caplog.at_level(logging.INFO, logger="ovid.sync"):
+            assert sync_daemon.apply_diff(db_session, [rejected]) == 1
+        db_session.commit()
+
+        assert db_session.query(Disc).filter_by(fingerprint="bluray-TEST001-main").first() is None
+        assert db_session.query(DiscTitle).count() == 0
+        assert db_session.query(DiscTrack).count() == 0
+        assert db_session.query(DiscChapter).count() == 0
+        assert any("sync_rejected_deleted" in r.getMessage() for r in caplog.records)
+
+    def test_rejected_disc_delete_idempotent(self, db_session):
+        """Applying the rejected record again is a no-op (never resurrects)."""
+        seed = _make_diff_record(seq_num=3)
+        sync_daemon.apply_diff(db_session, [seed])
+        db_session.commit()
+
+        rejected = _make_diff_record(seq_num=4, status="rejected")
+        assert sync_daemon.apply_diff(db_session, [rejected]) == 1
+        db_session.commit()
+        assert sync_daemon.apply_diff(db_session, [rejected]) == 1
+        db_session.commit()
+        assert db_session.query(Disc).count() == 0
+
+    def test_rejected_record_does_not_create_disc(self, db_session):
+        """A rejected record for an unknown fingerprint creates nothing."""
+        rejected = _make_diff_record(fingerprint="fp-never", seq_num=9, status="rejected")
+        assert sync_daemon.apply_diff(db_session, [rejected]) == 1
+        db_session.commit()
+        assert db_session.query(Disc).filter_by(fingerprint="fp-never").first() is None
