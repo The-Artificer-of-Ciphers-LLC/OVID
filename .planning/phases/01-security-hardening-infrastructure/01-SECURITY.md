@@ -145,3 +145,83 @@ subset re-run at audit time: `cd api && ../.venv/bin/python -m pytest <8 securit
 - [x] All threats have a disposition (all 21: mitigate)
 - [x] Accepted risks documented in Accepted Risks Log (AR-01…AR-08)
 - [ ] `threats_open: 0` confirmed — **BLOCKED: 3 open** (T-1-01, T-1-07, T-1-10)
+
+---
+
+## Remediation 2026-11-30
+
+The three OPEN findings were fixed in a quick batch on
+`gsd/phase-04-sync-protocol-mirror-hardening`. Register rows and frontmatter
+statuses are deliberately **not** flipped — the auditor re-verifies each fix
+and closes its row. Full suite after all three: `cd api && ../.venv/bin/python
+-m pytest -q` → **397 passed** (baseline 390 + 7 new).
+
+### T-1-01 — rate limiter runtime fail-open — commit `02155a1`
+- `api/app/rate_limit.py`: `Limiter(..., swallow_errors=True,
+  in_memory_fallback_enabled=True)`; slowapi now flips to per-worker
+  in-memory counters inheriting the configured limits on the first storage
+  error and periodically probes for recovery; residual storage errors are
+  logged and swallowed instead of 500ing. `limiter.logger` is re-pointed at
+  the `app.rate_limit` logger so storage failures land in app logs. Both
+  flags are required: with only `swallow_errors`, slowapi 0.1.9's wrapper
+  still raises on the unset `request.state.view_rate_limit` after a
+  swallowed check error.
+- Tests (`api/tests/test_redis_fallback.py` →
+  `TestRateLimiterRuntimeFallback`): config guard + dead-storage probe
+  (storage raises on every hit) → endpoint serves 200s, in-memory fallback
+  still enforces the limit (429s past it, production error body), never
+  500, failure logged not raised.
+- Residual: fallback counters are per-worker, so during an outage the
+  effective limit is per-worker (same caveat AR-07 already logs for
+  multi-worker deployment).
+
+### T-1-07 — Mastodon DNS-rebinding TOCTOU — commit `2daafd2`
+- `api/app/auth/mastodon.py`: `validate_mastodon_domain()` now returns
+  `(domain, ip)` — the plan's "return the resolved IP so callers can pin
+  it" (D-10/SEC-02). `get_or_register_client()` connects the registration
+  POST to `https://{pinned_ip}/api/v1/apps` with `Host: domain` and
+  `extensions={"sni_hostname": domain}` (httpx 0.28 → httpcore uses it for
+  the TLS server name, so SNI **and** certificate hostname verification
+  stay bound to the real domain — no SNI residual). `_BLOCKED_INSTANCES`
+  pre-DNS check untouched. If a caller omits the pin the function
+  re-validates internally rather than re-resolving unchecked.
+- `api/app/auth/routes.py`: login passes the validated IP and stores it in
+  the session (`mastodon_ip`); the callback's token exchange and
+  account-verify calls connect to the pinned IP with the same Host/SNI
+  pattern, closing the re-resolution window between login and callback.
+- Tests (`api/tests/test_auth_mastodon.py` → `TestMastodonIPPinning`):
+  registration URL host == pinned IP, Host + sni_hostname == domain,
+  exactly one DNS resolution per flow; callback asserts both outbound calls
+  target the session-pinned IP with zero re-resolution. Two
+  `validate_mastodon_domain` return-shape tests updated for the tuple.
+- Residuals: (1) sessions created before this deploy carry no
+  `mastodon_ip`; their callbacks keep the old re-resolving behavior until
+  the session expires (transitional). (2) Pinning covers the IPv4 answer
+  from `socket.gethostbyname` — pre-existing IPv6 gap of the validator,
+  unchanged by this fix.
+
+### T-1-10 — submit-path state-machine bypass — commit `8498119`
+- `api/app/routes/disc.py`: `submit_disc` calls
+  `_validate_status_transition()` before **both** duplicate-submit
+  mutations (auto-verify and auto-dispute), matching the verify endpoint.
+  Chosen semantics per plan 01-02 register wording ("state machine enforced
+  before status update") and behavior test 6 ("dispute path rejects
+  verified→disputed with 400"): a conflicting submit against a `verified`
+  disc returns **400 `invalid_status_transition`** — status untouched, no
+  edit recorded; disputes arise only from non-terminal states and are
+  settled by the existing resolve flow.
+- Tests (`api/tests/test_disc_submit.py` → `TestSubmitStateMachineGuard`):
+  verified + conflicting → 400, status stays verified, no disputed edit;
+  verified + matching → 400, `verified_by` untouched, no verify edit;
+  unverified + conflicting → 200 disputed (flow intact). Four existing
+  tests (`test_submit_duplicate_fingerprint_conflicting_metadata`,
+  `test_duplicate_matching_metadata_auto_verifies`,
+  `test_duplicate_conflicting_metadata_disputes`,
+  `test_submit_stores_conflict_data`) were asserting the bypass itself —
+  they seeded a *verified* disc and expected 200 disputed/verified; they
+  now re-seed `unverified` first, preserving their original intent (the
+  legitimate auto-verify/auto-dispute paths).
+- API contract note: duplicate submissions against an already-verified
+  disc now return 400 `invalid_status_transition` instead of 200 — same
+  behavior the verify endpoint already exhibits for terminal-state
+  transitions.
