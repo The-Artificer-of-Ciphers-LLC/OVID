@@ -13,7 +13,7 @@ OVID v0.3.0 takes the alpha (v0.2.0) to public beta and launch. The path is: fix
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [ ] **Phase 1: Security Hardening & Infrastructure** - Fix all P0 security bugs, auth flow, and rate limiting before any public exposure
-- [ ] **Phase 2: Multi-Disc Set Support** - API and data model for box sets and multi-disc releases
+- [x] **Phase 2: Multi-Disc Set Support** - API and data model for box sets and multi-disc releases (completed 2026-11-29)
 - [x] **Phase 3: Chapter Name Data** - Chapter metadata table, API surface, and Blu-ray extraction (completed 2026-11-29)
 - [ ] **Phase 4: Sync Protocol & Mirror Hardening** - Snapshot generation, integrity verification, and mirror bootstrap
 - [ ] **Phase 5: CLI Scanner Tool** - Three-mode scanner for database seeding and PyPI publication
@@ -49,7 +49,7 @@ Plans:
   2. Looking up a disc that belongs to a set returns all sibling discs in the response
   3. Web UI disc detail page shows sibling discs when the disc is part of a set
   4. Web UI submission form allows specifying set membership with disc number
-**Plans:** 3 plans
+**Plans:** 3/3 plans complete
 **UI hint**: yes
 
 Plans:
@@ -161,7 +161,7 @@ Phases 4 and 5 can execute in parallel (sync and CLI have no mutual deps).
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Security Hardening & Infrastructure | 0/3 | Planned | - |
-| 2. Multi-Disc Set Support | 0/3 | Planned | - |
+| 2. Multi-Disc Set Support | 3/3 | Complete    | 2026-11-29 |
 | 3. Chapter Name Data | 4/4 | Complete    | 2026-11-29 |
 | 4. Sync Protocol & Mirror Hardening | 0/2 | Not started | - |
 | 5. CLI Scanner Tool | 0/2 | Not started | - |

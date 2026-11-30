@@ -33,14 +33,14 @@ Requirements for the 0.3.0 milestone. Each maps to roadmap phases.
 
 ### Multi-Disc Sets
 
-- [ ] **SET-01**: `POST /v1/set` creates a disc set record (release_id, edition_name, total_discs)
-- [ ] **SET-02**: `GET /v1/set/{set_id}` returns set with all member discs
-- [ ] **SET-03**: `POST /v1/disc` accepts optional `disc_set_id`, validates disc_number <= total_discs
-- [ ] **SET-04**: `GET /v1/disc/{fingerprint}` includes sibling discs when part of a set
-- [ ] **SET-05**: `disc_sets` table gets `seq_num` column for sync feed parity
-- [ ] **SET-06**: Web UI disc detail page shows sibling discs in a set
-- [ ] **SET-07**: Web UI submission form has multi-disc toggle revealing disc number and set fields
-- [ ] **SET-08**: CLI `ovid submit` wizard prompts for set membership when disc_number > 1
+- [x] **SET-01**: `POST /v1/set` creates a disc set record (release_id, edition_name, total_discs)
+- [x] **SET-02**: `GET /v1/set/{set_id}` returns set with all member discs
+- [x] **SET-03**: `POST /v1/disc` accepts optional `disc_set_id`, validates disc_number <= total_discs
+- [x] **SET-04**: `GET /v1/disc/{fingerprint}` includes sibling discs when part of a set
+- [x] **SET-05**: `disc_sets` table gets `seq_num` column for sync feed parity
+- [x] **SET-06**: Web UI disc detail page shows sibling discs in a set
+- [x] **SET-07**: Web UI submission form has multi-disc toggle revealing disc number and set fields
+- [x] **SET-08**: CLI `ovid submit` wizard prompts for set membership when disc_number > 1
 
 ### Chapter Names
 
@@ -170,14 +170,14 @@ Which phases cover which requirements. Updated during roadmap creation.
 | INFRA-02 | Phase 1 | Pending |
 | INFRA-03 | Phase 1 | Pending |
 | INFRA-04 | Phase 1 | Pending |
-| SET-01 | Phase 2 | Pending |
-| SET-02 | Phase 2 | Pending |
-| SET-03 | Phase 2 | Pending |
-| SET-04 | Phase 2 | Pending |
-| SET-05 | Phase 2 | Pending |
-| SET-06 | Phase 2 | Pending |
-| SET-07 | Phase 2 | Pending |
-| SET-08 | Phase 2 | Pending |
+| SET-01 | Phase 2 | Complete |
+| SET-02 | Phase 2 | Complete |
+| SET-03 | Phase 2 | Complete |
+| SET-04 | Phase 2 | Complete |
+| SET-05 | Phase 2 | Complete |
+| SET-06 | Phase 2 | Complete |
+| SET-07 | Phase 2 | Complete |
+| SET-08 | Phase 2 | Complete |
 | CHAP-01 | Phase 3 | Complete |
 | CHAP-02 | Phase 3 | Complete |
 | CHAP-03 | Phase 3 | Complete |
