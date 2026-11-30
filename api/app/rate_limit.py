@@ -2,8 +2,12 @@
 
 Uses Redis storage when REDIS_URL is set for shared counters across
 gunicorn workers.  Falls back to in-memory storage (per-process) when
-REDIS_URL is unset.  When Redis becomes unavailable at runtime, requests
-are permitted (fail-open) rather than rejected.
+REDIS_URL is unset.  When Redis becomes unavailable at runtime the
+limiter flips to per-worker in-memory counters that inherit the
+configured limits (slowapi ``in_memory_fallback_enabled``) and any
+residual storage error is logged and swallowed
+(``swallow_errors=True``) so rate-limited endpoints keep serving instead
+of returning 500 (T-1-01).
 """
 
 import logging
@@ -73,11 +77,31 @@ def _dynamic_limit(key: str) -> str:
 
 # Default limit is 100/min per-key.  Routes that need auth-aware
 # tiering apply @limiter.limit(_dynamic_limit) explicitly.
+#
+# T-1-01 (audit 2026-11-30): graceful degradation when the Redis/Valkey
+# backend dies at runtime.  Without these flags every @limiter.limit()-
+# wrapped endpoint 500s as soon as storage raises, which is exactly the
+# availability failure this threat registers:
+# - in_memory_fallback_enabled: on the first storage error slowapi flips
+#   to a per-worker in-memory fallback that inherits the configured
+#   limits, and periodically probes the backend for recovery.
+# - swallow_errors: any further storage error is logged and the request
+#   is served rather than raised as a 500.  (Both flags are required:
+#   with only swallow_errors, slowapi 0.1.9's wrapper still blows up on
+#   the unset ``request.state.view_rate_limit`` after a swallowed check
+#   error — the fallback path is what keeps that state populated.)
 limiter = Limiter(
     key_func=_auth_aware_key,
     default_limits=[UNAUTH_LIMIT],
     storage_uri=_get_storage_uri(),
+    swallow_errors=True,
+    in_memory_fallback_enabled=True,
 )
+
+# Route slowapi's internal storage-failure logging (fallback notice,
+# recovery, swallowed errors) through this module's logger so it lands
+# with the rest of the app's logs.
+limiter.logger = logger
 
 
 def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
