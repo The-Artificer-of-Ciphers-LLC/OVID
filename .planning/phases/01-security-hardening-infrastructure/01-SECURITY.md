@@ -1,11 +1,11 @@
 ---
 phase: "01"
 slug: "security-hardening-infrastructure"
-status: open
+status: secured
 # threats_open = count of OPEN threats at or above workflow.security_block_on severity (the blocking gate)
-threats_open: 3
+threats_open: 0
 threats_total: 21
-threats_closed: 18
+threats_closed: 21
 asvs_level: 1
 block_on: high
 audited: "2026-11-30"
@@ -49,16 +49,16 @@ impact×likelihood annotation for triage priority only.
 
 | Threat ID | Category | Component | Severity (assessed) | Disposition | Mitigation | Status |
 |-----------|----------|-----------|--------------------|-------------|------------|--------|
-| T-1-01 | Denial of Service | Redis unavailable → API unavailable | high | mitigate | Startup fallbacks present; **runtime fail-open absent** (see Open findings) | **open** |
+| T-1-01 | Denial of Service | Redis unavailable → API unavailable | high | mitigate | **Fixed `02155a1`, re-verified 2026-11-30:** `rate_limit.py:97-98` `swallow_errors=True` + `in_memory_fallback_enabled=True` (both required — auditor probe: both flags → `[200,200,200,429,429,429]`, swallow-only → `[500,500,500]`); `limiter.logger` re-pointed (:104); `TestRateLimiterRuntimeFallback` green | closed |
 | T-1-02 | Information Disclosure | Redis URL password in logs | low | mitigate | `api/app/redis.py:47` `redis_url.split("@")[-1]`; masked value used in every log call (lines 48, 54, 58) | closed |
 | T-1-03 | Tampering | Weak JWT secret | high | mitigate | `api/app/auth/config.py:29-48` `_validate_secret_key()` ≥32 bytes, called at import (config.py:91); test_startup_validation.py green | closed |
 | T-1-04 | Information Disclosure | Apple key misconfig error leak | low | mitigate | `api/app/auth/config.py:51-83` `_validate_apple_key_if_set()`, import-time call (config.py:94); RuntimeError carries parser text only, no key material | closed |
 | T-1-05 | Elevation of Privilege | Session cookie without HttpOnly | medium | mitigate | `api/app/auth/session.py:163-169` — `HttpOnly`, `SameSite=Lax` always set; `Secure`/`Domain` env-configurable (57-62) | closed |
 | T-1-06 | Spoofing | Session secret = JWT secret | medium | mitigate | `api/main.py:62` `SESSION_SECRET_KEY` read separately (OVID_SECRET_KEY fallback = documented D-06 migration path, see AR-02) | closed |
-| T-1-07 | Spoofing | Mastodon DNS rebinding | high | mitigate | **IP pinning not implemented** — resolved IP discarded after check; see Open findings | **open** |
+| T-1-07 | Spoofing | Mastodon DNS rebinding | high | mitigate | **Fixed `2daafd2`, re-verified 2026-11-30:** `validate_mastodon_domain()` returns `(domain, ip)` (mastodon.py:60-99); registration connects to pinned IP with `Host` + `sni_hostname` (mastodon.py:157-169), re-validates if pin omitted (:155-156); login stashes `mastodon_ip` (routes.py:690-703), callback token exchange + verify_credentials use it (routes.py:729, 744-746, 758, 783), popped on completion (:814); tests assert exactly one DNS resolution per flow (`mock_dns.call_count == 1`) | closed |
 | T-1-08 | Spoofing | Mastodon blocked instances | low | mitigate | `api/app/auth/mastodon.py:22-26` `_BLOCKED_INSTANCES` frozenset, checked before DNS resolution (mastodon.py:77-81) | closed |
 | T-1-09 | Denial of Service | Domain registration flood | medium | mitigate | `api/app/auth/mastodon.py:31-53` per-IP 3/hour window; enforced pre-registration (mastodon.py:123-124), recorded post-success (:200-201) | closed |
-| T-1-10 | Tampering | Disc status invalid transition | medium | mitigate | State machine enforced at verify (disc.py:708) and resolve (disc.py:308 guard) but **bypassed by submit auto-verify/auto-dispute paths**; see Open findings | **open** |
+| T-1-10 | Tampering | Disc status invalid transition | medium | mitigate | **Fixed `8498119`, re-verified 2026-11-30:** `_validate_status_transition` now guards **all** status writes — submit auto-verify (disc.py:463, before write at :469), submit auto-dispute (disc.py:497, before write at :503), verify (disc.py:730), resolve (disc.py:308 guard); verified+conflicting/matching submit → 400 `invalid_status_transition`, status + `verified_by` untouched, no edit row; test diff genuinely re-seeds `unverified` (original intent preserved) | closed |
 | T-1-11 | Information Disclosure | OAuth provider error text in response | medium | mitigate | Static reasons at all provider-error handlers (routes.py:262, 265, 285, 290, 419, 442, 468, 642, 645, 791); `str(e)` logger-only server-side; remaining response `str(e)` (508, 513, 692) echoes caller-supplied IndieAuth URL / Mastodon domain validation errors — see AR-03 | closed |
 | T-1-12 | Tampering | Concurrent Mastodon client registration | medium | mitigate | `api/app/auth/mastodon.py:180-198` insert race caught → rollback → re-query; unique constraint `models.py:412` (`domain` unique=True). Deviation from literal `ON CONFLICT` wording documented in 01-02-SUMMARY decisions (SQLite compat; plan's Pitfall-1 fallback path) | closed |
 | T-1-13 | Spoofing | Mastodon placeholder email collision | medium | mitigate | `api/app/auth/routes.py:801` `mastodon_{domain}_{account_id}@noemail.placeholder` | closed |
@@ -76,7 +76,12 @@ impact×likelihood annotation for triage priority only.
 
 ---
 
-## Open Findings (blocking — severity ≥ block_on threshold)
+## Open Findings (all resolved 2026-11-30 — kept as audit history)
+
+> **RESOLVED 2026-11-30:** all three findings below were remediated in commits
+> `02155a1` / `2daafd2` / `8498119` and **independently re-verified** by the auditor
+> against current code — see *Remediation 2026-11-30* and *Re-verification 2026-11-30*
+> below. `threats_open` is now 0; the register rows read **closed**.
 
 The legacy register carries no Severity column, so per the fail-closed rule all three count
 toward `threats_open` even where the assessed severity would sit below `high`.
@@ -114,6 +119,9 @@ toward `threats_open` even where the assessed severity would sit below `high`.
 | AR-06 | UAT-2 (deferred live) | Mastodon cross-instance login on live instances not exercised — approved on test_auth_mastodon.py green. Live confirmation owed. | Owner approval on record, 01-HUMAN-UAT.md | 2026-11-29 |
 | AR-07 | UAT-3 / T-1-01, T-1-09 (deferred live) | Multi-worker gunicorn shared-counter rate limiting and per-IP domain-registration limiting not exercised in deployment; note domain-reg limit is in-memory per-process (`mastodon.py:31`), so effective limit = 3/hr × workers. Approved on test_rate_limit.py / test_redis_fallback.py green. | Owner approval on record, 01-HUMAN-UAT.md | 2026-11-29 |
 | AR-08 | UAT-4 (deferred live) | Apple production-key flow not exercised live — approved on exchange-path test + startup validation + 501 removal. Live confirmation owed. | Owner approval on record, 01-HUMAN-UAT.md | 2026-11-29 |
+| AR-09 | T-1-07 (transitional) | Sessions created **before** the `2daafd2` deploy carry no `mastodon_ip`; their in-flight Mastodon callbacks fall back to re-resolving `domain` (routes.py:744 `connect_host = pinned_ip or domain`). Window bounded by session `max_age` (24h, session.py:49) — after one expiry cycle no session lacks the pin. Auditor judged: acceptable transitional residual. | gsd-security-auditor re-verification | 2026-11-30 |
+| AR-10 | T-1-07 (scope) | Pinning covers the IPv4 answer from `socket.gethostbyname` (mastodon.py:91). The connection is made **only** to the checked IPv4 — no AAAA is ever contacted — so no rebinding path reopens; the validator's pre-existing IPv4-only coverage (an IPv6-only instance fails validation) is unchanged by the fix. | gsd-security-auditor re-verification | 2026-11-30 |
+| AR-11 | T-1-01 (degraded mode) | During a Redis outage the in-memory fallback counters are per-worker, so the effective limit is per-worker (`limit × workers`) until the backend recovers (slowapi probes for recovery). Availability-over-strictness tradeoff inherent to fail-open; same class as AR-07. | gsd-security-auditor re-verification | 2026-11-30 |
 
 ---
 
@@ -132,6 +140,7 @@ toward `threats_open` even where the assessed severity would sit below `high`.
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-11-30 | 21 | 18 | 3 | gsd-security-auditor (retroactive audit, subagent) |
+| 2026-11-30 | 21 | 21 | 0 | gsd-security-auditor (re-verification of `02155a1`/`2daafd2`/`8498119`, subagent) |
 
 **Evidence base:** register read from 01-01/02/03-PLAN.md `<threat_model>` blocks; mitigations
 verified by reading current code on `gsd/phase-04-sync-protocol-mirror-hardening`; security test
@@ -143,8 +152,43 @@ subset re-run at audit time: `cd api && ../.venv/bin/python -m pytest <8 securit
 ## Sign-Off
 
 - [x] All threats have a disposition (all 21: mitigate)
-- [x] Accepted risks documented in Accepted Risks Log (AR-01…AR-08)
-- [ ] `threats_open: 0` confirmed — **BLOCKED: 3 open** (T-1-01, T-1-07, T-1-10)
+- [x] Accepted risks documented in Accepted Risks Log (AR-01…AR-11)
+- [x] `threats_open: 0` confirmed — 2026-11-30, gsd-security-auditor re-verification (see below)
+
+---
+
+## Re-verification 2026-11-30 (independent, post-remediation)
+
+Each remediation was re-verified against current code without trusting the fix notes.
+All three findings **hold CLOSED**; residuals judged and logged (AR-09…AR-11).
+
+- **T-1-01 (`02155a1`) — CLOSED.** `rate_limit.py:97-98` carries both flags; `limiter.logger`
+  re-pointed (:104). Auditor's own dead-storage probe against the shipped combination:
+  both flags → `[200,200,200,429,429,429]` (serves, then in-memory limit enforced, never 500);
+  `swallow_errors` alone → `[500,500,500]` — confirming the fixer's finding that **both** flags
+  are required in slowapi 0.1.9. `TestRateLimiterRuntimeFallback` asserts no-500, 200×3→429×3,
+  production error body, logged-not-raised failure. `tests/test_redis_fallback.py` → 12 passed.
+  Fail-open is per-worker during outage (AR-11).
+- **T-1-07 (`2daafd2`) — CLOSED.** One DNS resolution per flow; every outbound hop binds to
+  the validated IPv4 (URL host = IP; `Host` header + `sni_hostname` = domain, which httpcore
+  also uses for certificate hostname verification — no SNI/Host mismatch residual). Omitted-pin
+  path re-validates internally (mastodon.py:155-156) rather than connecting unchecked.
+  `tests/test_auth_mastodon.py` → 18 passed, incl. `mock_dns.call_count == 1` on both login and
+  callback flows and pinned-URL/Host/SNI assertions. Transitional legacy-session window → AR-09;
+  IPv4-only scope → AR-10. The `/oauth/authorize` redirect (routes.py:715) targets the user's
+  browser, not a server-side fetch — out of SSRF scope.
+- **T-1-10 (`8498119`) — CLOSED.** Guards precede **both** submit mutations
+  (disc.py:463 → write :469; :497 → write :503); the 400 returns before any `db.add`/`commit`,
+  so status, `verified_by`, and edit history are untouched. `git show 8498119` test diff:
+  the four rewritten tests re-seed `disc.status = "unverified"` with rationale comments and
+  keep their original 200-path assertions intact — intent preserved, not weakened; new
+  `TestSubmitStateMachineGuard` tests assert 400 + state/verified_by/edit-row immutability and
+  the intact unverified→disputed flow. Contract consistency: `ovid-client/src/ovid/` contains
+  **no** coupling to submit-time status flips (grep clean; client tests mock generic 409 only);
+  `web/components/SubmitForm.tsx` handles errors generically. Cross-suite: web vitest **60
+  passed**; ovid-client pytest **236 passed, 9 skipped**.
+- **Full API suite:** `cd api && ../.venv/bin/python -m pytest -q` → **397 passed**
+  (390 baseline + 7 new), matching the remediation note.
 
 ---
 
