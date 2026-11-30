@@ -50,6 +50,11 @@ Not in scope: mirror registration/revocation, mirror web UI, moderation propagat
 - **D-22:** Hosted dead-man switch (e.g. Healthchecks.io free tier): dump script pings success URL on completion (weekly period + grace); daemon pings after each successful sync cycle and uses the fail URL for drift-freeze (D-19) and explicit errors. Separate failure domain from holodeck by design.
 - **D-23:** Mirror visibility = User-Agent convention only: daemon sends `ovid-sync-daemon/<version> (mirror; install-uuid)`; canonical logs UAs on `/v1/sync/*`. No registration endpoint, no mirror table.
 
+### Post-research owner confirmations (2026-11-30 — planning-time, machine-visible)
+- **Owner decision 1 (CONFIRMS D-01/D-21 one-way contract):** additive-optional nested `disc_set: {id, edition_name, total_discs}` object inside the disc record of the sync feed/snapshot, upserted by canonical UUID — confirmed AFTER research, so the one-way reversibility on the record shape is settled and needs no planning-time `checkpoint:decision`.
+- **Owner decision 2:** snapshot edge = behind redshirt (TLS at redshirt, Caddy origin `auto_https off`) — resolves RESEARCH Open Question 1; fallback branch retained in plan 04-05.
+- **Owner decision 3:** legacy `.github/workflows/cc0-dump.yml` retired (plan 04-08, T-04-04); generation relocated to `api/scripts/dump_cc0.py`.
+
 ### Claude's Discretion
 - gzip compression level, header-line field naming, and NDJSON key casing (keep consistent with existing sync schemas)
 - install-uuid generation/storage format for the daemon UA
