@@ -173,7 +173,7 @@ We chose CC0 because OVID exists to serve the community. Disc metadata — finge
 The full database can be exported as NDJSON at any time:
 
 ```bash
-python scripts/dump_cc0.py --output ovid-dump.ndjson.gz
+docker compose run --rm api python scripts/dump_cc0.py --snapshots-root /srv/snapshots
 ```
 
 Or via the API:
