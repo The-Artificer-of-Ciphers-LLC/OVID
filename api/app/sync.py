@@ -21,6 +21,7 @@ from app.models import Disc, DiscChapter, DiscTitle, DiscTrack, GlobalSeq
 from app.schemas import (
     SyncChapterRecord,
     SyncDiffRecord,
+    SyncDiscSetRecord,
     SyncReleaseRecord,
     SyncTitleRecord,
     SyncTrackRecord,
@@ -122,6 +123,14 @@ def build_sync_disc(disc: Disc) -> SyncDiffRecord:
             original_language=rel.original_language,
         )
 
+    disc_set_resp = None
+    if disc.disc_set is not None:
+        disc_set_resp = SyncDiscSetRecord(
+            id=str(disc.disc_set.id),
+            edition_name=disc.disc_set.edition_name,
+            total_discs=disc.disc_set.total_discs,
+        )
+
     return SyncDiffRecord(
         type="disc",
         seq_num=disc.seq_num,
@@ -135,6 +144,7 @@ def build_sync_disc(disc: Disc) -> SyncDiffRecord:
         disc_number=disc.disc_number,
         total_discs=disc.total_discs,
         disc_set_id=str(disc.disc_set_id) if disc.disc_set_id else None,
+        disc_set=disc_set_resp,
         titles=titles,
         release=release_resp,
     )

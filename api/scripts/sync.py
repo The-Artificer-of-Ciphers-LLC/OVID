@@ -5,8 +5,9 @@ All functions are importable for testing; the daemon loop is guarded
 behind ``if __name__ == '__main__'``.
 
 Usage:
-    python scripts/sync.py --once          # single sync pass then exit
-    python scripts/sync.py --daemon        # continuous polling (default)
+    python scripts/sync.py --bootstrap       # snapshot import, then sync loop
+    python scripts/sync.py --once            # single sync pass then exit
+    python scripts/sync.py --daemon          # continuous polling (default)
 
 Environment:
     DATABASE_URL           SQLAlchemy database URL (required)
@@ -15,13 +16,19 @@ Environment:
 """
 
 import argparse
+import gzip
+import hashlib
+import httpx
+import json
 import logging
 import os
+import shutil
 import signal
 import sys
+import tempfile
 import time
-
-import httpx
+import urllib.parse
+import uuid
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -35,7 +42,9 @@ if _api_root not in sys.path:
 from app.database import Base  # noqa: E402
 from app.models import (  # noqa: E402
     Disc,
+    DiscChapter,
     DiscRelease,
+    DiscSet,
     DiscTitle,
     DiscTrack,
     Release,
@@ -119,6 +128,48 @@ def _find_or_create_release(db: Session, release_data: dict) -> Release:
     return release
 
 
+def _find_or_create_disc_set(
+    db: Session, set_data: dict, release: Release | None
+) -> DiscSet | None:
+    """Find-or-create a DiscSet by canonical UUID (owner decision 1 nesting).
+
+    Mirrors upsert sets by the canonical id carried in the nested
+    ``disc_set`` object so set membership survives the sync boundary.
+    Returns None (with a warning) when the set is unknown and no release
+    is available to satisfy the ``release_id`` NOT NULL constraint.
+    """
+    try:
+        set_id = uuid.UUID(str(set_data["id"]))
+    except (KeyError, ValueError):
+        logger.warning(
+            "sync_disc_set_invalid id=%s", set_data.get("id") if set_data else None
+        )
+        return None
+
+    disc_set = db.get(DiscSet, set_id)
+    if disc_set is not None:
+        disc_set.edition_name = set_data.get("edition_name", disc_set.edition_name)
+        total_discs = set_data.get("total_discs")
+        if total_discs is not None:
+            disc_set.total_discs = total_discs
+        db.flush()
+        return disc_set
+
+    if release is None:
+        logger.warning("sync_disc_set_no_release set_id=%s", str(set_id))
+        return None
+
+    disc_set = DiscSet(
+        id=set_id,
+        release_id=release.id,
+        edition_name=set_data.get("edition_name"),
+        total_discs=set_data.get("total_discs", 1),
+    )
+    db.add(disc_set)
+    db.flush()
+    return disc_set
+
+
 def _upsert_disc(db: Session, record: dict) -> Disc:
     """Find-or-create a Disc by fingerprint, updating scalar fields."""
     disc = db.query(Disc).filter_by(fingerprint=record["fingerprint"]).first()
@@ -145,11 +196,15 @@ def _upsert_disc(db: Session, record: dict) -> Disc:
 
 
 def _replace_titles(db: Session, disc: Disc, titles_data: list[dict]) -> None:
-    """Delete existing titles+tracks for a disc and insert fresh ones."""
-    # Delete existing tracks first (cascade), then titles
+    """Delete existing titles+tracks+chapters for a disc and insert fresh ones."""
+    # Delete existing tracks/chapters first, then titles.  The explicit
+    # chapter delete matters on SQLite (the test engine never enables
+    # PRAGMA foreign_keys, so the disc_chapters FK cascade is a no-op
+    # there — Pattern 5 / Pitfall 3); PostgreSQL cascades anyway.
     existing_titles = db.query(DiscTitle).filter_by(disc_id=disc.id).all()
     for t in existing_titles:
         db.query(DiscTrack).filter_by(disc_title_id=t.id).delete()
+        db.query(DiscChapter).filter_by(disc_title_id=t.id).delete()
     db.query(DiscTitle).filter_by(disc_id=disc.id).delete()
     db.flush()
 
@@ -178,6 +233,17 @@ def _replace_titles(db: Session, disc: Disc, titles_data: list[dict]) -> None:
             )
             db.add(track)
 
+        # Nested chapters apply (D-17/WR-02): wholesale replace with the
+        # parent title, fields verbatim from SyncChapterRecord.
+        for chapter_data in title_data.get("chapters", []):
+            chapter = DiscChapter(
+                disc_title_id=title.id,
+                chapter_index=chapter_data["chapter_index"],
+                name=chapter_data.get("name"),
+                start_time_secs=chapter_data.get("start_time_secs"),
+            )
+            db.add(chapter)
+
     db.flush()
 
 
@@ -191,8 +257,20 @@ def apply_diff(db: Session, records: list[dict]) -> int:
         if release_data:
             release = _find_or_create_release(db, release_data)
 
+        # 1b. Find-or-create nested disc set (by canonical UUID) before the
+        # disc upsert so the FK to disc_sets is satisfiable (Pitfall 2).
+        disc_set = None
+        set_data = record.get("disc_set")
+        if set_data:
+            disc_set = _find_or_create_disc_set(db, set_data, release)
+
         # 2. Upsert disc
         disc = _upsert_disc(db, record)
+
+        # 2b. Apply set membership from the nested object
+        if disc_set is not None:
+            disc.disc_set_id = disc_set.id
+            db.flush()
 
         # 3. Link disc ↔ release if not already linked
         if release is not None:
@@ -283,6 +361,157 @@ def sync_once(source_url: str, db: Session, client: httpx.Client | None = None) 
 
 
 # ---------------------------------------------------------------------------
+# Snapshot bootstrap (D-10..D-13, SYNC-03)
+# ---------------------------------------------------------------------------
+
+# Fixed temp filename for the download — the path is NEVER derived from the
+# url field of /v1/sync/snapshot (T-04-02: no traversal, no file:// exfil).
+_BOOTSTRAP_FILENAME = "snapshot.ndjson.gz"
+
+
+def _download_snapshot(client: httpx.Client, url: str, dest_path: str) -> None:
+    """Stream *url* to *dest_path* without content decoding (body is a .gz)."""
+    with client.stream("GET", url) as resp:
+        resp.raise_for_status()
+        with open(dest_path, "wb") as f:
+            for chunk in resp.iter_raw():
+                f.write(chunk)
+
+
+def bootstrap(source_url: str, db: Session, client: httpx.Client | None = None) -> int:
+    """Import the canonical CC0 snapshot into an empty mirror database.
+
+    Three verification gates (D-13) run before ``last_synced_seq`` is set:
+    (1) SHA-256 over the downloaded .gz bytes equals the API-authoritative
+    ``sha256`` field; (2) imported disc/title/chapter row counts match the
+    header ``record_count`` and the title/chapter sums accumulated while
+    streaming; (3) ``last_synced_seq`` is set to the header ``snapshot_seq``
+    only after gates 1-2 pass.  The import runs in ONE transaction (D-12):
+    any failure rolls back to an empty database and exits non-zero.
+
+    Returns the number of disc records imported.
+
+    Raises:
+        SystemExit: non-zero on refusal (non-empty DB, D-11) or any gate
+            failure — the DB is left untouched / rolled back.
+    """
+    # D-11: refuse to bootstrap into a database that already has discs.
+    if db.query(Disc).first() is not None:
+        logger.error("bootstrap_refused reason=non_empty_database — wipe or point at a fresh DB")
+        raise SystemExit(2)
+
+    own_client = client is None
+    if own_client:
+        client = httpx.Client(timeout=httpx.Timeout(30.0, read=300.0))
+
+    tmp_dir = tempfile.mkdtemp(prefix="ovid-bootstrap-")
+    gz_path = os.path.join(tmp_dir, _BOOTSTRAP_FILENAME)
+
+    try:
+        # Snapshot metadata from the canonical API.
+        meta_resp = client.get(f"{source_url}/v1/sync/snapshot")
+        meta_resp.raise_for_status()
+        meta = meta_resp.json()
+
+        # T-04-02: http(s)-scheme allow-list before any download.
+        url = meta.get("url", "")
+        scheme = urllib.parse.urlparse(url).scheme
+        if scheme not in ("http", "https"):
+            logger.error("bootstrap_aborted reason=url_scheme_not_allowed scheme=%s", scheme)
+            raise SystemExit(2)
+
+        _download_snapshot(client, url, gz_path)
+
+        # Gate 1: SHA-256 over the compressed bytes vs the API value
+        # (authoritative per D-08).  DB untouched on mismatch.
+        with open(gz_path, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        if digest != meta.get("sha256"):
+            logger.error(
+                "bootstrap_gate1_failed downloaded_sha256=%s expected_sha256=%s",
+                digest, meta.get("sha256"),
+            )
+            raise SystemExit(1)
+
+        # Import in ONE transaction (Pitfall 8: NOT sync_once's per-page
+        # commit loop) — stream the gunzipped file line-by-line.
+        header: dict | None = None
+        applied = 0
+        title_sum = 0
+        chapter_sum = 0
+        try:
+            with gzip.open(gz_path, "rt", encoding="utf-8") as gz:
+                for line in gz:
+                    record = json.loads(line)
+                    if record.get("type") == "snapshot_header":
+                        header = record
+                        continue
+                    if header is None:
+                        raise ValueError("snapshot body precedes the header line")
+                    apply_diff(db, [record])
+                    applied += 1
+                    for title_data in record.get("titles", []):
+                        title_sum += 1
+                        chapter_sum += len(title_data.get("chapters", []))
+                    if applied % 1000 == 0:
+                        logger.info("bootstrap_progress records=%d", applied)
+        except Exception as exc:
+            # Malformed line / protocol error: rollback to empty (D-12).
+            db.rollback()
+            logger.error("bootstrap_import_failed error=%s", str(exc))
+            raise SystemExit(1)
+
+        if header is None:
+            db.rollback()
+            logger.error("bootstrap_aborted reason=missing_header_line")
+            raise SystemExit(1)
+
+        # D-21: a version-mismatched mirror refuses the feed.
+        if header.get("protocol_version") != 1:
+            db.rollback()
+            logger.error(
+                "bootstrap_aborted reason=protocol_version_unsupported version=%s",
+                header.get("protocol_version"),
+            )
+            raise SystemExit(2)
+
+        # Gate 2: disc count vs header record_count AND title/chapter row
+        # counts vs the nested-array sums (self-consistent, Pattern 3 step 7).
+        disc_count = db.query(Disc).count()
+        title_count = db.query(DiscTitle).count()
+        chapter_count = db.query(DiscChapter).count()
+        if (
+            disc_count != header.get("record_count")
+            or title_count != title_sum
+            or chapter_count != chapter_sum
+        ):
+            db.rollback()  # back to empty (D-12)
+            logger.error(
+                "bootstrap_gate2_failed discs=%d/%d titles=%d/%d chapters=%d/%d",
+                disc_count, header.get("record_count"),
+                title_count, title_sum,
+                chapter_count, chapter_sum,
+            )
+            raise SystemExit(1)
+
+        # Gate 3: only after gates 1-2 pass (D-13).  Bootstrap copies feed
+        # seq values; it never calls next_seq() — mirrors don't mint seqs.
+        set_last_seq(db, header["snapshot_seq"])
+        db.commit()
+
+        logger.info(
+            "bootstrap_complete records=%d titles=%d chapters=%d snapshot_seq=%d",
+            applied, title_count, chapter_count, header["snapshot_seq"],
+        )
+        return applied
+
+    finally:
+        if own_client:
+            client.close()
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------
 # Daemon loop
 # ---------------------------------------------------------------------------
 
@@ -352,6 +581,11 @@ def main():
     parser = argparse.ArgumentParser(description="OVID sync daemon")
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
+        "--bootstrap", action="store_true",
+        help="Import the canonical CC0 snapshot into an empty DB, then "
+        "continue into --once/--daemon (one command from clone to mirror)",
+    )
+    group.add_argument(
         "--once", action="store_true",
         help="Run a single sync pass and exit",
     )
@@ -369,6 +603,17 @@ def main():
 
     source_url = os.environ.get("SYNC_SOURCE_URL", "https://api.oviddb.org")
     interval = int(os.environ.get("SYNC_INTERVAL_MINUTES", "60"))
+
+    if args.bootstrap:
+        # D-10: bootstrap, then fall through into the normal sync path.
+        engine = make_engine()
+        SessionLocal = make_session_factory(engine)
+        db = SessionLocal()
+        try:
+            imported = bootstrap(source_url, db)
+            logger.info("bootstrap_done records=%d", imported)
+        finally:
+            db.close()
 
     if args.once:
         engine = make_engine()
