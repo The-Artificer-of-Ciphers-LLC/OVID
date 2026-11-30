@@ -77,9 +77,10 @@ None yet.
 
 ### Blockers/Concerns
 
+- [BLOCKING]: **Two-line divergence — v0.3.0 stack on `develop` was built on a base predating the completed v0.2.0 milestone now on `origin/main`. Owner decision 2026-11-30: port v0.3.0 onto v0.2.0 in a dedicated session. Read `.planning/DIVERGENCE-2026-11-30.md` FIRST — no Phase 5 work until the port lands.**
+- [Owner]: 4 deferred UAT checkpoints from Phase 4 (04-HUMAN-UAT.md § Gaps: edge cutover, crontab+healthchecks, live bootstrap rehearsal, DATABASE_URL rotation) — target the live v0.2.0 staging deployment post-port
 - [Research]: PyPI name `ovid-client` not yet registered — should happen before Phase 5 to prevent squatting
-- [Research]: Phase 1 auth code exchange flow needs careful design (replacing JWT-in-URL)
-- [Research]: Phase 4 snapshot hosting decision RESOLVED 2026-11-29: Caddy (see 04-CONTEXT.md D-06)
+- [Resolved]: Phase 1 auth code exchange shipped (replaced JWT-in-URL); Phase 4 hosting RESOLVED: Caddy (04-CONTEXT.md D-06)
 
 ## Session Continuity
 
