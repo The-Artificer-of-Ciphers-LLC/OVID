@@ -5,7 +5,9 @@ The sync module is imported via sys.path manipulation since api/scripts/
 is not a proper Python package.
 """
 
+import logging
 import sys
+import uuid
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -21,7 +23,9 @@ import sync as sync_daemon  # noqa: E402
 
 from app.models import (  # noqa: E402
     Disc,
+    DiscChapter,
     DiscRelease,
+    DiscSet,
     DiscTitle,
     DiscTrack,
     Release,
@@ -187,6 +191,110 @@ class TestApplyDiff:
 
         disc = db_session.query(Disc).filter_by(fingerprint="bluray-TEST001-main").one()
         assert disc.seq_num == 777
+
+
+# ---------------------------------------------------------------------------
+# Chapter wholesale-replace tests (WR-02 / D-17)
+# ---------------------------------------------------------------------------
+
+def _chapter(index: int, name: str, start: int) -> dict:
+    """Build a SyncChapterRecord-shaped chapter dict."""
+    return {"chapter_index": index, "name": name, "start_time_secs": start}
+
+
+def _title_with_chapters(chapters: list[dict], title_index: int = 0) -> dict:
+    """Build a title dict carrying a nested chapters list."""
+    return {
+        "title_index": title_index,
+        "is_main_feature": title_index == 0,
+        "title_type": "main_feature" if title_index == 0 else "bonus",
+        "display_name": "Test Movie" if title_index == 0 else "Bonus",
+        "duration_secs": 7200,
+        "chapter_count": len(chapters),
+        "tracks": [],
+        "chapters": chapters,
+    }
+
+
+class TestChapterWholesaleReplace:
+    """D-17: chapters are wholesale-replaced with their title (WR-02 closure).
+
+    The SQLite test engine never enables PRAGMA foreign_keys (conftest only
+    sets WAL), so the zero-orphan assertions here prove the *explicit*
+    delete-by-title in _replace_titles, not a DB-level cascade (Pitfall 3).
+    """
+
+    def test_chapters_inserted_verbatim(self, db_session):
+        """Nested chapters insert with chapter_index, name, start_time_secs verbatim."""
+        record = _make_diff_record(titles=[_title_with_chapters([
+            _chapter(0, "Opening", 0),
+            _chapter(1, "The Rabbit Hole", 180),
+            _chapter(2, "Red Pill", 420),
+        ])])
+        assert sync_daemon.apply_diff(db_session, [record]) == 1
+        db_session.commit()
+
+        disc = db_session.query(Disc).filter_by(fingerprint="bluray-TEST001-main").one()
+        title = db_session.query(DiscTitle).filter_by(disc_id=disc.id).one()
+        chapters = (
+            db_session.query(DiscChapter)
+            .filter_by(disc_title_id=title.id)
+            .order_by(DiscChapter.chapter_index)
+            .all()
+        )
+        assert [(c.chapter_index, c.name, c.start_time_secs) for c in chapters] == [
+            (0, "Opening", 0),
+            (1, "The Rabbit Hole", 180),
+            (2, "Red Pill", 420),
+        ]
+
+    def test_removed_chapters_and_titles_leave_no_orphans(self, db_session):
+        """A follow-up with fewer chapters AND a dropped title leaves ZERO orphan rows."""
+        record1 = _make_diff_record(seq_num=1, titles=[
+            _title_with_chapters([
+                _chapter(0, "A", 0), _chapter(1, "B", 60), _chapter(2, "C", 120),
+            ]),
+            _title_with_chapters([_chapter(0, "X", 0), _chapter(1, "Y", 30)], title_index=1),
+        ])
+        sync_daemon.apply_diff(db_session, [record1])
+        db_session.commit()
+        assert db_session.query(DiscChapter).count() == 5
+
+        record2 = _make_diff_record(seq_num=2, titles=[
+            _title_with_chapters([_chapter(0, "A", 0)]),
+        ])
+        assert sync_daemon.apply_diff(db_session, [record2]) == 1
+        db_session.commit()
+
+        disc = db_session.query(Disc).filter_by(fingerprint="bluray-TEST001-main").one()
+        titles = db_session.query(DiscTitle).filter_by(disc_id=disc.id).all()
+        assert len(titles) == 1
+        live = db_session.query(DiscChapter).filter_by(disc_title_id=titles[0].id).all()
+        assert [c.name for c in live] == ["A"]
+        # No orphaned disc_chapters rows anywhere — the removed title's old
+        # chapters (and the dropped title's) are gone, not dangling.
+        assert db_session.query(DiscChapter).count() == 1
+
+    def test_title_without_chapters_key_yields_no_chapters(self, db_session):
+        """A title with no `chapters` key inserts no chapter rows and does not crash."""
+        record = _make_diff_record()  # default helper titles carry no chapters key
+        assert sync_daemon.apply_diff(db_session, [record]) == 1
+        db_session.commit()
+        assert db_session.query(DiscChapter).count() == 0
+
+    def test_idempotent_second_apply(self, db_session):
+        """Re-applying the same record yields identical title/chapter counts."""
+        chapters = [_chapter(i, f"C{i}", i * 60) for i in range(5)]
+        record = _make_diff_record(titles=[_title_with_chapters(chapters)])
+        sync_daemon.apply_diff(db_session, [record])
+        db_session.commit()
+        assert db_session.query(DiscChapter).count() == 5
+        assert db_session.query(DiscTitle).count() == 1
+
+        assert sync_daemon.apply_diff(db_session, [record]) == 1
+        db_session.commit()
+        assert db_session.query(DiscChapter).count() == 5
+        assert db_session.query(DiscTitle).count() == 1
 
 
 # ---------------------------------------------------------------------------
