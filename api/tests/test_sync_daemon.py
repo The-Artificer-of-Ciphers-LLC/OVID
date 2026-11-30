@@ -775,3 +775,112 @@ class TestBackoffRegression:
         # 7 failures: 1,2,4,8,16,30,30 minutes; then success: 60-minute
         # interval; the 9th (shutdown) cycle breaks out before sleeping.
         assert blocks == [60, 120, 240, 480, 960, 1800, 1800, 3600, 0]
+
+
+# ---------------------------------------------------------------------------
+# Row-count parity + drift-freeze tests (D-18 / D-19 / T-04-15)
+# ---------------------------------------------------------------------------
+
+def _head_client(seq: int, counts: dict | None) -> MagicMock:
+    """Mock client whose /head GET serves *seq* + optional *counts*."""
+    payload = {"seq": seq, "timestamp": "2025-01-01T00:00:00Z"}
+    if counts is not None:
+        payload["counts"] = counts
+    client = MagicMock(spec=httpx.Client)
+    client.get.side_effect = lambda url, **kw: _mock_response(dict(payload))
+    return client
+
+
+def _seed_one_disc(db_session):
+    """One disc with one title (no chapters) at seq 1, cursor at 5."""
+    sync_daemon.apply_diff(db_session, [_make_diff_record(seq_num=1)])
+    sync_daemon.set_last_seq(db_session, 5)
+    db_session.commit()
+
+
+class TestParityFreeze:
+    def test_parity_ok_when_caught_up(self, db_session):
+        """head.counts equal to local counts RESETS the streak counter."""
+        db_session.add(SyncState(key="parity_mismatch_streak", value="2"))
+        sync_daemon.set_last_seq(db_session, 5)
+        db_session.commit()
+
+        client = _head_client(5, {"discs": 0, "titles": 0, "chapters": 0})
+        assert sync_daemon.sync_once("http://fake", db_session, client=client) == 0
+
+        row = db_session.query(SyncState).filter_by(key="parity_mismatch_streak").first()
+        assert row is not None and row.value == "0"
+        assert db_session.query(SyncState).filter_by(key="frozen_reason").first() is None
+
+    def test_parity_mismatch_defers_then_freezes(self, db_session, monkeypatch, caplog):
+        """Cycles 1-2 only log + increment; the THIRD (K=3) sets frozen_reason
+        (<=255 chars) and fires the fail ping.  Off-by-one freezes surface
+        HERE: cycle-2 freezing, or never freezing, both fail this test."""
+        _seed_one_disc(db_session)  # local: 1 disc / 1 title / 0 chapters
+        monkeypatch.setenv("HEALTHCHECK_SYNC_FAIL_URL", "https://hc.test/ping/xyz")
+        pings = []
+        monkeypatch.setattr(sync_daemon.httpx, "get", lambda url, **kw: pings.append(url))
+
+        client = _head_client(5, {"discs": 2, "titles": 1, "chapters": 0})
+
+        def streak():
+            row = db_session.query(SyncState).filter_by(key="parity_mismatch_streak").first()
+            return row.value if row else None
+
+        def frozen():
+            row = db_session.query(SyncState).filter_by(key="frozen_reason").first()
+            return row.value if row else None
+
+        with caplog.at_level(logging.WARNING, logger="ovid.sync"):
+            # Cycle 1 — mismatch logged + counted, deferred (in-flight tolerance)
+            sync_daemon.sync_once("http://fake", db_session, client=client)
+            assert streak() == "1" and frozen() is None and pings == []
+            assert any("sync_parity_mismatch" in r.getMessage() for r in caplog.records)
+
+            # Cycle 2 — still deferring (K=3, not K=2)
+            sync_daemon.sync_once("http://fake", db_session, client=client)
+            assert streak() == "2" and frozen() is None and pings == []
+
+            # Cycle 3 — freeze: reason persisted, fail ping fired
+            sync_daemon.sync_once("http://fake", db_session, client=client)
+
+        assert frozen() is not None and len(frozen()) <= 255
+        assert pings == ["https://hc.test/ping/xyz/fail"]
+
+    def test_frozen_daemon_refuses_diffs(self, db_session, caplog):
+        """While frozen_reason exists, sync_once applies nothing (diffs are
+        never even fetched) and logs the freeze reason — last known-good."""
+        _seed_one_disc(db_session)
+        db_session.add(
+            SyncState(key="frozen_reason", value="parity mismatch 3 consecutive cycles")
+        )
+        sync_daemon.set_last_seq(db_session, 0)  # behind head: diffs WOULD flow
+        db_session.commit()
+
+        client = _head_client(5, {"discs": 1, "titles": 1, "chapters": 0})
+        with caplog.at_level(logging.WARNING, logger="ovid.sync"):
+            applied = sync_daemon.sync_once("http://fake", db_session, client=client)
+
+        assert applied == 0
+        client.get.assert_not_called()  # refused at the top of the cycle
+        assert db_session.query(Disc).count() == 1  # untouched, no wipe (D-19)
+        assert sync_daemon.get_last_seq(db_session) == 0
+        assert any(
+            "parity mismatch 3 consecutive cycles" in r.getMessage()
+            for r in caplog.records
+        )
+
+    def test_unfreeze_clears(self, db_session):
+        """--unfreeze (operator-only) deletes frozen_reason AND resets the
+        streak; data and cursor are untouched."""
+        _seed_one_disc(db_session)
+        db_session.add(SyncState(key="frozen_reason", value="parity mismatch"))
+        db_session.add(SyncState(key="parity_mismatch_streak", value="3"))
+        db_session.commit()
+
+        sync_daemon.unfreeze(db_session)
+
+        assert db_session.query(SyncState).filter_by(key="frozen_reason").first() is None
+        assert db_session.query(SyncState).filter_by(key="parity_mismatch_streak").first() is None
+        assert db_session.query(Disc).count() == 1  # never wipes data
+        assert sync_daemon.get_last_seq(db_session) == 5

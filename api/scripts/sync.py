@@ -8,6 +8,7 @@ Usage:
     python scripts/sync.py --bootstrap       # snapshot import, then sync loop
     python scripts/sync.py --once            # single sync pass then exit
     python scripts/sync.py --daemon          # continuous polling (default)
+    python scripts/sync.py --unfreeze        # clear a parity drift-freeze (operator only)
 
 Environment:
     DATABASE_URL               SQLAlchemy database URL (required)
@@ -32,7 +33,7 @@ import time
 import urllib.parse
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, func
 from sqlalchemy.orm import Session, sessionmaker
 
 # Ensure the api/ package root is on sys.path so `app.*` imports work
@@ -181,6 +182,109 @@ def _ping(env_name: str, suffix: str = "") -> None:
         httpx.get(url + suffix, timeout=5.0)
     except httpx.HTTPError:
         logger.warning("sync_ping_failed env=%s suffix=%s", env_name, suffix or "success")
+
+
+# ---------------------------------------------------------------------------
+# Row-count parity + drift-freeze (D-18 / D-19 / T-04-15)
+# ---------------------------------------------------------------------------
+
+# Consecutive mismatched caught-up cycles tolerated before freezing.  A
+# mismatch immediately after canonical writes is expected (in-flight
+# tolerance, Pattern 7) — defer, don't freeze.  Discretion tuning number.
+PARITY_FREEZE_THRESHOLD = 3
+PARITY_STREAK_KEY = "parity_mismatch_streak"
+FROZEN_REASON_KEY = "frozen_reason"
+
+
+def _local_counts(db: Session) -> dict:
+    """Local disc/title/chapter counts with the SAME rejected-exclusion rule
+    the canonical /head counts use (discs status != 'rejected'; titles and
+    chapters joined through non-rejected discs)."""
+    not_rejected = Disc.status != "rejected"
+    discs = (
+        db.query(func.count()).select_from(Disc).filter(not_rejected).scalar() or 0
+    )
+    titles = (
+        db.query(func.count(DiscTitle.id))
+        .join(Disc, DiscTitle.disc_id == Disc.id)
+        .filter(not_rejected)
+        .scalar()
+        or 0
+    )
+    chapters = (
+        db.query(func.count(DiscChapter.id))
+        .join(DiscTitle, DiscChapter.disc_title_id == DiscTitle.id)
+        .join(Disc, DiscTitle.disc_id == Disc.id)
+        .filter(not_rejected)
+        .scalar()
+        or 0
+    )
+    return {"discs": discs, "titles": titles, "chapters": chapters}
+
+
+def get_frozen_reason(db: Session) -> str | None:
+    """The freeze cause while the mirror refuses diffs (D-19), else None."""
+    return _get_state(db, FROZEN_REASON_KEY)
+
+
+def check_parity(db: Session, head_counts: dict | None) -> str:
+    """Compare local row counts to the canonical head counts (D-18).
+
+    Called after a cycle that ends caught-up, only when the head response
+    carried ``counts``.  Mismatches increment a persisted streak; the mirror
+    FREEZES (sets ``frozen_reason``, fires the fail ping) only after
+    ``PARITY_FREEZE_THRESHOLD`` consecutive mismatched cycles — one-off
+    skew from in-flight canonical writes merely defers (Pattern 7).  A match
+    resets the streak.  Returns "ok" | "mismatch" | "frozen" | "skipped".
+    """
+    if not head_counts:
+        return "skipped"
+
+    local = _local_counts(db)
+    remote = {k: head_counts.get(k) for k in ("discs", "titles", "chapters")}
+
+    if local == remote:
+        streak = int(_get_state(db, PARITY_STREAK_KEY) or 0)
+        if streak:
+            logger.info("sync_parity_ok streak_reset=%d", streak)
+        _set_state(db, PARITY_STREAK_KEY, "0")
+        return "ok"
+
+    streak = int(_get_state(db, PARITY_STREAK_KEY) or 0) + 1
+    logger.warning(
+        "sync_parity_mismatch local=discs:%d/titles:%d/chapters:%d "
+        "remote=discs:%s/titles:%s/chapters:%s streak=%d",
+        local["discs"], local["titles"], local["chapters"],
+        remote["discs"], remote["titles"], remote["chapters"],
+        streak,
+    )
+
+    if streak >= PARITY_FREEZE_THRESHOLD:
+        # D-19: freeze diff application at last known-good.  NO auto-wipe,
+        # NO auto-rebootstrap — the operator decides (sync.py --unfreeze).
+        reason = (
+            f"parity mismatch {streak} consecutive cycles: "
+            f"local discs={local['discs']} titles={local['titles']} chapters={local['chapters']} "
+            f"remote discs={remote['discs']} titles={remote['titles']} chapters={remote['chapters']}"
+        )
+        _set_state(db, FROZEN_REASON_KEY, reason)  # String(255) truncation in _set_state
+        logger.error("sync_frozen reason=%s — refusing further diffs", reason)
+        _ping(SYNC_FAIL_URL_ENV, suffix="/fail")
+        return "frozen"
+
+    _set_state(db, PARITY_STREAK_KEY, str(streak))
+    return "mismatch"
+
+
+def unfreeze(db: Session) -> bool:
+    """Operator affordance for ``--unfreeze`` (D-19): clear the freeze and the
+    streak so the next cycle resumes applying diffs.  Returns True if a
+    freeze was cleared.  Never touches disc data or the sync cursor."""
+    was_frozen = get_frozen_reason(db) is not None
+    _delete_state(db, FROZEN_REASON_KEY)
+    _delete_state(db, PARITY_STREAK_KEY)
+    logger.info("sync_unfrozen was_frozen=%s", was_frozen)
+    return was_frozen
 
 
 # ---------------------------------------------------------------------------
@@ -453,6 +557,18 @@ def sync_once(source_url: str, db: Session, client: httpx.Client | None = None) 
         client = _sync_client(db, httpx.Timeout(30.0, read=60.0))
 
     try:
+        # D-19: while frozen, the mirror serves last known-good and refuses
+        # to apply ANY diffs — no auto-unfreeze, no auto-wipe.  The operator
+        # decides between resume, backfill, or re-bootstrap (--unfreeze).
+        frozen = get_frozen_reason(db)
+        if frozen is not None:
+            logger.warning(
+                "sync_refused_frozen reason=%s — diffs not applied "
+                "(sync.py --unfreeze to resume)", frozen,
+            )
+            _ping(SYNC_FAIL_URL_ENV, suffix="/fail")
+            return 0
+
         # Check head
         logger.info("sync_check_head url=%s", source_url)
         head_resp = client.get(f"{source_url}/v1/sync/head")
@@ -477,6 +593,9 @@ def sync_once(source_url: str, db: Session, client: httpx.Client | None = None) 
 
         if head_seq <= last_seq:
             logger.info("sync_up_to_date seq=%d", last_seq)
+            # D-18: parity cross-check even on idle caught-up cycles — this
+            # is where silent drift becomes visible.
+            check_parity(db, head_data.get("counts"))
             return 0
 
         # Paged diff loop
@@ -513,6 +632,9 @@ def sync_once(source_url: str, db: Session, client: httpx.Client | None = None) 
             since = next_since
 
         logger.info("sync_complete total=%d", total)
+        # D-18: the cycle ended caught-up (cursor advanced to the head) —
+        # cross-check row counts against the canonical head counts.
+        check_parity(db, head_data.get("counts"))
         return total
 
     finally:
@@ -928,6 +1050,12 @@ def main():
         "--daemon", action="store_true", default=True,
         help="Run continuously (default)",
     )
+    parser.add_argument(
+        "--unfreeze", action="store_true",
+        help="Clear a drift-freeze (frozen_reason) set by the parity check, "
+        "then exit.  Operator-owned decision: resume/backfill/re-bootstrap "
+        "is a human call — this never wipes data (D-19).",
+    )
 
     args = parser.parse_args()
 
@@ -938,6 +1066,18 @@ def main():
 
     source_url = os.environ.get("SYNC_SOURCE_URL", "https://api.oviddb.org")
     interval = int(os.environ.get("SYNC_INTERVAL_MINUTES", "60"))
+
+    if args.unfreeze:
+        # D-19: explicit operator action clears the freeze; nothing else
+        # ever deletes frozen_reason.
+        engine = make_engine()
+        SessionLocal = make_session_factory(engine)
+        db = SessionLocal()
+        try:
+            unfreeze(db)
+        finally:
+            db.close()
+        return
 
     if args.bootstrap:
         # D-10: bootstrap, then fall through into the normal sync path.
