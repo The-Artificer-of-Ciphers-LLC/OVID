@@ -53,14 +53,26 @@ class NormalizedDiscStructure:
     titles: list[NormalizedTitle]
     tier: int | None = None
     legacy_structure: dict[str, Any] = field(default_factory=dict)
+    # Disc-printed name from bdmt_*.xml (IN-01); maps to the API's
+    # Disc.disc_label column. None for DVDs and BDs without readable bdmt.
+    disc_label: str | None = None
+    # Region code the bdmt variant was selected with (IN-02); maps to the
+    # API's Disc.region_code column. None when no --region was given.
+    region_code: str | None = None
 
 
-def normalize_disc_structure(disc: Any) -> NormalizedDiscStructure:
-    """Project a DVD ``Disc`` or Blu-ray ``BDDisc`` to normalized structure."""
+def normalize_disc_structure(
+    disc: Any, region_code: str | None = None
+) -> NormalizedDiscStructure:
+    """Project a DVD ``Disc`` or Blu-ray ``BDDisc`` to normalized structure.
+
+    ``region_code`` (A/B/C) selects the bdmt language variant for Blu-rays
+    (D-09); ignored for DVDs.
+    """
     from ovid.bd_disc import BDDisc
 
     if isinstance(disc, BDDisc):
-        return normalize_bd_disc(disc)
+        return normalize_bd_disc(disc, region_code=region_code)
     return normalize_dvd_disc(disc)
 
 
@@ -146,14 +158,45 @@ def normalize_dvd_disc(disc: Any) -> NormalizedDiscStructure:
     )
 
 
-def normalize_bd_disc(bd_disc: Any) -> NormalizedDiscStructure:
-    """Project a Blu-ray or UHD disc to normalized structure."""
-    from ovid.bdmt_parser import extract_bd_chapters
+def normalize_bd_disc(
+    bd_disc: Any, region_code: str | None = None
+) -> NormalizedDiscStructure:
+    """Project a Blu-ray or UHD disc to normalized structure.
+
+    ``region_code`` (A/B/C) selects the bdmt language variant (D-09).
+    """
+    from pathlib import Path
+
+    from ovid.bdmt_parser import (
+        extract_bd_chapters,
+        find_bdmt_file,
+        parse_bdmt,
+    )
 
     disc_format = "UHD" if bd_disc.format_type == "uhd" else "Blu-ray"
     longest_index = _longest_playlist_index(bd_disc.playlists)
     titles: list[NormalizedTitle] = []
     playlists = []
+
+    # Attempt bdmt parsing for disc title and per-title names
+    # (D-08: silent skip on missing). Runs before the titles loop so
+    # title_names can annotate playlists with display_name.
+    disc_label: str | None = None
+    title_names: dict[str, str] = {}
+    try:
+        meta_dir = Path(bd_disc.reader.meta_path())
+        bdmt_path = find_bdmt_file(meta_dir, region_code=region_code)
+        if bdmt_path is not None:
+            bdmt_data = parse_bdmt(bdmt_path)
+            if bdmt_data is not None:
+                # Disc-printed name (IN-01): truncate to the API's
+                # Disc.disc_label String(100) column width.
+                raw_label = bdmt_data.get("disc_title")
+                if raw_label:
+                    disc_label = raw_label[:100]
+                title_names = bdmt_data.get("title_names", {})
+    except (AttributeError, OSError):
+        pass
 
     for title_index, playlist in enumerate(bd_disc.playlists):
         total_duration = sum(item.duration_seconds for item in playlist.play_items)
@@ -187,6 +230,15 @@ def normalize_bd_disc(bd_disc: Any) -> NormalizedDiscStructure:
             for index, stream in enumerate(playlist.subtitle_streams)
         ]
 
+        # Per-title bdmt name (CHAP-10): matched case-insensitively against
+        # the playlist's source MPLS filename; truncated to the
+        # DiscTitle.display_name String(200) column width. No hit → no name.
+        display_name = None
+        if playlist.mpls_name:
+            bdmt_name = title_names.get(playlist.mpls_name.lower())
+            if bdmt_name:
+                display_name = bdmt_name[:200]
+
         titles.append(
             NormalizedTitle(
                 title_index=title_index,
@@ -196,6 +248,7 @@ def normalize_bd_disc(bd_disc: Any) -> NormalizedDiscStructure:
                 audio_tracks=audio_tracks,
                 subtitle_tracks=subtitle_tracks,
                 chapters=chapters,
+                display_name=display_name,
             )
         )
         playlists.append(_legacy_playlist_structure(playlist))
@@ -207,6 +260,8 @@ def normalize_bd_disc(bd_disc: Any) -> NormalizedDiscStructure:
         titles=titles,
         tier=bd_disc.tier,
         legacy_structure={"playlists": playlists},
+        disc_label=disc_label,
+        region_code=region_code,
     )
 
 

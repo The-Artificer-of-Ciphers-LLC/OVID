@@ -70,7 +70,15 @@ def lookup(fingerprint: str, api_url: str | None, token: str | None) -> None:
 @click.argument("path")
 @click.option("--api-url", default=None, help="OVID API base URL.")
 @click.option("--token", default=None, help="Bearer token for API auth.")
-def submit(path: str, api_url: str | None, token: str | None) -> None:
+@click.option(
+    "--region",
+    type=click.Choice(["A", "B", "C"], case_sensitive=False),
+    default=None,
+    help="Disc region code; selects the bdmt language variant for Blu-rays (D-09).",
+)
+def submit(
+    path: str, api_url: str | None, token: str | None, region: str | None
+) -> None:
     """Submit disc metadata to the OVID database via an interactive wizard.
 
     PATH may be a VIDEO_TS folder, an ISO image, or a block device.
@@ -225,7 +233,7 @@ def submit(path: str, api_url: str | None, token: str | None) -> None:
 
     identity_set = _disc_identity_set(disc)
     payload = build_submit_payload(
-        normalize_disc_structure(disc),
+        normalize_disc_structure(disc, region_code=region),
         ContributorMetadata(
             title=title,
             year=year_int,

@@ -12,7 +12,7 @@ Usage::
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ovid.bd_fingerprint import (
     build_bd_canonical_string_from_survivors,
@@ -61,6 +61,10 @@ class BDDisc:
     source_type: str
     playlists: list[MplsPlaylist] = field(repr=False)
     _identity_set: DiscIdentitySet = field(repr=False)
+    # Retained for post-build metadata reads (bdmt lookups via meta_path()).
+    # BDFolderReader.close() is a no-op for folder access, so path helpers
+    # stay valid after from_path() closes it.
+    reader: BDFolderReader = field(repr=False)
 
     @property
     def identity(self) -> DiscIdentitySet:
@@ -115,7 +119,11 @@ class BDDisc:
             try:
                 data = reader.read_mpls(fname)
                 pl = parse_mpls(data)
-                parsed_playlists.append((fname, pl))
+                # Stamp the source filename so playlists keep it past the
+                # tuple-unpack assignments below (bdmt title matching needs
+                # it). build_bd_canonical_string never reads mpls_name, so
+                # the fingerprint stays byte-identical.
+                parsed_playlists.append((fname, replace(pl, mpls_name=fname)))
             except (ValueError, OSError) as exc:
                 logger.warning("Skipping malformed MPLS %s: %s", fname, exc)
                 continue
@@ -174,4 +182,5 @@ class BDDisc:
             source_type=source_type,
             playlists=playlists_field,
             _identity_set=identity_set,
+            reader=reader,
         )

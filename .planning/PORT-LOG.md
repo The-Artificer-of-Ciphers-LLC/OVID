@@ -72,3 +72,52 @@ suites (aliases, dvdread1 promotion, BD fingerprints).
   `pytest.ini` fix above
 
 **Area A gate: PASSED — no code ported (none needed); green baseline established.**
+
+## Area B — chapter names + bdmt (Phase 03) — **partially subsumed; client gap grafted**
+
+**Subsumed by main already** (`63d9417` + follow-ups): the entire API layer
+(DiscChapter model + renumbered migration `900000000009`, ChapterResponse/
+ChapterCreate, chapter persistence + eager-loaded lookup, sync payload), the
+web layer (ChapterEditor incl. `7fa7dc5` time-validation fix, ChapterList incl.
+`a90f141` token migration, DiscStructure/SubmitForm integration — all newer
+than develop's copies), `ifo_parser` chapter timestamps, `test_chapter_schemas.py`,
+and DVD/BD chapter population through main's normalization layer
+(`disc_structure.normalize_*` → `submission.build_submit_payload`).
+
+**Genuine develop-only delta grafted** (Phase-03/04 gap closure, CHAP-10 /
+IN-01 / IN-02 / IN-03 — re-expressed for main's normalization architecture
+instead of develop's dropped cli builders):
+
+| File | Change |
+|---|---|
+| `ovid-client/src/ovid/bdmt_parser.py` | adopt develop's 03-04 version: scoped `di:discinfo/di:title/di:name` lookup w/ fallback (IN-03), per-title `title_names` map (CHAP-10), region-C default `spa` (IN-02). Main's copy was byte-identical to pre-03-04, adopted wholesale with its 15 tests. |
+| `ovid-client/src/ovid/mpls_parser.py` | `mpls_name` trailing-defaulted field (fingerprint-neutral) |
+| `ovid-client/src/ovid/bd_disc.py` | stamp `mpls_name` at parse time; **retain `reader` on BDDisc** (see defect note) |
+| `ovid-client/src/ovid/disc_structure.py` | `normalize_bd_disc(bd_disc, region_code)`: bdmt read (D-08 silent skip), per-title `display_name` via case-insensitive `mpls_name` match truncated to 200 (String(200)), `NormalizedDiscStructure.disc_label` (String(100)) + `region_code` |
+| `ovid-client/src/ovid/submission.py` | emit `disc_label` / `region_code` (API already consumes both) |
+| `ovid-client/src/ovid/cli.py` | `--region {A,B,C}` option on submit (D-09) |
+| tests | +6: display_name matching/truncation/case-insensitivity, disc_label, region pass-through, no-bdmt silent skip, wizard `--region` flag leg, mpls_name exposure + structural fingerprint-stability proof |
+
+**Defect fixed during port (latent in develop):** develop's CHAP-10 read
+`bd_disc.reader.meta_path()`, but `BDDisc` never exposed `reader` — on real
+discs the lookup died in the `except AttributeError` silent-skip, so bdmt names
+could never land in a real payload; develop's tests only passed because their
+fixtures manually attached a `MagicMock` reader. Fixed properly: `BDDisc` now
+retains the `BDFolderReader` (`close()` is a no-op for folder access, so path
+helpers stay valid), and the wizard-flag test drives a **real** `BDDisc`.
+
+**Fingerprint stability:** `build_bd_canonical_string` reads playlists
+field-by-field (no `asdict` anywhere in `src/`), and the new test proves the
+canonical string is byte-identical with `mpls_name` stripped — the field
+cannot reach the hash. (Develop's test pinned a fingerprint captured on its own
+fixture/pipeline; not portable to main's reworked `bd_fingerprint`, replaced
+with the structural proof.)
+
+**API/web: zero changes** — main already consumes `display_name`,
+`disc_label`, `region_code` end-to-end (model columns, submit, lookup response,
+sync feed); the client was simply never sending them.
+
+**Suite results after Area B graft (2026-11-30):** api **461 passed**,
+ovid-client **276 passed / 16 skipped** (+6 new), web **99 passed**.
+
+**Area B gate: PASSED.**
