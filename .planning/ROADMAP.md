@@ -12,7 +12,7 @@ OVID v0.3.0 takes the alpha (v0.2.0) to public beta and launch. The path is: fix
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Security Hardening & Infrastructure** - Fix all P0 security bugs, auth flow, and rate limiting before any public exposure
+- [x] **Phase 1: Security Hardening & Infrastructure** - Fix all P0 security bugs, auth flow, and rate limiting before any public exposure (completed 2026-11-29)
 - [x] **Phase 2: Multi-Disc Set Support** - API and data model for box sets and multi-disc releases (completed 2026-11-29)
 - [x] **Phase 3: Chapter Name Data** - Chapter metadata table, API surface, and Blu-ray extraction (completed 2026-11-29)
 - [ ] **Phase 4: Sync Protocol & Mirror Hardening** - Snapshot generation, integrity verification, and mirror bootstrap
@@ -33,7 +33,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Rate limiting enforces configured limits correctly across all API workers (not N times the limit)
   4. API startup fails fast with a clear error message if JWT secret or Apple private key is misconfigured
   5. Disc submission endpoint returns specific error messages for validation failures instead of swallowing exceptions
-**Plans:** 3 plans
+**Plans:** 3/3 plans complete
 
 Plans:
 - [x] 01-01-PLAN.md — Valkey/Redis infrastructure, rate limiting migration, startup validation
@@ -160,7 +160,7 @@ Phases 4 and 5 can execute in parallel (sync and CLI have no mutual deps).
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Security Hardening & Infrastructure | 0/3 | Planned | - |
+| 1. Security Hardening & Infrastructure | 3/3 | Complete    | 2026-11-29 |
 | 2. Multi-Disc Set Support | 3/3 | Complete    | 2026-11-29 |
 | 3. Chapter Name Data | 4/4 | Complete    | 2026-11-29 |
 | 4. Sync Protocol & Mirror Hardening | 0/2 | Not started | - |

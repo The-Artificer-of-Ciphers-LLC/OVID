@@ -9,27 +9,27 @@ Requirements for the 0.3.0 milestone. Each maps to roadmap phases.
 
 ### Security Hardening
 
-- [ ] **SEC-01**: Auth flow uses authorization code exchange or HttpOnly cookie instead of JWT in URL query params
-- [ ] **SEC-02**: Mastodon domain validation prevents DNS rebinding attacks (pin resolved IP)
-- [ ] **SEC-03**: JWT secret key validated at startup (length >=32 bytes, entropy check)
-- [ ] **SEC-04**: Apple Sign-In private key validated at startup with clear error on misconfiguration
-- [ ] **SEC-05**: OAuth client secrets never included in API error responses
-- [ ] **SEC-06**: Apple Sign-In works end-to-end in production (fix 501)
+- [x] **SEC-01**: Auth flow uses authorization code exchange or HttpOnly cookie instead of JWT in URL query params
+- [x] **SEC-02**: Mastodon domain validation prevents DNS rebinding attacks (pin resolved IP)
+- [x] **SEC-03**: JWT secret key validated at startup (length >=32 bytes, entropy check)
+- [x] **SEC-04**: Apple Sign-In private key validated at startup with clear error on misconfiguration
+- [x] **SEC-05**: OAuth client secrets never included in API error responses
+- [x] **SEC-06**: Apple Sign-In works end-to-end in production (fix 501)
 
 ### Bug Fixes
 
-- [ ] **BUG-01**: Mastodon placeholder email includes instance domain to prevent collision (format: `mastodon_{domain}_{account_id}@noemail.placeholder`)
-- [ ] **BUG-02**: Disc status transitions validated against allowed state machine (unverified->verified, unverified->disputed, disputed->verified, disputed->unverified)
-- [ ] **BUG-03**: Mastodon dynamic registration uses ON CONFLICT or advisory lock to prevent race condition
-- [ ] **BUG-04**: Disc submission catches specific exceptions (IntegrityError, ValidationError) instead of bare Exception
-- [ ] **BUG-05**: Mastodon OAuth client cache has expiry mechanism (expires_at + cleanup job)
+- [x] **BUG-01**: Mastodon placeholder email includes instance domain to prevent collision (format: `mastodon_{domain}_{account_id}@noemail.placeholder`)
+- [x] **BUG-02**: Disc status transitions validated against allowed state machine (unverified->verified, unverified->disputed, disputed->verified, disputed->unverified)
+- [x] **BUG-03**: Mastodon dynamic registration uses ON CONFLICT or advisory lock to prevent race condition
+- [x] **BUG-04**: Disc submission catches specific exceptions (IntegrityError, ValidationError) instead of bare Exception
+- [x] **BUG-05**: Mastodon OAuth client cache has expiry mechanism (expires_at + cleanup job)
 
 ### Infrastructure
 
-- [ ] **INFRA-01**: Redis 7 added to Docker Compose stack
-- [ ] **INFRA-02**: Rate limiting migrated from in-memory to Redis-backed storage (slowapi storage_uri)
-- [ ] **INFRA-03**: Rate limiting degrades gracefully (permit all requests) if Redis is unavailable
-- [ ] **INFRA-04**: Redis not required in development (fallback to memory:// when REDIS_URL unset)
+- [x] **INFRA-01**: Redis 7 added to Docker Compose stack
+- [x] **INFRA-02**: Rate limiting migrated from in-memory to Redis-backed storage (slowapi storage_uri)
+- [x] **INFRA-03**: Rate limiting degrades gracefully (permit all requests) if Redis is unavailable
+- [x] **INFRA-04**: Redis not required in development (fallback to memory:// when REDIS_URL unset)
 
 ### Multi-Disc Sets
 
@@ -155,21 +155,21 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SEC-01 | Phase 1 | Pending |
-| SEC-02 | Phase 1 | Pending |
-| SEC-03 | Phase 1 | Pending |
-| SEC-04 | Phase 1 | Pending |
-| SEC-05 | Phase 1 | Pending |
-| SEC-06 | Phase 1 | Pending |
-| BUG-01 | Phase 1 | Pending |
-| BUG-02 | Phase 1 | Pending |
-| BUG-03 | Phase 1 | Pending |
-| BUG-04 | Phase 1 | Pending |
-| BUG-05 | Phase 1 | Pending |
-| INFRA-01 | Phase 1 | Pending |
-| INFRA-02 | Phase 1 | Pending |
-| INFRA-03 | Phase 1 | Pending |
-| INFRA-04 | Phase 1 | Pending |
+| SEC-01 | Phase 1 | Complete |
+| SEC-02 | Phase 1 | Complete |
+| SEC-03 | Phase 1 | Complete |
+| SEC-04 | Phase 1 | Complete |
+| SEC-05 | Phase 1 | Complete |
+| SEC-06 | Phase 1 | Complete |
+| BUG-01 | Phase 1 | Complete |
+| BUG-02 | Phase 1 | Complete |
+| BUG-03 | Phase 1 | Complete |
+| BUG-04 | Phase 1 | Complete |
+| BUG-05 | Phase 1 | Complete |
+| INFRA-01 | Phase 1 | Complete |
+| INFRA-02 | Phase 1 | Complete |
+| INFRA-03 | Phase 1 | Complete |
+| INFRA-04 | Phase 1 | Complete |
 | SET-01 | Phase 2 | Complete |
 | SET-02 | Phase 2 | Complete |
 | SET-03 | Phase 2 | Complete |
