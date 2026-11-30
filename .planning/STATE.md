@@ -5,11 +5,11 @@ milestone_name: Beta to Public Launch
 current_phase: 5
 current_phase_name: CLI Scanner Tool
 status: planning
-stopped_at: "v0.3.0 port MERGED to main (PR #4, f558e85); trunk green (api 519 / client 276 / web 99). Phase 5 ready."
-last_updated: "2026-11-30T23:59:00.000Z"
+stopped_at: Phase 5 context gathered
+last_updated: "2026-11-30T17:45:54.940Z"
 last_activity: 2026-11-30
 last_activity_desc: Port merged to main; planning reconciled to post-merge state
-state_head: f558e85
+state_head: aa856810ffc17027c744d3a847c3cfc7022c3e26
 progress:
   total_phases: 8
   completed_phases: 4
@@ -117,6 +117,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-11-30T23:30:00Z
-Stopped at: Port complete on `v0.3.0-port`; planning re-planted; Phase 5 ready to plan
-Resume file: .planning/PORT-LOG.md
+Last session: 2026-11-30T17:45:54.835Z
+Stopped at: Phase 5 context gathered
+Resume file: .planning/phases/05-cli-scanner-tool/05-CONTEXT.md
