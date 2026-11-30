@@ -3,9 +3,10 @@ phase: "4"
 slug: "sync-protocol-mirror-hardening"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
+validated: "2026-11-30"
 created: "2026-11-30"
 ---
 
@@ -60,16 +61,18 @@ created: "2026-11-30"
 | 04-07/T2 | 04-07 | 4 | SYNC-03 | T-04-21 | live bootstrap gates 1–3 + non-empty refusal on real edge | checkpoint:human-verify | `python scripts/sync.py --bootstrap` rehearsal on holodeck test DB | n/a | ⏸ owner-pending |
 | 04-08/T1 | 04-08 | 2 | SYNC-01,08 | T-04-04 | prod-DB credential retired from GH runners; rotation instructed | file-existence + doc gates | `test ! -e scripts/dump_cc0.py && test ! -e .github/workflows/cc0-dump.yml && grep -q "docker compose run --rm api" docs/self-hosting.md && grep -q "docker compose run --rm api" docs/contributing.md && cd api && ../.venv/bin/python -m pytest -q` | ✅ (deletions) | ✅ green |
 
-*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky · ⏸ owner-pending (checkpoint:human-verify → Manual-Only below)*
+
+**Nyquist re-audit (2026-11-30):** every automated row's command re-executed at current HEAD — all green. Quick subset 43 passed (test_sync 21 + test_dump_cc0 10 + test_bootstrap 12); full api suite **390 passed, 0 failed** (~8s); `-k` subsets 5/7/6/4 passed matching 04-03/04-04 SUMMARY counts; `bash -n deploy/run_dump.sh` clean; all grep/file gates (04-05/T2, 04-06/T1, 04-06/T2, 04-08/T1) pass. **Caveat on 04-05/T1:** its `caddy validate` + `docker compose config --quiet` steps cannot run on this machine (docker daemon down, same as at execution time) — the authoritative runs were transferred to the 04-05/T3 owner checkpoint and are tracked there in 04-VERIFICATION.md deferred item 1; the local static substitutes (no browse/exec, `auto_https off` ×2, balanced braces, YAML validation) stand in for the map's ✅. The three ⏸ rows are legitimate Manual-Only-deferred entries, not validation gaps — see Manual-Only Verifications.
 
 ---
 
 ## Wave 0 Requirements
 
-- [ ] `api/tests/test_dump_cc0.py` — stubs for SYNC-01/02/08 (SHA-256 over compressed bytes, rejected-exclusion, atomic sync_state write, header line)
-- [ ] `api/tests/test_bootstrap.py` — stubs for SYNC-03 (three gates incl. gate-2 disc/title/chapter counts, non-empty refusal, stale refusal, transactional rollback, Range resume)
-- [ ] Extensions to `api/tests/test_sync.py` — head counts + protocol_version fields, nested disc_set in diff records, snapshot generated_at
-- [ ] Extensions to `api/tests/test_sync_daemon.py` — out-of-order drop+re-pull (SYNC-04), chapters wholesale-replace (D-17/WR-02), disc_set apply, parity-freeze state (D-18/19), ping hooks (dump + daemon success/fail URLs)
+- [x] `api/tests/test_dump_cc0.py` — stubs for SYNC-01/02/08 (SHA-256 over compressed bytes, rejected-exclusion, atomic sync_state write, header line) — **delivered: 10 tests green (04-02)**
+- [x] `api/tests/test_bootstrap.py` — stubs for SYNC-03 (three gates incl. gate-2 disc/title/chapter counts, non-empty refusal, stale refusal, transactional rollback, Range resume) — **delivered: 12 tests green (04-01 + 04-04)**
+- [x] Extensions to `api/tests/test_sync.py` — head counts + protocol_version fields, nested disc_set in diff records, snapshot generated_at — **delivered: 21 tests green (04-01)**
+- [x] Extensions to `api/tests/test_sync_daemon.py` — out-of-order drop+re-pull (SYNC-04), chapters wholesale-replace (D-17/WR-02), disc_set apply, parity-freeze state (D-18/19), ping hooks (dump + daemon success/fail URLs) — **delivered: 36 tests green (04-03 + 04-04)**
 
 ---
 
@@ -77,18 +80,29 @@ created: "2026-11-30"
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| snapshots.oviddb.org reachable + TLS issued | SYNC-07 | DNS/edge topology on holodeck (Open Question 1; Caddy ACME vs redshirt edge) | `checkpoint:human-verify` — curl `https://snapshots.oviddb.org/latest` from outside; fallback branch: `auto_https off` behind existing edge |
-| Weekly cron fires on holodeck + dead-man ping arrives | SYNC-01/ops | Host crontab + hosted checker outside repo | Run dump manually once with ping URL, confirm check turns green in healthchecks UI |
+| snapshots.oviddb.org reachable + TLS issued (+ deferred `caddy validate` / `compose config --quiet`) | SYNC-07 | DNS/edge topology on holodeck (Open Question 1; Caddy ACME vs redshirt edge); docker daemon down on the build machine | Map row 04-05/T3 — `checkpoint:human-verify`: curl `https://snapshots.oviddb.org/latest` from outside (200) + Range req (206); fallback branch: `auto_https off` behind existing edge. **→ 04-HUMAN-UAT.md Gap 1** |
+| Weekly cron fires on holodeck + dead-man ping arrives | SYNC-01/08/ops | Host crontab + hosted checker outside repo | Map row 04-07/T1 — run dump manually once with ping URL, confirm check turns green in healthchecks UI. **→ 04-HUMAN-UAT.md Gap 2** |
+| Live `--bootstrap` rehearsal through the real edge | SYNC-03 | RESEARCH.md phase gate requires the rehearsal against real snapshots.oviddb.org; network + prod DB access owner-side | Map row 04-07/T2 — `python scripts/sync.py --bootstrap` on fresh scratch DB, gates 1–3, non-empty refusal (D-11). **→ 04-HUMAN-UAT.md Gap 3** |
 
 ---
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 30s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies (the three `checkpoint:human-verify` rows are Manual-Only by plan design, recorded above)
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify (longest unautomated run = 04-07/T1–T2, bracketed by green automated rows 04-06/T2 and 04-08/T1; checkpoint rows exempt)
+- [x] Wave 0 covers all MISSING references (all four test-file bullets delivered; `deploy/Caddyfile` and `docs/sync-spec.md` also shipped)
+- [x] No watch-mode flags
+- [x] Feedback latency < 30s (re-measured 2026-11-30: quick 0.8s, full suite 8.4s)
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved (nyquist audit 2026-11-30)
+
+## Validation Audit
+
+### 2026-11-30
+
+| Field | Value |
+|---|---|
+| Gaps found | 0 (17/17 map rows re-run: 14 automated rows green, 3 checkpoint rows classified Manual-Only-deferred → 04-HUMAN-UAT.md Gaps 1–3) |
+| Resolved | 0 new tests required — execution had already populated and greened every row; frontmatter flipped to validated / nyquist_compliant / wave_0_complete |
+| Escalated | 0 |
