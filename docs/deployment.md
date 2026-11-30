@@ -18,6 +18,7 @@ All environments run on **holodeck.nomorestars.com**, but on different port rang
 | PostgreSQL | 5432 (exposed) | not exposed | 5434 (exposed) | not exposed |
 | API | 8000 | 8100 → 8000 (internal) | 8200 → 8000 (internal) | 8300 → 8000 (internal) |
 | Web | 3000 | 3100 → 3000 (internal) | 3200 → 3000 (internal) | 3300 → 3000 (internal) |
+| Snapshots (Caddy) | — (no host port) | 8101 → 80 (internal) | — | — |
 
 ---
 
@@ -165,6 +166,7 @@ The production services start with container name prefixes (`ovid-prod-*`) and o
 | `ovid-prod-redis` | — (not exposed) | 6379 | Redis 7 — shared rate-limit store |
 | `ovid-prod-api` | 8100 | 8000 | FastAPI + Gunicorn (4 workers) |
 | `ovid-prod-web` | 3100 | 3000 | Next.js production server |
+| `ovid-prod-snapshots` | 8101 | 80 | Caddy static CC0 snapshot origin (`auto_https off`, TLS at redshirt) |
 
 The `redis` service is defined in `docker-compose.prod.yml` (and
 `docker-compose.test.yml`) and is **internal-only** — it publishes no host port,
@@ -347,8 +349,38 @@ In the Cloudflare dashboard for the `oviddb.org` zone:
 |---|---|---|---|
 | A | `oviddb.org` | `64.98.89.233` (redshirt) | Proxied (orange cloud) |
 | A | `api.oviddb.org` | `64.98.89.233` (redshirt) | Proxied (orange cloud) |
+| A | `snapshots.oviddb.org` | `64.98.89.233` (redshirt) | Proxied (orange cloud) |
 
 Cloudflare SSL/TLS mode must be set to **Full (strict)** — Cloudflare will validate the Let's Encrypt origin cert on redshirt.
+
+### 8. Snapshot hosting (Phase 4)
+
+`snapshots.oviddb.org` serves the CC0 snapshot artifacts (dated NDJSON + `pg_dump` files, `/latest` alias — layout per D-07) through the **same edge** as the API, with Caddy as a plain-HTTP origin on holodeck (D-06 + owner decision 2):
+
+```
+Internet → Cloudflare → redshirt (nginx + certbot — TLS terminates here) → Caddy origin on holodeck:8101
+```
+
+Because TLS terminates at redshirt, `deploy/Caddyfile` runs Caddy with `auto_https off` and an `http://` site address — Caddy never attempts ACME (it could not pass the challenges behind the edge). Caddy's `file_server` answers `Range` requests with 206 natively, so the daemon's resumable bootstrap (04-04) needs no extra config. Cloudflare in front additionally caches the `.gz` downloads — a free CDN for the mirror fleet.
+
+**One-liner bring-up:**
+
+1. **redshirt:** append the `snapshots.oviddb.org` server pair from [`docs/nginx-oviddb-vhosts.conf`](nginx-oviddb-vhosts.conf) to `/root/compose/nginx/nginx.conf`, extend the certbot SAN cert with the new name (commands in that file's comment), then `nginx -t` and reload.
+2. **Cloudflare:** add the `snapshots.oviddb.org` A record from the table in step 7 above (Proxied).
+3. **holodeck:** `mkdir -p snapshots` in the repo root, then `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d snapshots` (publishes Caddy on host port 8101; `./snapshots` is mounted read-only at `/srv/snapshots`).
+
+**Dump cron entries.** The snapshot files are produced by `deploy/run_dump.sh` (host cron wrapper, D-05). Exact host crontab lines on holodeck (`crontab -e`, mirrored from the script's header — installed by the owner in plan 04-07):
+
+```cron
+# Weekly CC0 snapshot — Sundays 03:10 UTC
+10 3 * * 0  /srv/ovid/deploy/run_dump.sh weekly >> /var/log/ovid-dump/cron-weekly.log 2>&1
+# Monthly CC0 release (NDJSON + pg_dump + retention prune) — 1st 04:10 UTC
+10 4 1 * *  /srv/ovid/deploy/run_dump.sh monthly >> /var/log/ovid-dump/cron-monthly.log 2>&1
+```
+
+**Retention** is dump-side, not serving-side: `dump_cc0.py --retain` (appended automatically by the monthly `run_dump.sh` mode) keeps the last **8 weekly** and **12 monthly** artifacts by filename date and prunes the rest with their `.sha256` sidecars. Caddy serves whatever is in the root; dated files are immutable and cached (`Cache-Control: public, max-age=604800, immutable`), `/latest` is `no-cache`, and the root is never browse-listed.
+
+**FALLBACK BRANCH (if the redshirt edge change proves impossible):** point the `snapshots.oviddb.org` A record **directly at holodeck's public address** (DNS-only/grey cloud in Cloudflare) and port-forward 80/443 to the holodeck box; then in `deploy/Caddyfile` delete the `{ auto_https off }` global block and change the site address from `http://snapshots.oviddb.org` to the bare `snapshots.oviddb.org` so Caddy obtains its own Let's Encrypt certificate; finally replace the snapshots `8101:80` port line in `docker-compose.prod.yml` with `80:80` and `443:80`, and redeploy with `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d snapshots`. Verify with the same external `curl -fsSI https://snapshots.oviddb.org/latest` (200 over valid TLS) as the primary branch.
 
 ---
 

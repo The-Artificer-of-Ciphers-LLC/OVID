@@ -59,6 +59,12 @@ def build_submit_payload(
         payload["fingerprint_aliases"] = fingerprint_aliases
     if metadata.edition_name:
         payload["edition_name"] = metadata.edition_name
+    if structure.disc_label:
+        # Disc-printed name from bdmt_*.xml (IN-01) → API Disc.disc_label.
+        payload["disc_label"] = structure.disc_label
+    if structure.region_code:
+        # Region the bdmt variant was selected with (IN-02) → Disc.region_code.
+        payload["region_code"] = structure.region_code
     return payload
 
 

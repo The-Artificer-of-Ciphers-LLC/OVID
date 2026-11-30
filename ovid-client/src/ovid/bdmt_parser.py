@@ -15,6 +15,10 @@ logger = logging.getLogger(__name__)
 
 _BDMT_NS = {"di": "urn:BDA:bdmv;discinfo"}
 
+# Clark-notation key for namespaced ``di:name`` XML *attributes* (track and
+# file references carry the MPLS filename as an attribute, not child text).
+_DI_NAME_ATTR = "{urn:BDA:bdmv;discinfo}name"
+
 # ---------------------------------------------------------------------------
 # Region code to bdmt language file mapping (D-09)
 # ---------------------------------------------------------------------------
@@ -22,7 +26,11 @@ _BDMT_NS = {"di": "urn:BDA:bdmv;discinfo"}
 _REGION_LANG_MAP: dict[str, str] = {
     "A": "eng",
     "B": "eng",
-    "C": "eng",
+    # Deliberately simple region→primary-language default. C differs from
+    # A/B so the D-09 region branch selects something observably different
+    # from the sorted-first fallback (IN-02). Unknown letters default to eng
+    # via the .get() lookup below.
+    "C": "spa",
 }
 
 
@@ -65,27 +73,55 @@ def find_bdmt_file(meta_dir: Path, region_code: str | None = None) -> Path | Non
 # ---------------------------------------------------------------------------
 
 def parse_bdmt(path: str | Path) -> dict | None:
-    """Parse a bdmt_*.xml file and return disc title info.
+    """Parse a bdmt_*.xml file and return disc title and per-title names.
 
-    Returns dict with 'disc_title' key, or None on parse failure.
-    Silent skip on missing file or malformed XML (D-08).
+    Returns dict with 'disc_title' (str | None) and 'title_names'
+    (lowercased MPLS filename → track name, {} when no trackInfo present),
+    or None on parse failure. Silent skip on missing file or malformed XML
+    (D-08). Single file, single language read (D-02).
 
     Args:
         path: Path to a bdmt_*.xml file.
 
     Returns:
-        Dict with 'disc_title' key, or None on failure.
+        Dict with 'disc_title' and 'title_names' keys, or None on failure.
     """
     try:
         tree = ET.parse(str(path))
         root = tree.getroot()
-        name_elem = root.find(".//di:name", _BDMT_NS)
+
+        # Scoped disc-title lookup (IN-03): the disc-printed title lives at
+        # di:discinfo/di:title/di:name; album/track names must not shadow it.
+        name_elem = root.find("di:discinfo/di:title/di:name", _BDMT_NS)
+        if name_elem is None:
+            # Fallback for non-standard files lacking the scoped path
+            name_elem = root.find(".//di:name", _BDMT_NS)
         disc_title = (
             name_elem.text.strip()
             if name_elem is not None and name_elem.text
             else None
         )
-        return {"disc_title": disc_title}
+
+        # Per-title (track) names keyed by lowercased MPLS filename (CHAP-10).
+        # A track's name is its di:name attribute or di:name child text; its
+        # playlist reference is the di:file child's di:name attribute.
+        # Tracks missing either part are skipped silently.
+        title_names: dict[str, str] = {}
+        for track in root.findall(".//di:track", _BDMT_NS):
+            name = track.get(_DI_NAME_ATTR)
+            if not name:
+                name_elem = track.find("di:name", _BDMT_NS)
+                if name_elem is not None and name_elem.text:
+                    name = name_elem.text
+            file_elem = track.find("di:file", _BDMT_NS)
+            if file_elem is None:
+                continue
+            mpls_name = file_elem.get(_DI_NAME_ATTR)
+            if not name or not mpls_name:
+                continue
+            title_names[mpls_name.strip().lower()] = name.strip()
+
+        return {"disc_title": disc_title, "title_names": title_names}
     except (ET.ParseError, OSError):
         return None
 

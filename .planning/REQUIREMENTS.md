@@ -1,180 +1,234 @@
-# Requirements: OVID — v0.2.0 (MVP) Completion
+# Requirements: OVID v0.3.0 — Beta to Public Launch
 
-**Defined:** 2026-07-05
-**Core Value:** Given a disc in any drive, OVID returns the correct disc identity and structure — deterministically and reproducibly — so ripping tools can name, tag, and route content without manual correction.
-
-**Scope note:** This milestone completes the remaining **v0.2.0 / Milestone 0.2 (MVP)** exit criteria on the existing OVID codebase. Source of truth: `docs/OVID-product-spec.md` (Milestone 0.2), `docs/adr/0001-stage-libdvdread-disc-identity-migration.md`, and `.planning/research/SUMMARY.md`. Requirements marked **[guardrail]** are non-negotiable safety constraints surfaced by research.
+**Defined:** 2026-04-04
+**Core Value:** When a disc is inserted, OVID identifies it by structure and returns the full disc layout so ripping tools know what's on the disc.
 
 ## v1 Requirements
 
-### Blu-ray / UHD Fingerprinting (FPRINT)
+Requirements for the 0.3.0 milestone. Each maps to roadmap phases.
 
-- [x] **FPRINT-01**: `ovid-client` computes a Blu-ray Tier 1 fingerprint from the AACS Disc ID (`bd1-aacs-*`)
-- [x] **FPRINT-02**: `ovid-client` computes a Blu-ray Tier 2 fingerprint from BDMV/PLAYLIST/CLIP structure (`bd2-*`)
-- [x] **FPRINT-03**: When both tiers are computable for a disc, the client returns BOTH in one `DiscIdentitySet` (they become an alias pair) rather than short-circuiting on Tier 1 success
-- [x] **FPRINT-04**: 4K UHD Blu-ray discs are fingerprinted via the same tiered path, with format recorded on the disc record
-- [x] **FPRINT-05**: The same disc produces identical BD/UHD fingerprints across ≥2 drives and both Linux and macOS (determinism regression test)
-- [x] **FPRINT-06 [guardrail]**: Tier 2 playlist filter/sort constants are versioned as part of the fingerprint spec (defends against studio "obfuscation playlist" decoys), not tuned as loose implementation values
-- [x] **FPRINT-07**: A real BD/UHD fixture corpus (including ≥1 heavily-obfuscated disc) backs the regression suite, following the existing private/`real_disc` fixture pattern
+### Security Hardening
 
-### Disc Identity & Alias Migration (IDENT)
+- [x] **SEC-01**: Auth flow uses authorization code exchange or HttpOnly cookie instead of JWT in URL query params
+- [x] **SEC-02**: Mastodon domain validation prevents DNS rebinding attacks (pin resolved IP)
+- [x] **SEC-03**: JWT secret key validated at startup (length >=32 bytes, entropy check)
+- [x] **SEC-04**: Apple Sign-In private key validated at startup with clear error on misconfiguration
+- [x] **SEC-05**: OAuth client secrets never included in API error responses
+- [x] **SEC-06**: Apple Sign-In works end-to-end in production (fix 501)
 
-- [x] **IDENT-01**: The lookup response exposes all known `fingerprint_aliases` for a disc so callers can see every identity string that resolves to one pressing
-- [ ] **IDENT-02 [guardrail]**: The alias check-then-insert write path is race-safe under concurrent gunicorn workers (no duplicate/split pressings under load)
-- [x] **IDENT-03**: The client submits all known Disc Identity strings (`dvd1-*`, `dvdread1-*`, BD tiers) on submission so the API can store them as aliases (ADR 0001 Phase 2 complete)
-- [x] **IDENT-04**: `dvdread1-*` (libdvdread Disc ID) is promoted to the primary DVD fingerprint, with `dvd1-*` retained as a resolvable alias (ADR 0001 Phase 3)
-- [x] **IDENT-05 [guardrail]**: A permanent CI regression test proves an existing `dvd1-*` string still resolves to its disc after every migration step (anti-fragmentation guarantee)
+### Bug Fixes
 
-### OAuth & Accounts (AUTH)
+- [x] **BUG-01**: Mastodon placeholder email includes instance domain to prevent collision (format: `mastodon_{domain}_{account_id}@noemail.placeholder`)
+- [x] **BUG-02**: Disc status transitions validated against allowed state machine (unverified->verified, unverified->disputed, disputed->verified, disputed->unverified)
+- [x] **BUG-03**: Mastodon dynamic registration uses ON CONFLICT or advisory lock to prevent race condition
+- [x] **BUG-04**: Disc submission catches specific exceptions (IntegrityError, ValidationError) instead of bare Exception
+- [x] **BUG-05**: Mastodon OAuth client cache has expiry mechanism (expires_at + cleanup job)
 
-- [x] **AUTH-01**: Sign in with GitHub works end-to-end
-- [x] **AUTH-02**: Sign in with Google works end-to-end
-- [x] **AUTH-03**: Sign in with Apple works end-to-end, generating a short-lived ES256 JWT client secret per token exchange (not a static secret), with automated secret rotation
-- [x] **AUTH-04**: Sign in with Mastodon works via per-instance app registration (`POST /api/v1/apps`) with user-supplied instance URL
-- [ ] **AUTH-05 [guardrail]**: The Mastodon instance URL is validated against SSRF (hostname/IP-range checks) before any outbound `.well-known`/registration request
-- [x] **AUTH-06**: A user can link multiple providers to one account and use any linked provider to log in
-- [x] **AUTH-07**: The account settings page lists all linked providers and allows add/remove, enforcing a minimum of one remaining login method
-- [ ] **AUTH-08 [guardrail]**: On a new provider login whose verified email matches an existing account, OVID OFFERS to link and requires explicit confirmation / re-auth of the existing account — never silent/automatic merge (nOAuth/CVE-class takeover defense)
-- [ ] **AUTH-09 [guardrail]**: The `finalize_auth` helper has isolated unit tests as a blocking exit criterion (currently an untested path per CONCERNS.md)
-- [ ] **AUTH-10 [guardrail]**: The IndieAuth localhost bypass is provably unreachable in production configuration (test-enforced)
+### Infrastructure
 
-### Two-Contributor Verification (VERIFY)
+- [x] **INFRA-01**: Redis 7 added to Docker Compose stack
+- [x] **INFRA-02**: Rate limiting migrated from in-memory to Redis-backed storage (slowapi storage_uri)
+- [x] **INFRA-03**: Rate limiting degrades gracefully (permit all requests) if Redis is unavailable
+- [x] **INFRA-04**: Redis not required in development (fallback to memory:// when REDIS_URL unset)
 
-- [x] **VERIFY-01**: A submitted disc entry is `unverified` until a second, DISTINCT contributor independently confirms the fingerprint (never self-confirmation)
-- [x] **VERIFY-02**: Verification status transitions are consolidated into a single guarded service module (no scattered route-level mutations)
-- [x] **VERIFY-03 [guardrail]**: An already-`verified` disc cannot be flipped back to `disputed`/`unverified` by a later third submission without an explicit dispute path
-- [x] **VERIFY-04 [guardrail]**: Baseline anti-Sybil weighting (account-age / IP-diversity signals) and confirmation-action rate limits gate the verification step — distinct `user_id` alone is not accepted as proof of independence
+### Multi-Disc Sets
 
-### Web UI (WEBUI)
+- [x] **SET-01**: `POST /v1/set` creates a disc set record (release_id, edition_name, total_discs)
+- [x] **SET-02**: `GET /v1/set/{set_id}` returns set with all member discs
+- [x] **SET-03**: `POST /v1/disc` accepts optional `disc_set_id`, validates disc_number <= total_discs
+- [x] **SET-04**: `GET /v1/disc/{fingerprint}` includes sibling discs when part of a set
+- [x] **SET-05**: `disc_sets` table gets `seq_num` column for sync feed parity
+- [x] **SET-06**: Web UI disc detail page shows sibling discs in a set
+- [x] **SET-07**: Web UI submission form has multi-disc toggle revealing disc number and set fields
+- [x] **SET-08**: CLI `ovid submit` wizard prompts for set membership when disc_number > 1
 
-- [ ] **WEBUI-01**: Search by movie title returns known disc releases (live at `oviddb.org`)
-- [x] **WEBUI-02**: Disc detail view renders full normalized structure (titles, main-feature marker, chapters, audio/subtitle tracks) and shows fingerprint aliases
-- [x] **WEBUI-03**: A submit form lets an authenticated user contribute a new disc entry
-- [x] **WEBUI-04**: Account settings surface (linked providers add/remove) is wired to AUTH-06/07
+### Chapter Names
 
-### Rate Limiting & Performance (INFRA)
+- [x] **CHAP-01**: New `disc_chapters` table (disc_title_id, chapter_index, name, start_time_secs) with unique constraint on (disc_title_id, chapter_index)
+- [x] **CHAP-02**: `ChapterResponse` and `ChapterCreate` Pydantic schemas
+- [x] **CHAP-03**: `POST /v1/disc` accepts chapter data in title submissions (default empty list, backward-compatible)
+- [x] **CHAP-04**: `GET /v1/disc/{fingerprint}` returns chapter data eagerly loaded with titles
+- [x] **CHAP-05**: Sync feed schemas include chapter data so mirrors stay current
+- [x] **CHAP-06**: Web UI disc detail page shows chapter names under each title when present
+- [x] **CHAP-07**: Web UI submission form has optional chapter name entry per title (expandable section)
+- [x] **CHAP-08**: CLI `ovid submit` wizard offers optional chapter name step
+- [x] **CHAP-09**: Blu-ray fingerprinting extracts MPLS chapter timestamps (start_time_secs) during scan
+- [x] **CHAP-10**: Blu-ray fingerprinting parses `bdmt_*.xml` for disc title and title names when present
 
-- [x] **INFRA-01**: Rate limiting uses Redis-backed slowapi storage so limits are correct across gunicorn workers (fixes in-memory multi-worker defect); a `redis` service is added to the relevant compose files
-- [x] **INFRA-02 [guardrail]**: Fail-open vs fail-closed behavior on Redis outage is an explicit, documented decision (and tested)
-- [x] **INFRA-03**: API p95 ≤ 500ms is validated by a load test run against the ACTUAL Redis-backed, multi-worker gunicorn config
-- [x] **INFRA-04**: Basic abuse prevention (submission/confirmation throttles) is live
+### Sync and Mirror Hardening
 
-### ARM Integration (ARM)
+- [x] **SYNC-01**: Snapshot generation script produces NDJSON + gzip + SHA-256 checksum file
+- [x] **SYNC-02**: `/v1/sync/snapshot` returns URL to latest snapshot with metadata (seq, size, record_count, sha256)
+- [x] **SYNC-03**: New mirrors bootstrap from snapshot before pulling diffs
+- [x] **SYNC-04**: Diff sync verifies monotonic sequence numbers and rejects out-of-order records
+- [x] **SYNC-05**: Sync daemon retries with exponential backoff on transient failures
+- [x] **SYNC-06**: All sync-tracked tables appear in the sync feed (chapters nested under their disc per Phase 3 D-06)
+- [ ] **SYNC-07**: Snapshots hosted at snapshots.oviddb.org (static file serving) — *code shipped; live URL pending owner UAT Gap 1 (edge cutover, 04-HUMAN-UAT.md)*
+- [x] **SYNC-08**: Monthly CC0 database dump published (PostgreSQL dump + NDJSON)
 
-- [ ] **ARM-01**: The ARM integration PR is opened and under active review (or merged) upstream
-- [ ] **ARM-02**: The ARM shim contract (`identify_ovid.py` file-swap) is given a versioned/asserted interface rather than a comment-only contract
+### CLI Scanner Tool
 
-### Seeding & Launch Ops (OPS)
+- [ ] **CLI-01**: `ovid scan /dev/sr0` (or mount path) — auto mode: mount, fingerprint, check OVID, auto-submit structure if miss
+- [ ] **CLI-02**: `ovid scan --wizard /dev/sr0` — guided mode: prompt for TMDB match, edition name, disc number before submit
+- [ ] **CLI-03**: `ovid scan --batch /path/to/isos` — batch mode: scan folder of ISOs, submit all misses in one run
+- [ ] **CLI-04**: Auto mode extracts bdmt_*.xml disc title and MPLS chapter timestamps when available
+- [ ] **CLI-05**: `ovid-client` published to PyPI under the name `ovid-client`
+- [ ] **CLI-06**: Platform-specific install docs for macOS (Homebrew deps) and Linux (apt/dnf deps)
 
-- [ ] **OPS-01**: A bulk-seed import tool ingests a contributor's own disc collection into the database
-- [ ] **OPS-02**: The database is seeded to ≥500 real disc entries
-- [ ] **OPS-03**: `oviddb.com` and `oviddb.net` redirect to `oviddb.org`
-- [ ] **OPS-04**: The public announcement is posted (GitHub, ARM forums, r/DataHoarder, Doom9)
+### Web UI Completeness
 
-### Documentation (DOCS)
+- [ ] **WEB-01**: All features surfaced on www.oviddb.org (functional, not polished)
+- [ ] **WEB-02**: Manual disc lookup by fingerprint or title search
+- [ ] **WEB-03**: Edit/correct existing disc entries (authenticated)
+- [ ] **WEB-04**: Dispute resolution: flag a disc entry, moderator resolves with audit trail
+- [ ] **WEB-05**: Set management: create set, view set, link discs to set
+- [ ] **WEB-06**: Chapter name display and entry
+- [ ] **WEB-07**: Provider linking/unlinking in account settings
+- [ ] **WEB-08**: Full submission flow with all new fields (set membership, chapters, bdmt metadata)
+- [ ] **WEB-09**: Edit history visible on disc detail page (who changed what, when)
 
-- [x] **DOCS-01**: Fingerprint spec updated with OVID-BD-2 (Tier 1 & Tier 2) in `docs/fingerprint-spec.md`
-- [ ] **DOCS-02**: Web UI user guide, disc submission guide, and ARM integration guide published
-- [x] **DOCS-03**: OAuth setup guide (`docs/auth-setup.md`) published, incl. the Mastodon `requests`-vs-`httpx` client note
-- [ ] **DOCS-04**: CC0 data-license explainer published; CHANGELOG updated for v0.2.0
+### Performance
 
-### Repo Hygiene (CLEAN)
+- [ ] **PERF-01**: k6 load test suite (smoke, load, stress scenarios) in repository
+- [ ] **PERF-02**: API responds <=500ms at p95 under 100 concurrent users
+- [ ] **PERF-03**: Load test integrated into release checklist (manual or CI)
 
-- [x] **CLEAN-01**: Ad-hoc root scripts (`fix_test.py`, `fix_test2.py`, `test_script.py`, `verify_t11.py`) are removed or relocated under `scripts/`
-- [x] **CLEAN-02**: UAT artifacts (`uat_results.json`, `uat_dirs/`) are gitignored
+### Documentation
+
+- [ ] **DOC-01**: Self-hosted getting-started guide (`docs/self-hosting.md`)
+- [ ] **DOC-02**: Sync protocol specification (`docs/sync-spec.md`)
+- [ ] **DOC-03**: Moderation guide (`docs/moderation.md`)
+- [ ] **DOC-04**: Data dump format reference (`docs/dump-format.md`)
+- [ ] **DOC-05**: Governance model (`docs/governance.md`)
+- [ ] **DOC-06**: Data licensing explainer / CC0 FAQ (`docs/data-license.md`)
+
+### Launch
+
+- [ ] **LAUNCH-01**: Database seeded to >=500 real disc entries
+- [ ] **LAUNCH-02**: Public announcement drafted for GitHub, ARM forums, r/DataHoarder, Doom9
+- [ ] **LAUNCH-03**: Announcement posted to all channels
 
 ## v2 Requirements
 
-Deferred beyond v0.2.0 (tracked, not in this roadmap).
+Deferred to v0.4.0 or later. Tracked but not in current roadmap.
 
-### Pressing-Level Fingerprint (MATRIX)
+### Community Governance
 
-- **MATRIX-01**: Evaluate/adopt matrix256 as an additional (fifth) alias fingerprint under the existing alias model — spike first; single-source, unvalidated at OVID's scale
+- **GOV-01**: Community voting on conflicting disc entries (MusicBrainz edit-voting model)
+- **GOV-02**: Trusted contributor tier with elevated permissions
+- **GOV-03**: Gamification / reputation system
 
-### Growth / v0.3.0+ (GROWTH)
+### Extended Format Support
 
-- **GROWTH-01**: Sync feed endpoints + self-hosted mirror node (v0.3.0)
-- **GROWTH-02**: UPC barcode lookup (v0.3.0)
-- **GROWTH-03**: Edit history / audit log UI + community dispute flagging (v0.3.0)
-- **GROWTH-04**: Monthly CC0 data dump (v0.3.0)
-- **GROWTH-05**: TV-series multi-disc episode mapping + community edit-voting (v0.4.0)
-- **GROWTH-06**: JavaScript/Node client library (v0.4.0)
+- **FMT-01**: TV series disc entries with episode-to-title mapping
+- **FMT-02**: JavaScript/Node client library published to npm
+- **FMT-03**: Federated node mode (local writes + upstream submission)
+
+### Auth Expansion
+
+- **AUTH-01**: Email + password account creation
+- **AUTH-02**: Password reset via email link
+- **AUTH-03**: Email verification flow
+
+### Advanced Enrichment
+
+- **ENRICH-01**: PGS/VobSub AI OCR community tool for chapter name extraction
+- **ENRICH-02**: DVD menu capture via libdvdnav for chapter names (power users)
+- **ENRICH-03**: HandBrake --scan --json integration for ARM pre-population
 
 ## Out of Scope
 
-Explicitly excluded — includes anti-features from research (with warnings).
-
 | Feature | Reason |
 |---------|--------|
-| Silent/automatic account merge on matching email | nOAuth/CVE-class account-takeover vector — merge MUST be confirm-gated (see AUTH-08) |
-| Self-verification (same user confirms own submission) | Defeats the two-contributor trust model (see VERIFY-01) |
-| Unlinking the last remaining login method | Locks the user out — minimum one must remain (see AUTH-07) |
-| Fuzzy / approximate pressing merges | Silent data corruption risk; only exact-identity aliasing in v0.2.0 |
-| MusicBrainz-style full edit-voting | Deferred to v0.4.0 per PRD; too heavy for MVP |
-| Mastodon-driven email-merge | Federated instances have no uniform verified-email standard — do not trust for merge (open question → default disabled) |
-| Storing video content, disc images, or decryption keys | Legal non-goal (metadata database only) |
-| Replacing TMDB/OMDb for movie metadata; consumer browsing UI | PRD non-goals — OVID owns disc identity/structure only |
-| LaserDisc / VHS / HD-DVD | PRD non-goal (small audience) |
+| Storing video content or disc images | Legal liability; metadata database only |
+| Replacing TMDB/OMDb for movie metadata | OVID handles disc identity; existing APIs handle movie details |
+| LaserDisc, VHS, HD-DVD support | Small audience; focus on DVD/BD/UHD first |
+| Consumer movie browsing UI | OVID is infrastructure for tools like ARM |
+| DRM circumvention or key storage | Explicitly excluded for legal reasons |
+| Visual UI polish for 0.3.0 | Functional completeness first; polish in 0.4.0+ |
+| PyInstaller/Nuitka binary distribution | C library deps (libdvdread, libbluray) can't be bundled; PyPI is correct path |
+| BD-J menu capture for chapter names | Requires Java runtime; not automatable |
 
 ## Traceability
 
-Each v1 requirement maps to exactly one phase in `.planning/ROADMAP.md`.
+Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FPRINT-01 | Phase 4 | Complete |
-| FPRINT-02 | Phase 4 | Complete |
-| FPRINT-03 | Phase 4 | Complete |
-| FPRINT-04 | Phase 4 | Complete |
-| FPRINT-05 | Phase 4 | Complete |
-| FPRINT-06 | Phase 4 | Complete |
-| FPRINT-07 | Phase 4 | Complete |
-| IDENT-01 | Phase 1 | Complete |
-| IDENT-02 | Phase 1 | Complete |
-| IDENT-03 | Phase 5 | Complete |
-| IDENT-04 | Phase 5 | Complete |
-| IDENT-05 | Phase 1 | Complete |
-| AUTH-01 | Phase 6 | Complete |
-| AUTH-02 | Phase 6 | Complete |
-| AUTH-03 | Phase 6 | Complete |
-| AUTH-04 | Phase 6 | Complete |
-| AUTH-05 | Phase 6 | Complete |
-| AUTH-06 | Phase 6 | Complete |
-| AUTH-07 | Phase 6 | Complete |
-| AUTH-08 | Phase 6 | Complete |
-| AUTH-09 | Phase 6 | Complete |
-| AUTH-10 | Phase 6 | Complete |
-| VERIFY-01 | Phase 2 | Complete |
-| VERIFY-02 | Phase 1 | Complete |
-| VERIFY-03 | Phase 2 | Complete |
-| VERIFY-04 | Phase 2 | Complete |
-| WEBUI-01 | Phase 7 | Pending |
-| WEBUI-02 | Phase 7 | Complete |
-| WEBUI-03 | Phase 7 | Complete |
-| WEBUI-04 | Phase 7 | Complete |
-| INFRA-01 | Phase 3 | Complete |
-| INFRA-02 | Phase 3 | Complete |
-| INFRA-03 | Phase 3 | Complete |
-| INFRA-04 | Phase 3 | Complete |
-| ARM-01 | Phase 8 | Pending |
-| ARM-02 | Phase 8 | Pending |
-| OPS-01 | Phase 8 | Pending |
-| OPS-02 | Phase 8 | Pending |
-| OPS-03 | Phase 8 | Pending |
-| OPS-04 | Phase 8 | Pending |
-| DOCS-01 | Phase 4 | Complete |
-| DOCS-02 | Phase 8 | Pending |
-| DOCS-03 | Phase 6 | Complete |
-| DOCS-04 | Phase 8 | Pending |
-| CLEAN-01 | Phase 1 | Complete |
-| CLEAN-02 | Phase 1 | Complete |
+| SEC-01 | Phase 1 | Complete |
+| SEC-02 | Phase 1 | Complete |
+| SEC-03 | Phase 1 | Complete |
+| SEC-04 | Phase 1 | Complete |
+| SEC-05 | Phase 1 | Complete |
+| SEC-06 | Phase 1 | Complete |
+| BUG-01 | Phase 1 | Complete |
+| BUG-02 | Phase 1 | Complete |
+| BUG-03 | Phase 1 | Complete |
+| BUG-04 | Phase 1 | Complete |
+| BUG-05 | Phase 1 | Complete |
+| INFRA-01 | Phase 1 | Complete |
+| INFRA-02 | Phase 1 | Complete |
+| INFRA-03 | Phase 1 | Complete |
+| INFRA-04 | Phase 1 | Complete |
+| SET-01 | Phase 2 | Complete |
+| SET-02 | Phase 2 | Complete |
+| SET-03 | Phase 2 | Complete |
+| SET-04 | Phase 2 | Complete |
+| SET-05 | Phase 2 | Complete |
+| SET-06 | Phase 2 | Complete |
+| SET-07 | Phase 2 | Complete |
+| SET-08 | Phase 2 | Complete |
+| CHAP-01 | Phase 3 | Complete |
+| CHAP-02 | Phase 3 | Complete |
+| CHAP-03 | Phase 3 | Complete |
+| CHAP-04 | Phase 3 | Complete |
+| CHAP-05 | Phase 3 | Complete |
+| CHAP-06 | Phase 3 | Complete |
+| CHAP-07 | Phase 3 | Complete |
+| CHAP-08 | Phase 3 | Complete |
+| CHAP-09 | Phase 3 | Complete |
+| CHAP-10 | Phase 3 | Complete |
+| SYNC-01 | Phase 4 | Complete |
+| SYNC-02 | Phase 4 | Complete |
+| SYNC-03 | Phase 4 | Complete |
+| SYNC-04 | Phase 4 | Complete |
+| SYNC-05 | Phase 4 | Complete |
+| SYNC-06 | Phase 4 | Complete |
+| SYNC-07 | Phase 4 | Pending (owner UAT Gap 1) |
+| SYNC-08 | Phase 4 | Complete |
+| CLI-01 | Phase 5 | Pending |
+| CLI-02 | Phase 5 | Pending |
+| CLI-03 | Phase 5 | Pending |
+| CLI-04 | Phase 5 | Pending |
+| CLI-05 | Phase 5 | Pending |
+| CLI-06 | Phase 5 | Pending |
+| WEB-01 | Phase 6 | Pending |
+| WEB-02 | Phase 6 | Pending |
+| WEB-03 | Phase 6 | Pending |
+| WEB-04 | Phase 6 | Pending |
+| WEB-05 | Phase 6 | Pending |
+| WEB-06 | Phase 6 | Pending |
+| WEB-07 | Phase 6 | Pending |
+| WEB-08 | Phase 6 | Pending |
+| WEB-09 | Phase 6 | Pending |
+| DOC-01 | Phase 7 | Pending |
+| DOC-02 | Phase 7 | Pending |
+| DOC-03 | Phase 7 | Pending |
+| DOC-04 | Phase 7 | Pending |
+| DOC-05 | Phase 7 | Pending |
+| DOC-06 | Phase 7 | Pending |
+| PERF-01 | Phase 8 | Pending |
+| PERF-02 | Phase 8 | Pending |
+| PERF-03 | Phase 8 | Pending |
+| LAUNCH-01 | Phase 8 | Pending |
+| LAUNCH-02 | Phase 8 | Pending |
+| LAUNCH-03 | Phase 8 | Pending |
 
 **Coverage:**
-
-- v1 requirements: 46 total (FPRINT 7, IDENT 5, AUTH 10, VERIFY 4, WEBUI 4, INFRA 4, ARM 2, OPS 4, DOCS 4, CLEAN 2)
-- Mapped to phases: 46
-- Unmapped: 0 ✓
+- v1 requirements: 68 total
+- Mapped to phases: 68
+- Unmapped: 0
 
 ---
-*Requirements defined: 2026-07-05*
-*Last updated: 2026-07-05 after roadmap creation (8 phases, 46/46 mapped)*
+*Requirements defined: 2026-04-04*
+*Last updated: 2026-04-04 after roadmap creation*

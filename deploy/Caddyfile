@@ -1,0 +1,40 @@
+# OVID snapshot hosting — Caddy static-file origin for snapshots.oviddb.org
+# (D-06 + owner decision 2, plan 04-05).
+#
+# Topology: Internet -> Cloudflare -> redshirt (nginx + certbot — TLS
+# terminates THERE) -> Caddy on holodeck host port 8101 (plain HTTP).
+# Because the edge terminates TLS, Caddy must NOT attempt ACME: the global
+# `auto_https off` plus the explicit http:// site address make the Pitfall 7
+# behind-edge shape primary. Fallback branch (DNS direct to holodeck +
+# auto_https on) if the redshirt edge change proves impossible: see the
+# "Snapshot hosting (Phase 4)" section of docs/deployment.md.
+#
+# Served root: /srv/snapshots — the same host directory the dump job writes
+# (deploy/run_dump.sh -> scripts/dump_cc0.py; D-07 layout
+# YYYY/ovid-snapshot-YYYYMMDD.ndjson.gz + relative `latest` symlink). It is
+# bind-mounted READ-ONLY in docker-compose.yml; the dump/retention jobs are
+# the only writers (T-04-17). No browse (root is never listed), no exec.
+#
+# file_server answers Range requests with 206 natively
+# (caddyserver.com/docs/caddyfile/directives/file_server), so the 04-04
+# daemon's resumable bootstrap works with zero extra config here.
+
+{
+	auto_https off
+}
+
+http://snapshots.oviddb.org {
+	root * /srv/snapshots
+
+	# /latest is a moving symlink — always revalidate.
+	handle /latest* {
+		header Cache-Control "no-cache"
+		file_server
+	}
+
+	# Dated files never change (D-07) — cache them for a week, immutable.
+	handle {
+		header Cache-Control "public, max-age=604800, immutable"
+		file_server
+	}
+}

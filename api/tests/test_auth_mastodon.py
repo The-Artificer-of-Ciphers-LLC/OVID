@@ -36,17 +36,32 @@ class TestValidateMastodonDomainSSRF:
 
     @patch("app.auth.mastodon.socket.getaddrinfo")
     def test_ssrf_public_domain_passes(self, mock_gai):
-        # Public IPv4 resolves fine -> normalized bare domain returned. Also
-        # confirms scheme-stripping ("https://host" -> "host") still works.
+        # Public IPv4 resolves fine -> normalized bare domain + resolved IP
+        # returned (the pin callers must connect to, T-1-07). Also confirms
+        # scheme-stripping ("https://host" -> "host") still works.
         mock_gai.return_value = _gai("93.184.216.34")
-        assert validate_mastodon_domain("mastodon.social") == "mastodon.social"
-        assert validate_mastodon_domain("https://mastodon.social") == "mastodon.social"
+        assert validate_mastodon_domain("mastodon.social") == (
+            "mastodon.social",
+            "93.184.216.34",
+        )
+        domain, _ip = validate_mastodon_domain("https://mastodon.social")
+        assert domain == "mastodon.social"
+
+    @patch("app.auth.mastodon.socket.getaddrinfo")
+    def test_pinned_ip_is_first_resolver_answer(self, mock_gai):
+        # Multi-answer resolution pins the FIRST answer in resolver order
+        # (deterministic), after every answer passed the private-range check.
+        mock_gai.return_value = _gai("1.1.1.1", "2.2.2.2")
+        domain, ip = validate_mastodon_domain("multi.example.com")
+        assert (domain, ip) == ("multi.example.com", "1.1.1.1")
 
     @patch("app.auth.mastodon.socket.getaddrinfo")
     def test_ssrf_public_ipv6_only_passes(self, mock_gai):
         # A domain resolving only to a public IPv6 address is accepted.
         mock_gai.return_value = _gai("2606:2800:220:1:248:1893:25c8:1946")
-        assert validate_mastodon_domain("v6.example.com") == "v6.example.com"
+        domain, ip = validate_mastodon_domain("v6.example.com")
+        assert domain == "v6.example.com"
+        assert ip == "2606:2800:220:1:248:1893:25c8:1946"
 
     @patch("app.auth.mastodon.socket.getaddrinfo")
     def test_ssrf_ipv6_only_private_rejected(self, mock_gai):
@@ -349,3 +364,124 @@ class TestMastodonCallback:
         assert detail["reason"] == "Request to the Mastodon instance failed"
         assert leaky_detail not in resp.text
         assert "10.0.0.5" not in resp.text
+
+
+# ---------------------------------------------------------------------------
+# IP pinning against DNS rebinding (T-1-07, v0.3.0 port)
+# ---------------------------------------------------------------------------
+
+class TestMastodonIPPinning:
+    """Registration and callback must connect to the validated IP.
+
+    The classic rebinding TOCTOU: the domain passes validation with a
+    public IP, then re-resolves to an internal address on the *actual*
+    outbound connection.  The fix pins the validated IP for every
+    server-side request in the flow.  (v0.3.0 port: mocks the dual-stack
+    getaddrinfo main validates with, not develop's IPv4-only gethostbyname.)
+    """
+
+    @patch("httpx.AsyncClient.post")
+    @patch("app.auth.mastodon.socket.getaddrinfo")
+    def test_registration_targets_pinned_ip(self, mock_dns, mock_post, client, db_session):
+        """The registration POST goes to the validated IP with Host/SNI
+        carrying the real domain — and no second DNS resolution happens."""
+        mock_dns.return_value = _gai("93.184.216.34")
+        mock_post.return_value = httpx.Response(200, json={
+            "client_id": "cid",
+            "client_secret": "csec",
+        }, request=httpx.Request("POST", "url"))
+
+        resp = client.get(
+            "/v1/auth/mastodon/login?domain=pin.example.com",
+            follow_redirects=False,
+        )
+        assert resp.status_code == 307
+
+        # Exactly one resolution — the validation one. The connection must
+        # NOT trigger a fresh resolution of the domain.
+        assert mock_dns.call_count == 1, mock_dns.call_args_list
+
+        args, kwargs = mock_post.call_args
+        url = args[0] if args else kwargs["url"]
+        assert url == "https://93.184.216.34/api/v1/apps"
+        assert kwargs["headers"]["Host"] == "pin.example.com"
+        # httpcore uses sni_hostname for the TLS server name, keeping SNI
+        # and certificate verification bound to the real domain.
+        assert kwargs["extensions"]["sni_hostname"] == "pin.example.com"
+
+    @patch("httpx.AsyncClient.post")
+    @patch("httpx.AsyncClient.get")
+    @patch("app.auth.mastodon.socket.getaddrinfo")
+    def test_callback_uses_session_pinned_ip(self, mock_dns, mock_get, mock_post, client, db_session):
+        """Token exchange and account-verify in the callback reuse the
+        login-time pinned IP — no re-resolution during the callback."""
+        mock_dns.return_value = _gai("93.184.216.9")
+        mock_post.return_value = httpx.Response(
+            200,
+            json={"client_id": "cid", "client_secret": "csec"},
+            request=httpx.Request("POST", "url"),
+        )
+
+        login_resp = client.get(
+            "/v1/auth/mastodon/login?domain=pin.example.com",
+            follow_redirects=False,
+        )
+        assert login_resp.status_code == 307
+        from urllib.parse import parse_qs, urlparse
+        state = parse_qs(urlparse(login_resp.headers["location"]).query)["state"][0]
+        # One resolution so far: login-time validation.
+        assert mock_dns.call_count == 1
+
+        # Swap the mocks to the callback responses (registration already done).
+        mock_post.reset_mock()
+        mock_post.return_value = httpx.Response(
+            200, json={"access_token": "tok"}, request=httpx.Request("POST", "url"),
+        )
+        mock_get.return_value = httpx.Response(
+            200,
+            json={"id": "9", "username": "u", "display_name": "U"},
+            request=httpx.Request("GET", "url"),
+        )
+
+        resp = client.get(f"/v1/auth/mastodon/callback?code=c&state={state}")
+        assert resp.status_code == 200, resp.text
+
+        # Still exactly one resolution for the whole flow.
+        assert mock_dns.call_count == 1
+
+        token_url = mock_post.call_args[0][0]
+        assert token_url == "https://93.184.216.9/oauth/token"
+        assert mock_post.call_args.kwargs["headers"]["Host"] == "pin.example.com"
+        assert mock_post.call_args.kwargs["extensions"]["sni_hostname"] == "pin.example.com"
+
+        verify_url = mock_get.call_args[0][0]
+        assert verify_url == "https://93.184.216.9/api/v1/accounts/verify_credentials"
+        verify_headers = mock_get.call_args.kwargs["headers"]
+        assert verify_headers["Host"] == "pin.example.com"
+        assert verify_headers["Authorization"] == "Bearer tok"
+
+    @patch("httpx.AsyncClient.post")
+    @patch("app.auth.mastodon.socket.getaddrinfo")
+    def test_get_or_register_revalidates_when_no_pin(self, mock_dns, mock_post, client, db_session):
+        """get_or_register_client without pinned_ip re-validates and pins —
+        the domain is never resolved without a private-range check between
+        validation and connect."""
+        import asyncio
+
+        from app.auth.mastodon import get_or_register_client
+
+        mock_dns.return_value = _gai("93.184.216.34")
+        mock_post.return_value = httpx.Response(200, json={
+            "client_id": "cid2",
+            "client_secret": "csec2",
+        }, request=httpx.Request("POST", "url"))
+
+        asyncio.get_event_loop_policy().new_event_loop().run_until_complete(
+            get_or_register_client(db_session, "unpinned.example.com")
+        )
+
+        # One resolution — the internal re-validation; registration then
+        # connects to the pinned IP.
+        assert mock_dns.call_count == 1
+        url = mock_post.call_args[0][0]
+        assert url == "https://93.184.216.34/api/v1/apps"

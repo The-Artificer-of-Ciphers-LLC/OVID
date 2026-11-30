@@ -270,6 +270,46 @@ class TestBDDiscTier2:
         parts = disc.canonical_string.split("|")
         assert parts[1] == "2"
 
+    def test_playlists_expose_mpls_name(self, tmp_path):
+        """BDDisc playlists carry their source MPLS filename; fingerprint stable.
+
+        mpls_name plumbing (v0.3.0 Area B graft, CHAP-10) must not alter the
+        Tier 2 structure hash. Proven structurally: the canonical string is
+        unchanged when mpls_name is stripped from every survivor playlist,
+        so the field cannot reach the hash.
+        """
+        import dataclasses
+
+        from ovid.bd_fingerprint import build_bd_canonical_string
+
+        root = _make_bd_dir(
+            tmp_path,
+            mpls_files={
+                "00001.mpls": _make_long_playlist(duration_seconds=120.0),
+                "00002.mpls": _make_long_playlist(duration_seconds=180.0),
+            },
+        )
+
+        disc = BDDisc.from_path(str(root))
+
+        # Every exposed playlist knows its source filename
+        assert len(disc.playlists) == 2
+        names = sorted(pl.mpls_name for pl in disc.playlists)
+        assert names == ["00001.mpls", "00002.mpls"]
+
+        # Fingerprint stability: hashing the same playlists with mpls_name
+        # removed yields the identical canonical string.
+        stamped = [(pl.mpls_name or "", pl) for pl in disc.playlists]
+        stripped = [
+            (name, dataclasses.replace(pl, mpls_name=None))
+            for name, pl in stamped
+        ]
+        assert (
+            build_bd_canonical_string(stripped, is_uhd=False)
+            == build_bd_canonical_string(stamped, is_uhd=False)
+            == disc.canonical_string
+        )
+
 
 # ===================================================================
 # Negative / error path tests

@@ -110,6 +110,11 @@ class MplsPlaylist:
     audio_streams: list[StreamEntry] = field(default_factory=list)
     subtitle_streams: list[StreamEntry] = field(default_factory=list)
     chapter_marks: list[ChapterMark] = field(default_factory=list)
+    # Source MPLS filename (e.g. "00005.mpls"); set by bd_disc after parsing
+    # via dataclasses.replace so playlists can be matched to bdmt track
+    # file references. Trailing defaulted field: existing constructions
+    # keep working, and the fingerprint canonical string ignores it.
+    mpls_name: str | None = None
 
     @property
     def version(self) -> str:

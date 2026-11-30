@@ -269,11 +269,13 @@ the wrong stack. Repeat the flag the same way `docker compose -f` does
 OVID's community-contributed disc metadata is licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) — you can export the entire database as NDJSON:
 
 ```bash
-# Export all disc records
-python scripts/dump_cc0.py --output ovid-dump.ndjson.gz
+# Export all disc records (runs the generator inside the api container;
+# writes <snapshots-root>/YYYY/ovid-snapshot-YYYYMMDD.ndjson.gz plus its
+# .sha256 sidecar, and atomically swaps the `latest` symlink)
+docker compose run --rm api python scripts/dump_cc0.py --snapshots-root /srv/snapshots
 
 # Inspect the output
-zcat ovid-dump.ndjson.gz | head -5
+zcat /srv/snapshots/latest | head -5
 ```
 
 You can also fetch a snapshot via the API:

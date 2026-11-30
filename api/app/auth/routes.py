@@ -736,12 +736,15 @@ async def mastodon_login(request: Request, domain: str = "", web_redirect_uri: s
         request.session["pending_link_id"] = pending_link_id
 
     try:
-        domain = validate_mastodon_domain(domain)
+        domain, pinned_ip = validate_mastodon_domain(domain)
     except ValueError as e:
         raise HTTPException(status_code=400, detail={"error": "invalid_domain", "reason": str(e)})
 
-    # Get or register client
-    client = await get_or_register_client(db, domain)
+    # Get or register client — registration connects to the IP validated
+    # above (T-1-07), and the callback reuses it from the session so no
+    # outbound call in this flow ever re-resolves the domain.
+    client = await get_or_register_client(db, domain, pinned_ip=pinned_ip)
+    request.session["mastodon_ip"] = pinned_ip
     
     # Generate state
     state = secrets.token_urlsafe(32)
@@ -772,6 +775,7 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
         
     expected_state = request.session.get("mastodon_state")
     domain = request.session.get("mastodon_domain")
+    pinned_ip = request.session.get("mastodon_ip")
     
     if not expected_state or state != expected_state:
         raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "State mismatch"})
@@ -784,12 +788,23 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=500, detail={"error": "internal_error", "reason": "Client registration lost"})
         
     redirect_uri = f"{_OVID_API_URL}/v1/auth/mastodon/callback"
-    
+
+    # T-1-07: reuse the IP validated at login time for the token exchange
+    # and account-verify calls — rebinding the domain between login and
+    # callback must not send these requests to an internal address.  The
+    # URL host is the pinned IP while Host/SNI carry the real domain, so
+    # TLS still verifies the instance certificate against the domain.
+    # Sessions created before this fix carry no pin; they keep the old
+    # (re-resolving) behavior until they expire.
+    connect_host = pinned_ip or domain
+    pinned_headers = {"Host": domain} if pinned_ip else {}
+    pinned_extensions = {"sni_hostname": domain} if pinned_ip else {}
+
     try:
         async with httpx.AsyncClient() as http_client:
             # Token exchange
             token_resp = await http_client.post(
-                f"https://{domain}/oauth/token",
+                f"https://{connect_host}/oauth/token",
                 data={
                     "grant_type": "authorization_code",
                     "code": code,
@@ -797,6 +812,8 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
                     "client_secret": client.client_secret,
                     "redirect_uri": redirect_uri,
                 },
+                headers=pinned_headers,
+                extensions=pinned_extensions,
                 timeout=10.0
             )
             
@@ -812,8 +829,9 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
                 
             # Verify credentials
             verify_resp = await http_client.get(
-                f"https://{domain}/api/v1/accounts/verify_credentials",
-                headers={"Authorization": f"Bearer {access_token}"},
+                f"https://{connect_host}/api/v1/accounts/verify_credentials",
+                headers={**pinned_headers, "Authorization": f"Bearer {access_token}"},
+                extensions=pinned_extensions,
                 timeout=10.0
             )
             
@@ -845,6 +863,7 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
     # Clean up session
     request.session.pop("mastodon_state", None)
     request.session.pop("mastodon_domain", None)
+    request.session.pop("mastodon_ip", None)
     
     # Upsert user
     provider_id = f"{domain}:{account_id}"

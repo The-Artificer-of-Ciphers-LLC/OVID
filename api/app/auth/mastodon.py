@@ -12,10 +12,16 @@ from app.models import MastodonOAuthClient
 
 logger = logging.getLogger(__name__)
 
-def validate_mastodon_domain(domain: str) -> str:
+def validate_mastodon_domain(domain: str) -> tuple[str, str]:
     """Validate Mastodon domain to prevent SSRF.
     
     Rejects private IP ranges, localhost, and invalid hostnames.
+
+    Returns ``(domain, ip)``: the normalized domain string and the IP it
+    resolved to during validation (D-10/SEC-02).  Callers MUST connect to
+    the returned IP — re-resolving ``domain`` for the actual request
+    reopens the DNS-rebinding TOCTOU window this check exists to close
+    (T-1-07).
     """
     domain = domain.strip().lower()
     
@@ -35,7 +41,9 @@ def validate_mastodon_domain(domain: str) -> str:
     except socket.gaierror:
         raise ValueError("Could not resolve domain")
 
-    resolved_ips = {info[4][0] for info in infos}
+    # Preserve resolver order (a set would make the pinned IP nondeterministic)
+    # while still de-duplicating answers.
+    resolved_ips = list(dict.fromkeys(info[4][0] for info in infos))
     for ip_str in resolved_ips:
         ip = ipaddress.ip_address(ip_str)
         if (
@@ -47,11 +55,22 @@ def validate_mastodon_domain(domain: str) -> str:
         ):
             raise ValueError("Domain resolves to private or restricted IP")
 
-    return domain
+    return domain, resolved_ips[0]
 
 
-async def get_or_register_client(db: Session, domain: str) -> MastodonOAuthClient:
-    """Get registered client from DB, or register dynamically."""
+async def get_or_register_client(
+    db: Session,
+    domain: str,
+    pinned_ip: str | None = None,
+) -> MastodonOAuthClient:
+    """Get registered client from DB, or register dynamically.
+
+    ``pinned_ip`` is the IP returned by ``validate_mastodon_domain()``;
+    registration connects to that IP (T-1-07).  If it is not supplied the
+    domain is (re)validated here so the registration request still pins
+    the IP it just checked — the domain is never resolved twice without a
+    private-range check in between.
+    """
     client = db.query(MastodonOAuthClient).filter_by(domain=domain).first()
     if client:
         return client
@@ -63,7 +82,16 @@ async def get_or_register_client(db: Session, domain: str) -> MastodonOAuthClien
     scopes = "read"
     website = api_url
     
-    registration_url = f"https://{domain}/api/v1/apps"
+    # T-1-07 (audit 2026-11-30): connect to the IP that was validated, not
+    # to a fresh DNS resolution of `domain` — a rebinding answer between
+    # validation and connect would turn this request into SSRF against
+    # internal HTTPS services.  The URL host is the pinned IP; the Host
+    # header and the SNI server name (``sni_hostname`` request extension,
+    # honored by httpx -> httpcore, which also uses it for certificate
+    # hostname verification) carry the real domain.
+    if pinned_ip is None:
+        _, pinned_ip = validate_mastodon_domain(domain)
+    registration_url = f"https://{pinned_ip}/api/v1/apps"
     try:
         async with httpx.AsyncClient() as http_client:
             resp = await http_client.post(
@@ -74,6 +102,8 @@ async def get_or_register_client(db: Session, domain: str) -> MastodonOAuthClien
                     "scopes": scopes,
                     "website": website
                 },
+                headers={"Host": domain},
+                extensions={"sni_hostname": domain},
                 timeout=10.0
             )
     except httpx.TimeoutException:
