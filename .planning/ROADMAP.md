@@ -84,17 +84,17 @@ Plans:
   2. Diff sync rejects out-of-order sequence numbers and retries transient failures with exponential backoff
   3. All sync-tracked tables appear in the sync feed (chapters nested under their disc per Phase 3 D-06)
   4. Monthly CC0 database dump is published and downloadable
-**Plans**: 8 plans, waves 1–4 (W1: 01 · W2: 02 ∥ 03 ∥ 05 ∥ 08 · W3: 04 · W4: 06 ∥ 07)
+**Plans**: 7/8 plans executed, waves 1–4 (W1: 01 · W2: 02 ∥ 03 ∥ 05 ∥ 08 · W3: 04 · W4: 06 ∥ 07)
 
 Plans:
-- [ ] 04-01-PLAN.md — Tracer: snapshot→bootstrap end-to-end + locked v1 wire contract (nested disc_set, protocol_version, compressed-bytes hash gates)
-- [ ] 04-02-PLAN.md — Dump completeness: batching, /latest, retention, monthly pg_dump, cron wrapper, dump ping
-- [ ] 04-03-PLAN.md — Daemon guards: WR-02 chapters wholesale-replace, disc_set apply, out-of-order drop+re-pull, protocol refusal, rejected-delete
-- [ ] 04-04-PLAN.md — Bootstrap hardening: Range resume, staleness refusal, UA/install-uuid, dead-man pings, parity freeze
-- [ ] 04-05-PLAN.md — Hosting: behind-edge Caddyfile (auto_https off), compose services, redshirt vhost artifact, edge human-verify checkpoint
-- [ ] 04-06-PLAN.md — docs/sync-spec.md normative v1 + spec-vs-schema pass + D-16 REQUIREMENTS/ROADMAP amendment
+- [x] 04-01-PLAN.md — Tracer: snapshot→bootstrap end-to-end + locked v1 wire contract (nested disc_set, protocol_version, compressed-bytes hash gates)
+- [x] 04-02-PLAN.md — Dump completeness: batching, /latest, retention, monthly pg_dump, cron wrapper, dump ping
+- [x] 04-03-PLAN.md — Daemon guards: WR-02 chapters wholesale-replace, disc_set apply, out-of-order drop+re-pull, protocol refusal, rejected-delete
+- [x] 04-04-PLAN.md — Bootstrap hardening: Range resume, staleness refusal, UA/install-uuid, dead-man pings, parity freeze
+- [x] 04-05-PLAN.md — Hosting: behind-edge Caddyfile (auto_https off), compose services, redshirt vhost artifact, edge human-verify checkpoint
+- [x] 04-06-PLAN.md — docs/sync-spec.md normative v1 + spec-vs-schema pass + D-16 REQUIREMENTS/ROADMAP amendment
 - [ ] 04-07-PLAN.md — Ops cutover checkpoints: holodeck crontab, healthchecks checks, live bootstrap rehearsal
-- [ ] 04-08-PLAN.md — Legacy retirement: delete root dump_cc0.py + cc0-dump.yml workflow (T-04-04 credential rotation note), docs rewrite
+- [x] 04-08-PLAN.md — Legacy retirement: delete root dump_cc0.py + cc0-dump.yml workflow (T-04-04 credential rotation note), docs rewrite
 
 ### Phase 5: CLI Scanner Tool
 **Goal**: Users can scan physical discs or ISOs from the command line, automatically submitting new discs to OVID, and install via pip
@@ -169,7 +169,7 @@ Phases 4 and 5 can execute in parallel (sync and CLI have no mutual deps).
 | 1. Security Hardening & Infrastructure | 3/3 | Complete    | 2026-11-29 |
 | 2. Multi-Disc Set Support | 3/3 | Complete    | 2026-11-29 |
 | 3. Chapter Name Data | 4/4 | Complete    | 2026-11-29 |
-| 4. Sync Protocol & Mirror Hardening | 0/2 | Not started | - |
+| 4. Sync Protocol & Mirror Hardening | 7/8 | In Progress | - |
 | 5. CLI Scanner Tool | 0/2 | Not started | - |
 | 6. Web UI Completeness | 0/3 | Not started | - |
 | 7. Documentation | 0/1 | Not started | - |

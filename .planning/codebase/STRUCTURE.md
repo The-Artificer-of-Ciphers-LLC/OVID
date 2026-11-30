@@ -30,6 +30,9 @@ OVID/
 │   ├── alembic/                  # Database migrations (SQLAlchemy)
 │   │   ├── env.py
 │   │   └── versions/             # Timestamped migration files
+│   ├── scripts/                  # Operational scripts
+│   │   ├── dump_cc0.py           # CC0 snapshot generator (weekly/monthly, gz + SHA-256 sidecar)
+│   │   └── sync.py               # Mirror sync daemon (bootstrap, diff apply, parity freeze, pings)
 │   └── tests/                    # API test suite (pytest)
 │       ├── conftest.py           # Fixtures, SQLite test DB, seed helpers
 │       ├── test_disc_*.py        # Disc lookup, submit, verify tests
@@ -108,8 +111,6 @@ OVID/
 │   ├── conftest.py               # Shared fixtures
 │   └── test_*.py                 # Full-stack test scenarios
 │
-├── scripts/                      # Utility scripts
-│   └── dump_cc0.py               # Export CC0 snapshot for mirrors
 │
 ├── docker-compose.yml            # Local dev (API + web + db)
 ├── docker-compose.test.yml       # Test runner (CI)

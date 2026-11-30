@@ -57,14 +57,14 @@ Requirements for the 0.3.0 milestone. Each maps to roadmap phases.
 
 ### Sync and Mirror Hardening
 
-- [ ] **SYNC-01**: Snapshot generation script produces NDJSON + gzip + SHA-256 checksum file
-- [ ] **SYNC-02**: `/v1/sync/snapshot` returns URL to latest snapshot with metadata (seq, size, record_count, sha256)
-- [ ] **SYNC-03**: New mirrors bootstrap from snapshot before pulling diffs
-- [ ] **SYNC-04**: Diff sync verifies monotonic sequence numbers and rejects out-of-order records
-- [ ] **SYNC-05**: Sync daemon retries with exponential backoff on transient failures
-- [ ] **SYNC-06**: All sync-tracked tables appear in the sync feed (chapters nested under their disc per Phase 3 D-06)
+- [x] **SYNC-01**: Snapshot generation script produces NDJSON + gzip + SHA-256 checksum file
+- [x] **SYNC-02**: `/v1/sync/snapshot` returns URL to latest snapshot with metadata (seq, size, record_count, sha256)
+- [x] **SYNC-03**: New mirrors bootstrap from snapshot before pulling diffs
+- [x] **SYNC-04**: Diff sync verifies monotonic sequence numbers and rejects out-of-order records
+- [x] **SYNC-05**: Sync daemon retries with exponential backoff on transient failures
+- [x] **SYNC-06**: All sync-tracked tables appear in the sync feed (chapters nested under their disc per Phase 3 D-06)
 - [ ] **SYNC-07**: Snapshots hosted at snapshots.oviddb.org (static file serving)
-- [ ] **SYNC-08**: Monthly CC0 database dump published (PostgreSQL dump + NDJSON)
+- [x] **SYNC-08**: Monthly CC0 database dump published (PostgreSQL dump + NDJSON)
 
 ### CLI Scanner Tool
 
@@ -188,14 +188,14 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CHAP-08 | Phase 3 | Complete |
 | CHAP-09 | Phase 3 | Complete |
 | CHAP-10 | Phase 3 | Complete |
-| SYNC-01 | Phase 4 | Pending |
-| SYNC-02 | Phase 4 | Pending |
-| SYNC-03 | Phase 4 | Pending |
-| SYNC-04 | Phase 4 | Pending |
-| SYNC-05 | Phase 4 | Pending |
-| SYNC-06 | Phase 4 | Pending |
+| SYNC-01 | Phase 4 | Complete |
+| SYNC-02 | Phase 4 | Complete |
+| SYNC-03 | Phase 4 | Complete |
+| SYNC-04 | Phase 4 | Complete |
+| SYNC-05 | Phase 4 | Complete |
+| SYNC-06 | Phase 4 | Complete |
 | SYNC-07 | Phase 4 | Pending |
-| SYNC-08 | Phase 4 | Pending |
+| SYNC-08 | Phase 4 | Complete |
 | CLI-01 | Phase 5 | Pending |
 | CLI-02 | Phase 5 | Pending |
 | CLI-03 | Phase 5 | Pending |
