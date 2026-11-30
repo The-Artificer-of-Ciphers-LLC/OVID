@@ -121,3 +121,55 @@ sync feed); the client was simply never sending them.
 ovid-client **276 passed / 16 skipped** (+6 new), web **99 passed**.
 
 **Area B gate: PASSED.**
+
+## Area C — sync protocol & mirrors (Phase 04) — **ported wholesale**
+
+**Disposition: port (as the divergence report predicted — no v0.2.0 counterpart
+beyond the shared baseline).** Verified first: `api/app/routes/sync.py`,
+`api/app/sync.py`, `api/scripts/sync.py`, `api/tests/test_sync*.py` were
+**byte-identical** between origin/main and develop's pre-Phase-04 tree, and
+migrations `900000000001/900000000002` are shared — so the Phase-04 range diff
+(`9e30b6d..a7be720`) applied with `-3` cleanly across 20 files.
+
+- server: head `protocol_version` (D-21) + row-count parity `counts` (D-18),
+  snapshot `generated_at` (D-14), nested `disc_set` record (D-14/SYNC-06 —
+  the schemas/sync deltas earlier parked here from the Area A/B scans)
+- daemon: resumable Range/If-Range download + 14-day staleness gate,
+  install-uuid UA + dead-man pings, drift-freeze (K=3, `--unfreeze`),
+  monotonic-seq drop guard, protocol refusal, rejected-disc local delete,
+  disc_set apply validation + bare-id missing-payload guard
+- dumps: keyset-batched weekly dump `api/scripts/dump_cc0.py` (latest symlink,
+  retention, dead-man ping, host cron wrapper `deploy/run_dump.sh`); legacy
+  `scripts/dump_cc0.py` + `.github/workflows/cc0-dump.yml` retired (04-08)
+- infra/docs: snapshots Caddy origin + compose service (`deploy/Caddyfile`),
+  nginx vhost artifact, normative v1 spec `docs/sync-spec.md`
+
+Only conflict: `docs/deployment.md` port-table — merged main's Staging column
+with the new Snapshots (Caddy) row. Compose files merged cleanly but carry
+main's ARM-era content + develop's snapshots service; spot-checked.
+
+**Suite results:** api **519 passed** (+54: bootstrap/dump/daemon/sync),
+client 276/16 skip (untouched), web 99. **Area C gate: PASSED.**
+
+## Area D — security deltas (Phase 01 audit findings) — **check-first; 1 of 3 ported**
+
+Per the report: for each 01-sec finding, check origin/main FIRST; port only
+genuinely-missing mitigations.
+
+| Finding | Main status | Disposition |
+|---|---|---|
+| **T-1-01** rate limiter Redis-outage degradation | **Covered (superset).** Main's `rate_limit.py` has `swallow_errors`/`in_memory_fallback_enabled` gated on `REDIS_URL`, a bounded `FALLBACK_LIMIT`, and an import-time multi-worker-without-Redis guard — strictly beyond develop's unconditional flags. | no port |
+| **T-1-07** Mastodon DNS-rebinding pinning | **Genuinely missing.** Ported: `validate_mastodon_domain` → `(domain, ip)` (pinned IP = first resolver answer, dual-stack-validated — kept main's AUTH-05 `getaddrinfo` body, NOT develop's older `gethostbyname`); registration POSTs to the pinned IP with `Host`/`sni_hostname` carrying the domain; login stores `mastodon_ip` in session; callback token-exchange + verify_credentials reuse it (pre-pin sessions keep old behavior until expiry; popped after use); `get_or_register_client` re-validates-and-pins when called without a pin. Tests adapted to main's dual-stack `_gai` mock: registration targets pinned IP w/ exactly one resolution, callback reuses session pin, no-pin re-validation. | **ported** |
+| **T-1-10** state-machine on submit auto-verify/auto-dispute | **Covered (better structure).** Main's `verification.py` IS the state machine (LEGAL_TRANSITIONS; sole-writer `flag_dispute` refuses verified; `verify()` no-ops terminal; submit honors both return values — "never a silent flip"). Develop's inline `_validate_status_transition` calls were the weaker expression of the same invariant on its older flow. | no port |
+
+Also checked: develop's "error sanitization" (LO-02) is already on main
+(LO-02 comments + no-reflection tests in `mastodon.py`/`routes.py`).
+
+**Suite results after Area D:** api **519 passed** (+4), client 276/16 skip,
+web 99. **Area D gate: PASSED.**
+
+## Status
+
+Areas A–D complete. Remaining per procedure: `.planning/` re-plant (step 1),
+Phase-4 verification digest re-run, SYNC-07 + 4 owner UAT gaps (live edge
+targets the v0.2.0-era staging deploy).
