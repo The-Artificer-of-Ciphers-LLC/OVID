@@ -1,6 +1,6 @@
 ---
 phase: 04-sync-protocol-mirror-hardening
-verified: 2026-11-30T14:56:58Z
+verified: 2026-11-30T17:02:58Z
 status: passed
 score: 4/4 must-haves verified (code side; live-publication clauses dispositioned in 04-HUMAN-UAT.md — owner approval on record 2026-11-30, close-with-deferred-UAT; 4 live steps tracked as UAT Gaps)
 covered_files:
@@ -40,7 +40,8 @@ covered_files:
   - "docs/nginx-oviddb-vhosts.conf"
   - "docs/self-hosting.md"
   - "docs/sync-spec.md"
-covered_digest: "v4:sha256:2416ffebcd6c792f64a472a87b2ebf631e9a758334edf4aa5fba6262db659814"
+covered_digest: "v4:sha256:c5ec2451c0384fd862fcb858ad73b41d29e3748dff88988faa016beed6bd61c8"
+covered_digest_note: "Re-issued 2026-11-30T17:02:58Z on v0.3.0-port (post-port digest refresh, DIVERGENCE procedure step 4). Prior digest 2416ffeb… computed on the develop tree. Drift sources (7 covered files whose post-port content legitimately differs from develop — main-side content merged in): .env.example, api/app/schemas.py, docker-compose.yml, docker-compose.prod.yml, docs/contributing.md, docs/deployment.md, docs/self-hosting.md. All core verified artifacts (routes/sync.py, app/sync.py, scripts, all sync/dump/bootstrap/daemon tests, deploy/, docs/sync-spec.md) are byte-identical to the verified develop state. Full api suite re-run on the port HEAD: 519 passed, 0 failed. Verdicts unchanged."
 behavior_unverified: 0
 overrides_applied: 0
 human_verification:
@@ -64,7 +65,7 @@ coincidental_reliance_items: []
 # Phase 4: Sync Protocol & Mirror Hardening — Verification Report
 
 **Phase Goal:** Self-hosted mirrors can bootstrap from a snapshot and stay current with integrity-verified incremental syncs
-**Verified:** 2026-11-30T14:56:58Z (refreshed — full suite re-run 390 green at current HEAD; digest re-issued to cover `04-07-SUMMARY.md`; verdicts unchanged)
+**Verified:** 2026-11-30T17:02:58Z (re-issued on `v0.3.0-port` — post-port digest refresh; full api suite re-run **519 green** at the port HEAD; verdicts unchanged. Prior: 2026-11-30T14:56:58Z on develop, 390 green)
 **Status:** passed (with deferred owner items) — **code side fully verified; owner approval on record 2026-11-30 to close with deferred UAT.** No gaps, no blockers, no failed truths. Every remaining item is an owner-side checkpoint (host access / edge TLS / credential rotation) tracked in 04-HUMAN-UAT.md § Gaps.
 **Re-verification:** No — initial verification
 
@@ -139,7 +140,7 @@ Targeted subsets re-run by the verifier (all green):
 
 | Behavior | Command | Result | Status |
 |---|---|---|---|
-| Full api suite | `../.venv/bin/python -m pytest -q` | 390 passed, 0 failed | ✓ PASS |
+| Full api suite | `../.venv/bin/python -m pytest -q` | 390 passed, 0 failed (develop); **519 passed, 0 failed on `v0.3.0-port`** | ✓ PASS |
 | Bootstrap end-to-end (dump→gates→mirror) | `pytest tests/test_bootstrap.py -q` | 12 passed | ✓ PASS |
 | Dump contract incl. monthly 4-artifact + abort-before-keys | `pytest tests/test_dump_cc0.py -q` | 10 passed | ✓ PASS |
 | Out-of-order drop + protocol refusal + rejected-delete | `pytest tests/test_sync_daemon.py -q -k "out_of_order or duplicate or protocol or rejected"` | 9 passed | ✓ PASS |

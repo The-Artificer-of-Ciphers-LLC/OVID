@@ -170,6 +170,15 @@ web 99. **Area D gate: PASSED.**
 
 ## Status
 
-Areas A–D complete. Remaining per procedure: `.planning/` re-plant (step 1),
-Phase-4 verification digest re-run, SYNC-07 + 4 owner UAT gaps (live edge
-targets the v0.2.0-era staging deploy).
+**All four areas (A–D) complete.** `.planning/` re-plant done (step 1):
+v0.3.0 PROJECT/REQUIREMENTS/ROADMAP + phases/01..04 + DIVERGENCE doc taken
+from develop onto main's tree; STATE.md reconciled (v0.2.0 Phases 1–7
+recorded as shipped on main; divergence blocker → Resolved). Phase-4
+verification digest re-issued on the port tree (`verification status` →
+passed; drift = 7 shared-surface files, all core artifacts byte-identical;
+api 519 green at re-issue).
+
+Remaining: SYNC-07 + the 4 owner UAT gaps (04-HUMAN-UAT.md § Gaps) — live
+edge/crontab/rehearsal/rotation steps, now targeting the v0.2.0-era staging
+deployment the port branch descends from. Merge of `v0.3.0-port` → main and
+the `d433d82` pytest-fix cherry-pick PR are owner-side.
