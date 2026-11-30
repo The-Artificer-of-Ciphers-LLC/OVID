@@ -259,10 +259,20 @@ def apply_diff(db: Session, records: list[dict]) -> int:
 
         # 1b. Find-or-create nested disc set (by canonical UUID) before the
         # disc upsert so the FK to disc_sets is satisfiable (Pitfall 2).
+        # disc_set_id is deliberately NOT in _upsert_disc's scalar_fields —
+        # a raw feed UUID string is never assigned unvalidated (T-04-11).
         disc_set = None
         set_data = record.get("disc_set")
         if set_data:
             disc_set = _find_or_create_disc_set(db, set_data, release)
+        elif record.get("disc_set_id"):
+            # Older canonical: bare disc_set_id without the nested payload.
+            # Membership is unknown — never assign a raw UUID that could
+            # FK-violate; leave the disc's current membership untouched.
+            logger.warning(
+                "sync_disc_set_missing_payload fingerprint=%s seq=%s",
+                record.get("fingerprint"), record.get("seq_num"),
+            )
 
         # 2. Upsert disc
         disc = _upsert_disc(db, record)

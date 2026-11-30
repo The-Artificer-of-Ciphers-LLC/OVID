@@ -298,6 +298,106 @@ class TestChapterWholesaleReplace:
 
 
 # ---------------------------------------------------------------------------
+# disc_set propagation tests (owner decision 1 / SYNC-06 mirror side)
+# ---------------------------------------------------------------------------
+
+def _set_payload(set_id: str, edition_name: str = "Collector Set", total_discs: int = 3) -> dict:
+    """Build a SyncDiscSetRecord-shaped nested object."""
+    return {"id": set_id, "edition_name": edition_name, "total_discs": total_discs}
+
+
+class TestDiscSetApply:
+    """Nested disc_set upserts by canonical UUID with FK-safe ordering."""
+
+    def test_disc_set_nested_creates_set_with_canonical_id(self, db_session):
+        """Nested {id, edition_name, total_discs} materializes the set verbatim."""
+        set_id = str(uuid.uuid4())
+        record = _make_diff_record()
+        record["disc_set"] = _set_payload(set_id)
+        assert sync_daemon.apply_diff(db_session, [record]) == 1
+        db_session.commit()
+
+        disc_set = db_session.query(DiscSet).one()
+        assert str(disc_set.id) == set_id
+        assert disc_set.edition_name == "Collector Set"
+        assert disc_set.total_discs == 3
+
+        disc = db_session.query(Disc).filter_by(fingerprint="bluray-TEST001-main").one()
+        assert str(disc.disc_set_id) == set_id
+
+    def test_disc_set_upsert_updates_not_duplicates(self, db_session):
+        """Same set id with a changed edition_name UPDATES the existing row."""
+        set_id = str(uuid.uuid4())
+        record1 = _make_diff_record(seq_num=1)
+        record1["disc_set"] = _set_payload(set_id, edition_name="v1")
+        sync_daemon.apply_diff(db_session, [record1])
+        db_session.commit()
+
+        record2 = _make_diff_record(seq_num=2)
+        record2["disc_set"] = _set_payload(set_id, edition_name="v2", total_discs=4)
+        assert sync_daemon.apply_diff(db_session, [record2]) == 1
+        db_session.commit()
+
+        sets = db_session.query(DiscSet).all()
+        assert len(sets) == 1
+        assert str(sets[0].id) == set_id
+        assert sets[0].edition_name == "v2"
+        assert sets[0].total_discs == 4
+
+    def test_disc_set_bare_id_without_payload_warns(self, db_session, caplog):
+        """Bare disc_set_id (older canonical): membership un-set, warning, no FK error."""
+        record = _make_diff_record()
+        record["disc_set_id"] = str(uuid.uuid4())  # no nested "disc_set" object
+        with caplog.at_level(logging.WARNING, logger="ovid.sync"):
+            assert sync_daemon.apply_diff(db_session, [record]) == 1
+        db_session.commit()
+
+        disc = db_session.query(Disc).filter_by(fingerprint="bluray-TEST001-main").one()
+        assert disc.disc_set_id is None
+        assert db_session.query(DiscSet).count() == 0
+        assert any(
+            "sync_disc_set_missing_payload" in r.getMessage() for r in caplog.records
+        )
+
+    def test_disc_set_invalid_id_rejected_pre_sql(self, db_session, caplog):
+        """Unparseable canonical id: logged and skipped, batch never crashes."""
+        record = _make_diff_record()
+        record["disc_set"] = _set_payload("not-a-uuid")
+        with caplog.at_level(logging.WARNING, logger="ovid.sync"):
+            assert sync_daemon.apply_diff(db_session, [record]) == 1
+        db_session.commit()
+
+        assert db_session.query(DiscSet).count() == 0
+        disc = db_session.query(Disc).filter_by(fingerprint="bluray-TEST001-main").one()
+        assert disc.disc_set_id is None
+        assert any("sync_disc_set_invalid" in r.getMessage() for r in caplog.records)
+
+    def test_disc_set_resolved_before_disc_upsert(self, db_session, monkeypatch):
+        """FK order holds: the set row is resolved before the disc row is written."""
+        order: list[str] = []
+        real_set = sync_daemon._find_or_create_disc_set
+        real_disc = sync_daemon._upsert_disc
+
+        def spy_set(*args, **kwargs):
+            order.append("set")
+            return real_set(*args, **kwargs)
+
+        def spy_disc(*args, **kwargs):
+            order.append("disc")
+            return real_disc(*args, **kwargs)
+
+        monkeypatch.setattr(sync_daemon, "_find_or_create_disc_set", spy_set)
+        monkeypatch.setattr(sync_daemon, "_upsert_disc", spy_disc)
+
+        record = _make_diff_record()
+        record["disc_set"] = _set_payload(str(uuid.uuid4()))
+        assert sync_daemon.apply_diff(db_session, [record]) == 1
+        db_session.commit()
+
+        assert order == ["set", "disc"]
+
+
+# ---------------------------------------------------------------------------
 # sync_once tests
 # ---------------------------------------------------------------------------
 
