@@ -455,6 +455,16 @@ def submit_disc(
             )
         # Different user -- check if release metadata matches
         if _releases_match(existing, body.release, db):
+            # T-1-10 (audit 2026-11-30): the auto-verify path is a status
+            # transition too — enforce the same ALLOWED_TRANSITIONS machine
+            # the verify endpoint enforces (plan 01-02: "state machine
+            # enforced before status update").  A verified disc is
+            # terminal; a duplicate submission must not rewrite it.
+            transition_error = _validate_status_transition(
+                request_id, existing.status, "verified"
+            )
+            if transition_error is not None:
+                return transition_error
             existing.status = "verified"
             existing.verified_by = current_user.id
             existing.seq_num = next_seq(db)
@@ -477,6 +487,18 @@ def submit_disc(
                 },
             )
         else:
+            # T-1-10: a conflicting submission must NOT silently flip a
+            # verified disc to disputed behind the dispute flow's back —
+            # ``verified`` is terminal in ALLOWED_TRANSITIONS.  Reject with
+            # 400 invalid_status_transition (plan 01-02 behavior test 6:
+            # "dispute path rejects verified→disputed with 400"); disputes
+            # are raised only from non-terminal states and settled via
+            # POST /v1/disc/{fingerprint}/resolve.
+            transition_error = _validate_status_transition(
+                request_id, existing.status, "disputed"
+            )
+            if transition_error is not None:
+                return transition_error
             existing.status = "disputed"
             existing.seq_num = next_seq(db)
             db.add(

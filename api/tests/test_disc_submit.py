@@ -1,6 +1,6 @@
 """Tests for POST /v1/disc."""
 
-from app.models import Disc
+from app.models import Disc, DiscEdit
 
 
 VALID_PAYLOAD = {
@@ -111,13 +111,19 @@ class TestDiscSubmit:
 # ---------------------------------------------------------------------------
 class TestDiscSubmitErrors:
     def test_submit_duplicate_fingerprint_conflicting_metadata(
-        self, client, seeded_disc, auth_header
+        self, client, seeded_disc, auth_header, db_session
     ):
         """POST same fingerprint with conflicting metadata → 200 disputed.
 
         The seeded disc has no submitted_by, so the current user is treated
         as a different contributor.  Metadata (tmdb_id) differs → disputed.
+        The seed is verified (terminal); this path is only reachable from
+        non-terminal states (T-1-10), so move it to unverified first.
         """
+        disc = db_session.query(Disc).filter(Disc.fingerprint == "dvd-ABC123-main").first()
+        disc.status = "unverified"
+        db_session.commit()
+
         payload = {**VALID_PAYLOAD, "fingerprint": "dvd-ABC123-main"}
         resp = client.post("/v1/disc", json=payload, headers=auth_header)
         assert resp.status_code == 200
@@ -213,8 +219,17 @@ class TestDiscSubmitAutoVerify:
         client,
         seeded_disc_with_owner,
         second_auth_header,
+        db_session,
     ):
-        """Second user submitting same fingerprint with matching tmdb_id → 200 verified."""
+        """Second user submitting same fingerprint with matching tmdb_id → 200 verified.
+
+        The seed is verified (terminal); auto-verify runs from non-terminal
+        states only (T-1-10), so start from unverified.
+        """
+        disc = db_session.query(Disc).filter(Disc.fingerprint == "dvd-ABC123-main").first()
+        disc.status = "unverified"
+        db_session.commit()
+
         # The seeded disc has tmdb_id=603, title="The Matrix", year=1999
         payload = {
             **VALID_PAYLOAD,
@@ -238,8 +253,17 @@ class TestDiscSubmitAutoVerify:
         client,
         seeded_disc_with_owner,
         second_auth_header,
+        db_session,
     ):
-        """Second user submitting same fingerprint with different metadata → 200 disputed."""
+        """Second user submitting same fingerprint with different metadata → 200 disputed.
+
+        The seed is verified (terminal); auto-dispute runs from
+        non-terminal states only (T-1-10), so start from unverified.
+        """
+        disc = db_session.query(Disc).filter(Disc.fingerprint == "dvd-ABC123-main").first()
+        disc.status = "unverified"
+        db_session.commit()
+
         payload = {
             **VALID_PAYLOAD,
             "fingerprint": "dvd-ABC123-main",
@@ -256,6 +280,111 @@ class TestDiscSubmitAutoVerify:
         data = resp.json()
         assert data["status"] == "disputed"
         assert "disputed" in data["message"]
+
+
+# ---------------------------------------------------------------------------
+# State-machine guard on the submit auto-paths (T-1-10)
+# ---------------------------------------------------------------------------
+
+CONFLICTING_RELEASE = {
+    "title": "Totally Different Film",
+    "year": 2020,
+    "content_type": "movie",
+    "tmdb_id": 99999,
+    "original_language": "en",
+}
+
+MATCHING_RELEASE = {
+    "title": "The Matrix",
+    "year": 1999,
+    "content_type": "movie",
+    "tmdb_id": 603,
+    "original_language": "en",
+}
+
+
+class TestSubmitStateMachineGuard:
+    """A verified disc is terminal: submit auto-verify/auto-dispute must
+    not mutate it (regression tests for the T-1-10 audit finding)."""
+
+    def test_conflicting_submit_on_verified_disc_returns_400(
+        self, client, seeded_disc, second_auth_header, db_session
+    ):
+        """Verified disc + conflicting second-contributor submit →
+        400 invalid_status_transition; status stays verified and no
+        'disputed' edit is recorded."""
+        disc = db_session.query(Disc).filter(Disc.fingerprint == "dvd-ABC123-main").first()
+        assert disc.status == "verified"  # seeded terminal state
+
+        payload = {
+            **VALID_PAYLOAD,
+            "fingerprint": "dvd-ABC123-main",
+            "release": CONFLICTING_RELEASE,
+        }
+        resp = client.post("/v1/disc", json=payload, headers=second_auth_header)
+        assert resp.status_code == 400
+        data = resp.json()
+        assert data["error"] == "invalid_status_transition"
+
+        db_session.expire_all()
+        disc = db_session.query(Disc).filter(Disc.fingerprint == "dvd-ABC123-main").first()
+        assert disc.status == "verified"
+        edit = (
+            db_session.query(DiscEdit)
+            .filter(DiscEdit.disc_id == disc.id, DiscEdit.edit_type == "disputed")
+            .first()
+        )
+        assert edit is None
+
+    def test_matching_submit_on_verified_disc_returns_400(
+        self, client, seeded_disc, second_auth_header, db_session
+    ):
+        """Verified disc + matching submit → 400 (verified→verified is not
+        an allowed transition); verified_by untouched, no verify edit."""
+        disc = db_session.query(Disc).filter(Disc.fingerprint == "dvd-ABC123-main").first()
+        original_verified_by = disc.verified_by
+
+        payload = {
+            **VALID_PAYLOAD,
+            "fingerprint": "dvd-ABC123-main",
+            "release": MATCHING_RELEASE,
+        }
+        resp = client.post("/v1/disc", json=payload, headers=second_auth_header)
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "invalid_status_transition"
+
+        db_session.expire_all()
+        disc = db_session.query(Disc).filter(Disc.fingerprint == "dvd-ABC123-main").first()
+        assert disc.status == "verified"
+        assert disc.verified_by == original_verified_by
+        edit = (
+            db_session.query(DiscEdit)
+            .filter(DiscEdit.disc_id == disc.id, DiscEdit.edit_type == "verify")
+            .first()
+        )
+        assert edit is None
+
+    def test_conflicting_submit_on_unverified_disc_still_disputes(
+        self, client, seeded_disc, second_auth_header, db_session
+    ):
+        """Dispute flow intact: from unverified, a conflicting submit still
+        transitions to disputed with 200."""
+        disc = db_session.query(Disc).filter(Disc.fingerprint == "dvd-ABC123-main").first()
+        disc.status = "unverified"
+        db_session.commit()
+
+        payload = {
+            **VALID_PAYLOAD,
+            "fingerprint": "dvd-ABC123-main",
+            "release": CONFLICTING_RELEASE,
+        }
+        resp = client.post("/v1/disc", json=payload, headers=second_auth_header)
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "disputed"
+
+        db_session.expire_all()
+        disc = db_session.query(Disc).filter(Disc.fingerprint == "dvd-ABC123-main").first()
+        assert disc.status == "disputed"
 
 
 # ---------------------------------------------------------------------------

@@ -84,7 +84,14 @@ class TestSubmitStoresConflictData:
         """Submit same fingerprint twice with different release titles →
         DiscEdit with edit_type='disputed' has new_value as valid JSON
         containing the second submission's release data.
+
+        The seed is verified (terminal); auto-dispute only applies to
+        non-terminal states (T-1-10), so start from unverified.
         """
+        disc = db_session.query(Disc).filter(Disc.fingerprint == "dvd-ABC123-main").first()
+        disc.status = "unverified"
+        db_session.commit()
+
         conflicting_payload = {
             "fingerprint": "dvd-ABC123-main",
             "format": "DVD",
