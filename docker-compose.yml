@@ -65,9 +65,25 @@ services:
       DATABASE_URL: postgresql://${OVID_DB_USER:-ovid}:${OVID_DB_PASSWORD:-ovidlocal}@db:5432/${OVID_DB_NAME:-ovid}
       SYNC_SOURCE_URL: ${SYNC_SOURCE_URL:-https://api.oviddb.org}
       SYNC_INTERVAL_MINUTES: ${SYNC_INTERVAL_MINUTES:-60}
+      SYNC_SNAPSHOT_MAX_AGE_DAYS: ${SYNC_SNAPSHOT_MAX_AGE_DAYS:-14}
+      HEALTHCHECK_SYNC_PING_URL: ${HEALTHCHECK_SYNC_PING_URL:-}
+      HEALTHCHECK_SYNC_FAIL_URL: ${HEALTHCHECK_SYNC_FAIL_URL:-}
     command: python scripts/sync.py --daemon
     volumes:
       - ./api:/app
+
+  snapshots:
+    # Static CC0 snapshot hosting for snapshots.oviddb.org (D-06).  Official
+    # Docker Hub library image, approved in the 04-RESEARCH Package
+    # Legitimacy Audit.  Default command runs caddy with the mounted config;
+    # behind the redshirt edge the prod override publishes 8101:80 only.
+    image: caddy:2
+    restart: unless-stopped
+    volumes:
+      - ./snapshots:/srv/snapshots:ro   # shared host dir: dump job + retention write, Caddy serves (T-04-17)
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+    expose:
+      - "80"
 
   web:
     build: ./web

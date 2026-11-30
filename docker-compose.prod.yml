@@ -4,6 +4,8 @@
 # This file targets the canonical production environment:
 #   API:  https://api.oviddb.org  (reverse-proxied via redshirt, host port 8100)
 #   Web:  https://oviddb.org      (reverse-proxied via redshirt, host port 3100)
+#   Snapshots: https://snapshots.oviddb.org (reverse-proxied via redshirt,
+#            host port 8101; Caddy origin with auto_https off — TLS at the edge)
 #   DB:   PostgreSQL on internal port 5432 (not exposed externally)
 #
 # See docs/deployment.md for full deployment instructions.
@@ -69,3 +71,12 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: https://api.oviddb.org
       API_URL: http://api:8000
+
+  snapshots:
+    container_name: ovid-prod-snapshots
+    # Caddy origin behind the redshirt edge — 8101 is next free in the
+    # 81xx pattern (redshirt nginx proxies snapshots.oviddb.org to it).
+    # 80/443 are NOT published: ACME cannot reach this machine behind
+    # Cloudflare+redshirt, and TLS terminates at the edge (auto_https off).
+    ports:
+      - "8101:80"
