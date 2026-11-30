@@ -1,6 +1,6 @@
 ---
 phase: 04-sync-protocol-mirror-hardening
-verified: 2026-11-30T15:55:00Z
+verified: 2026-11-30T14:56:58Z
 status: human_needed
 score: 4/4 must-haves verified (code side; live-publication clauses in human_verification)
 covered_files:
@@ -18,6 +18,7 @@ covered_files:
   - ".planning/phases/04-sync-protocol-mirror-hardening/04-06-PLAN.md"
   - ".planning/phases/04-sync-protocol-mirror-hardening/04-06-SUMMARY.md"
   - ".planning/phases/04-sync-protocol-mirror-hardening/04-07-PLAN.md"
+  - ".planning/phases/04-sync-protocol-mirror-hardening/04-07-SUMMARY.md"
   - ".planning/phases/04-sync-protocol-mirror-hardening/04-08-PLAN.md"
   - ".planning/phases/04-sync-protocol-mirror-hardening/04-08-SUMMARY.md"
   - "api/app/routes/sync.py"
@@ -39,7 +40,7 @@ covered_files:
   - "docs/nginx-oviddb-vhosts.conf"
   - "docs/self-hosting.md"
   - "docs/sync-spec.md"
-covered_digest: "v4:sha256:35b89a3e7c809252704cf363ebd78c084d851c5f8a398bbffce8d978d58e8b6e"
+covered_digest: "v4:sha256:2416ffebcd6c792f64a472a87b2ebf631e9a758334edf4aa5fba6262db659814"
 behavior_unverified: 0
 overrides_applied: 0
 human_verification:
@@ -63,7 +64,7 @@ coincidental_reliance_items: []
 # Phase 4: Sync Protocol & Mirror Hardening — Verification Report
 
 **Phase Goal:** Self-hosted mirrors can bootstrap from a snapshot and stay current with integrity-verified incremental syncs
-**Verified:** 2026-11-30T15:55:00Z
+**Verified:** 2026-11-30T14:56:58Z (refreshed — full suite re-run 390 green at current HEAD; digest re-issued to cover `04-07-SUMMARY.md`; verdicts unchanged)
 **Status:** human_needed — **code side fully verified; this is the "passed-with-deferred-owner-items" shape.** No gaps, no blockers, no failed truths. Every remaining item is an owner-side checkpoint (host access / edge TLS / credential rotation) that the plans deliberately deferred.
 **Re-verification:** No — initial verification
 
@@ -196,5 +197,5 @@ SC1's "downloaded from snapshots.oviddb.org" and SC4's "published … and downlo
 
 ---
 
-_Verified: 2026-11-30T15:55:00Z_
+_Verified: 2026-11-30T14:56:58Z_
 _Verifier: the agent (gsd-verifier persona, subagent dispatch)_
