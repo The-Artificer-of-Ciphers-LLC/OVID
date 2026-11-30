@@ -5,11 +5,11 @@ milestone_name: Beta to Public Launch
 current_phase: 5
 current_phase_name: CLI Scanner Tool
 status: planning
-stopped_at: "v0.3.0 port landed on v0.3.0-port (Areas A-D, all gates green: api 519 / client 276 / web 99). Phase 5 unblocked."
-last_updated: "2026-11-30T23:30:00.000Z"
+stopped_at: "v0.3.0 port MERGED to main (PR #4, f558e85); trunk green (api 519 / client 276 / web 99). Phase 5 ready."
+last_updated: "2026-11-30T23:59:00.000Z"
 last_activity: 2026-11-30
-last_activity_desc: Port complete on v0.3.0-port; planning re-planted from the two-line reconciliation
-state_head: 4d5fec2
+last_activity_desc: Port merged to main; planning reconciled to post-merge state
+state_head: f558e85
 progress:
   total_phases: 8
   completed_phases: 4
@@ -58,8 +58,10 @@ staging. Phase 8 (launch readiness) was open at divergence time.
 | C — sync/mirror | Ported wholesale (byte-identical pre-Phase-04 base; clean `-3` apply). |
 | D — security deltas | T-1-07 pinned; T-1-01/T-1-10 verified already covered on main. |
 
-Also landed: `pytest.ini` starlette-category crash fix (`d433d82`, PR to main
-recommended — CI exposure) and `.planning/PORT-LOG.md`.
+Also landed: `pytest.ini` starlette-category crash fix (`d433d82`, merged to
+main independently as PR #3) and `.planning/PORT-LOG.md`.
+
+**MERGED:** `v0.3.0-port` → main via PR #4 (merge commit `f558e85`), 2026-11-30.
 
 **Final port-branch gates:** api 519 passed, ovid-client 276 passed/16 skipped,
 web 99 passed — including v0.2.0's own regression suites (aliases, dvdread1
@@ -108,8 +110,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Resolved]: Two-line divergence — port landed on `v0.3.0-port` 2026-11-30 (Areas A–D, all gates green). Phase 5 work may proceed on that branch.
-- [Owner]: Merge disposition of `v0.3.0-port` → main is owner-side (branch pushed to origin; PR-flow evidence #2 suggests a PR)
+- [Resolved]: Two-line divergence — port MERGED to main 2026-11-30 via PR #4 (merge `f558e85`; pytest-unblock PR #3 `e6bd658`). Trunk green post-merge: api 519 / client 276+16skip / web 99. Phase 5 work proceeds on main.
 - [Owner]: 4 deferred UAT checkpoints from Phase 4 (04-HUMAN-UAT.md § Gaps: edge cutover, crontab+healthchecks, live bootstrap rehearsal, DATABASE_URL rotation) — target the live v0.2.0 staging deployment, which the port branch now descends from
 - [Owner]: SYNC-07 remains open across the port (live edge proof)
 - [Research]: PyPI name `ovid-client` not yet registered — should happen before Phase 5 to prevent squatting

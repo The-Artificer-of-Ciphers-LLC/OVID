@@ -180,5 +180,9 @@ api 519 green at re-issue).
 
 Remaining: SYNC-07 + the 4 owner UAT gaps (04-HUMAN-UAT.md § Gaps) — live
 edge/crontab/rehearsal/rotation steps, now targeting the v0.2.0-era staging
-deployment the port branch descends from. Merge of `v0.3.0-port` → main and
-the `d433d82` pytest-fix cherry-pick PR are owner-side.
+deployment the port branch descends from.
+
+**MERGED 2026-11-30:** `v0.3.0-port` → main via **PR #4** (`f558e85`); the
+`pytest.ini` unblock landed independently first as **PR #3** (`e6bd658`), so
+`v0.3.0-port` merged CLEAN. Trunk verified green post-merge: api 519 / client
+276+16skip / web 99. Local `main` reset to origin (was stale d75ad90).
