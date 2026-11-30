@@ -5,11 +5,11 @@ milestone_name: Beta to Public Launch
 current_phase: 4
 current_phase_name: Sync Protocol & Mirror Hardening
 status: planning
-stopped_at: Phase 1 complete, ready to plan Phase 4
-last_updated: "2026-11-30T02:57:52.266Z"
+stopped_at: Phase 4 context gathered
+last_updated: "2026-11-30T03:15:46.790Z"
 last_activity: 2026-11-29
 last_activity_desc: Phase 1 complete, transitioned to Phase 4
-state_head: 04ba8cb318d4ee377b48a1a947c81b1e6114b225
+state_head: 6c52becb2ab8217923ed673882deaec212946162
 progress:
   total_phases: 8
   completed_phases: 3
@@ -78,10 +78,10 @@ None yet.
 
 - [Research]: PyPI name `ovid-client` not yet registered — should happen before Phase 5 to prevent squatting
 - [Research]: Phase 1 auth code exchange flow needs careful design (replacing JWT-in-URL)
-- [Research]: Phase 4 snapshot hosting infrastructure decision pending (Caddy vs nginx)
+- [Research]: Phase 4 snapshot hosting decision RESOLVED 2026-11-29: Caddy (see 04-CONTEXT.md D-06)
 
 ## Session Continuity
 
-Last session: 2026-04-04T20:10:03.996Z
-Stopped at: Phase 1 complete, ready to plan Phase 4
-Resume file: .planning/phases/03-chapter-name-data/03-UI-SPEC.md
+Last session: 2026-11-30T03:15:46.727Z
+Stopped at: Phase 4 context gathered
+Resume file: /Users/trekkie/projects/OVID/.planning/phases/04-sync-protocol-mirror-hardening/04-CONTEXT.md
