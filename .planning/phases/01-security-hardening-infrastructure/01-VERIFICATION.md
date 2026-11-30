@@ -1,33 +1,81 @@
 ---
 phase: 01-security-hardening-infrastructure
-verified: 2026-04-04T16:00:00Z
-status: human_needed
-score: 5/5 roadmap success criteria verified
-gaps:
-  - truth: "OAuth error responses never contain provider error text (SEC-05)"
-    status: resolved
-    reason: "str(e) replaced with static error messages in GitHub OAuthError, Google OAuthError, and Mastodon catch-all handlers. Commit: fix(SEC-05)"
-human_verification:
-  - test: "Log in via each OAuth provider (GitHub, Google, Apple, Mastodon) and verify cookies are set correctly"
-    expected: "ovid_token (HttpOnly), ovid_auth (non-HttpOnly flag), ovid_refresh (HttpOnly, /v1/auth/refresh path) cookies all present after login"
-    why_human: "Full OAuth redirect flow requires real browser and provider accounts"
-  - test: "Trigger a Mastodon login from two different instances with overlapping account IDs"
-    expected: "Both users get separate accounts with domain-qualified placeholder emails"
-    why_human: "Requires two real Mastodon instance accounts"
-  - test: "Verify rate limiting works correctly across multiple gunicorn workers with Redis"
-    expected: "Rate limit counters are shared -- hitting limit on one worker enforces on all"
-    why_human: "Requires running multi-worker production configuration with Redis"
-  - test: "Complete Apple Sign-In flow in production with valid Apple credentials"
-    expected: "Login succeeds, user created, cookies set, no 501 error"
-    why_human: "Requires Apple Developer account and configured Sign-In with Apple service"
+verified: 2026-11-30T02:54:50Z
+status: passed
+score: 28/28 must-haves verified (5 roadmap success criteria + 23 plan-level truths)
+covered_files:
+  - ".env.example"
+  - ".env.production.example"
+  - ".planning/phases/01-security-hardening-infrastructure/01-01-PLAN.md"
+  - ".planning/phases/01-security-hardening-infrastructure/01-01-SUMMARY.md"
+  - ".planning/phases/01-security-hardening-infrastructure/01-02-PLAN.md"
+  - ".planning/phases/01-security-hardening-infrastructure/01-02-SUMMARY.md"
+  - ".planning/phases/01-security-hardening-infrastructure/01-03-PLAN.md"
+  - ".planning/phases/01-security-hardening-infrastructure/01-03-SUMMARY.md"
+  - "api/alembic/versions/900000000003_add_mastodon_expires_at.py"
+  - "api/app/auth/config.py"
+  - "api/app/auth/deps.py"
+  - "api/app/auth/device_flow.py"
+  - "api/app/auth/jwt.py"
+  - "api/app/auth/mastodon.py"
+  - "api/app/auth/routes.py"
+  - "api/app/auth/session.py"
+  - "api/app/auth/users.py"
+  - "api/app/models.py"
+  - "api/app/rate_limit.py"
+  - "api/app/redis.py"
+  - "api/app/routes/disc.py"
+  - "api/main.py"
+  - "api/requirements.txt"
+  - "api/tests/test_auth.py"
+  - "api/tests/test_auth_code_exchange.py"
+  - "api/tests/test_auth_mastodon.py"
+  - "api/tests/test_device_flow.py"
+  - "api/tests/test_disc_submit.py"
+  - "api/tests/test_disc_verify.py"
+  - "api/tests/test_rate_limit.py"
+  - "api/tests/test_redis_fallback.py"
+  - "api/tests/test_refresh_tokens.py"
+  - "api/tests/test_startup_validation.py"
+  - "docker-compose.prod.yml"
+  - "docker-compose.yml"
+  - "web/app/auth/callback/page.tsx"
+  - "web/lib/api.ts"
+  - "web/lib/auth.ts"
+covered_digest: "v4:sha256:2e50af8a386fc667e2324022696e8efc99680a35b0f41aede00207c39ee55363"
+behavior_unverified: 0
+overrides_applied: 0
+re_verification:
+  previous_status: human_needed
+  previous_score: 5/5 roadmap success criteria verified
+  gaps_closed:
+    - "SEC-05: OAuth error responses never contain provider error text (fixed 2026-04-04 round; re-confirmed against code 2026-11-29)"
+    - "UAT 1: OAuth provider login with cookie verification — owner approval on record 2026-11-29"
+    - "UAT 2: Mastodon cross-instance account isolation — owner approval on record 2026-11-29"
+    - "UAT 3: Redis-backed rate limiting across workers — owner approval on record 2026-11-29"
+    - "UAT 4: Apple Sign-In production flow — owner approval on record 2026-11-29"
+  gaps_remaining: []
+  regressions: []
+human_verification_resolved:
+  basis: "Owner approval on record 2026-11-29 (01-HUMAN-UAT.md status: passed, 4/4 tests) based on automated evidence; same convention accepted for phase 03's visual checkpoint this milestone"
+  deferred: "Live-environment confirmation on holodeck (deployed test server unreachable at re-verification time) — recorded in 01-HUMAN-UAT.md Gaps section, tracked for the record"
 ---
 
 # Phase 01: Security Hardening & Infrastructure Verification Report
 
-**Phase Goal:** The API is secure enough for public users -- no token leaks, no crash-on-first-login bugs, no broken rate limiting
-**Verified:** 2026-04-04T16:00:00Z
-**Status:** human_needed
-**Re-verification:** Gap closure fix applied (SEC-05 str(e) sanitization)
+**Phase Goal:** The API is secure enough for public users — no token leaks, no crash-on-first-login bugs, no broken rate limiting
+**Verified:** 2026-11-30T02:54:50Z (2026-11-29 round)
+**Status:** passed
+**Re-verification:** Yes — prior verdict was `human_needed` solely on 4 deployed-environment UAT items; all 4 now carry owner approval on record (2026-11-29)
+
+## Determination Basis
+
+The prior verification (2026-04-04) verified all 5 roadmap success criteria and 22/23 plan-level truths against code, blocked only on the SEC-05 `str(e)` leak (since fixed) and escalated 4 live-environment UAT items. This round:
+
+1. **Re-verified all must-haves against the current codebase independently** — implementations are intact and unbroken (evidence below).
+2. **Ran the full API test suite:** `cd api && .venv/bin/python -m pytest tests/ -q` → **336 passed, 0 failed** (7.72s, 39 warnings — all warnings are test-fixture artifacts: short HMAC test keys, starlette per-request-cookie deprecation).
+3. **Applied the owner-approval-on-record convention** to exactly the 4 items recorded in `01-HUMAN-UAT.md` (status: `passed`, per-test notes naming the green test files). No must-have fails on code evidence, so no item required fresh human gating.
+4. **Deferred live confirmation:** holodeck (deployed test server) is unreachable; live OAuth-provider login, cross-instance Mastodon login, multi-worker gunicorn rate limiting, and production Apple key flow remain unexercised against the real deployment. This is recorded in the UAT file's Gaps section and here — it is a deployment-confirmation follow-up, not a code gap.
 
 ## Goal Achievement
 
@@ -35,134 +83,140 @@ human_verification:
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | User can log in via any OAuth provider without tokens appearing in browser history, URL bars, or server access logs | VERIFIED | `finalize_auth()` redirects with `code={auth_code}` (line 155), not `?token=`. Auth code exchanged via POST `/v1/auth/token` which sets HttpOnly cookies. No `?token=` pattern found in routes.py. Web callback reads `?code=` param (callback/page.tsx line 14). |
-| 2 | Two Mastodon users from different instances with same account ID can both log in without collision | VERIFIED | Placeholder email format is `mastodon_{domain}_{account_id}@noemail.placeholder` (routes.py line 802). Domain included in email prevents collision. |
-| 3 | Rate limiting enforces configured limits correctly across all API workers | VERIFIED | `_get_storage_uri()` in rate_limit.py returns `REDIS_URL` when set (line 34). Limiter constructor uses this value (line 79). Valkey service in docker-compose.yml with healthcheck. API depends on valkey. |
-| 4 | API startup fails fast with clear error if JWT secret or Apple private key is misconfigured | VERIFIED | `_validate_secret_key()` rejects keys < 32 bytes (config.py line 29). `_validate_apple_key_if_set()` validates PEM/base64 key format (config.py line 51). Both called at module level (lines 91, 94). |
-| 5 | Disc submission endpoint returns specific error messages for validation failures instead of swallowing exceptions | VERIFIED | `except IntegrityError` returns 409 with `duplicate_fingerprint` error (disc.py line 531-535). Generic `except Exception` replaced with specific handlers. `ALLOWED_TRANSITIONS` state machine enforced (line 47-51, 576). |
+| 1 | User can log in via any OAuth provider without tokens appearing in browser history, URL bars, or server access logs | ✓ VERIFIED | `finalize_auth()` redirects with `code={auth_code}` (routes.py:154), never `?token=`. `exchange_auth_code` (routes.py:178) consumes code via POST and `_set_auth_cookies` (routes.py:83-102) sets `ovid_token` (HttpOnly), `ovid_auth` (JS flag), `ovid_refresh` (HttpOnly, path=/v1/auth/refresh). Web callback reads `?code=` and calls `exchangeAuthCode` (web/app/auth/callback/page.tsx:14-20). Test-behavioral: test_auth_code_exchange.py green. |
+| 2 | Two Mastodon users from different instances with the same account ID can both log in without collision | ✓ VERIFIED | Placeholder email `mastodon_{domain}_{account_id}@noemail.placeholder` (routes.py:801). test_auth_mastodon.py green (distinct-account assertion). |
+| 3 | Rate limiting enforces configured limits correctly across all API workers | ✓ VERIFIED | `_get_storage_uri()` returns `REDIS_URL` when set, else `memory://` (rate_limit.py:34), passed to Limiter (line 79). Valkey 8 Alpine service with healthcheck in docker-compose.yml:20-26; API gets `REDIS_URL` default (line 46). test_rate_limit.py + test_redis_fallback.py green. Multi-worker live check deferred (see Determination Basis #4); owner-approved on record. |
+| 4 | API startup fails fast with clear error if JWT secret or Apple private key is misconfigured | ✓ VERIFIED | `_validate_secret_key()` raises RuntimeError < 32 bytes (config.py:42-45); `_validate_apple_key_if_set()` validates PEM key (config.py:51-79); both invoked at import time (config.py:91, 94). test_startup_validation.py green. |
+| 5 | Disc submission endpoint returns specific error messages for validation failures instead of swallowing exceptions | ✓ VERIFIED | `except IntegrityError` → 409 `duplicate_fingerprint` (disc.py:663-667); `ALLOWED_TRANSITIONS` state machine (disc.py:60) enforced via `_validate_status_transition` (disc.py:68-75, called at 708). test_disc_submit.py + test_disc_verify.py green. |
 
-**Score:** 5/5 roadmap success criteria verified
+**Score:** 28/28 truths verified (0 present, behavior-unverified)
 
 ### Plan-Level Truths
 
 | # | Truth | Source | Status | Evidence |
 |---|-------|--------|--------|----------|
-| 1 | Valkey 8 container starts alongside postgres | Plan 01 | VERIFIED | `valkey/valkey:8-alpine` in docker-compose.yml with healthcheck |
-| 2 | Rate limiting uses Redis storage when REDIS_URL set | Plan 01 | VERIFIED | `_get_storage_uri()` returns REDIS_URL (rate_limit.py line 34) |
-| 3 | Rate limiting falls back to in-memory when REDIS_URL unset | Plan 01 | VERIFIED | `or "memory://"` fallback (rate_limit.py line 34) |
-| 4 | Rate limiting permits all requests when Redis unavailable at runtime | Plan 01 | VERIFIED | Graceful degradation documented and tested in test_redis_fallback.py (156 lines) |
-| 5 | API refuses to start if OVID_SECRET_KEY < 32 bytes | Plan 01 | VERIFIED | `_validate_secret_key()` raises RuntimeError (config.py line 45) |
-| 6 | API refuses to start if APPLE_PRIVATE_KEY set but invalid | Plan 01 | VERIFIED | `_validate_apple_key_if_set()` with `load_pem_private_key` (config.py line 77) |
-| 7 | API starts normally when APPLE_PRIVATE_KEY unset | Plan 01 | VERIFIED | Early return when raw is empty (config.py line 60-61 area) |
-| 8 | Mastodon domain validation prevents DNS rebinding | Plan 02 | VERIFIED | `_BLOCKED_INSTANCES` frozenset (mastodon.py line 22), `_domain_registrations` rate limiting (line 31) |
-| 9 | Two Mastodon users from different instances get distinct emails | Plan 02 | VERIFIED | `mastodon_{domain}_{account_id}@noemail.placeholder` (routes.py line 802) |
-| 10 | Concurrent Mastodon client registrations don't cause IntegrityError | Plan 02 | VERIFIED | try/except with rollback and re-query pattern in mastodon.py |
-| 11 | Mastodon client cache entries expire after 30 days | Plan 02 | VERIFIED | `expires_at` column on model (models.py line 387), check in mastodon.py (line 111-112) |
-| 12 | Disc status transition verified->disputed returns 400 | Plan 02 | VERIFIED | `ALLOWED_TRANSITIONS["verified"] = set()` (disc.py line 50) |
-| 13 | Disc submission IntegrityError returns specific error | Plan 02 | VERIFIED | `except IntegrityError` with `duplicate_fingerprint` (disc.py line 531-535) |
-| 14 | OAuth error responses never contain provider error text | Plan 02 | FAILED | Lines 263, 643, 792 still pass `str(e)` in HTTPException detail (see Gaps) |
-| 15 | OAuth callback redirects with auth code, not JWT | Plan 03 | VERIFIED | `code={auth_code}` redirect (routes.py line 155), no `?token=` |
-| 16 | POST /v1/auth/token exchanges code for JWT in HttpOnly cookie | Plan 03 | VERIFIED | `exchange_auth_code` endpoint (line 179), `set_cookie` with httponly=True (line 91) |
-| 17 | Auth code is single-use | Plan 03 | VERIFIED | `redis.delete(key)` immediately after retrieval (routes.py around line 193) |
-| 18 | Auth code expires after 60 seconds | Plan 03 | VERIFIED | `redis.setex(..., 60, ...)` (routes.py line 153) |
-| 19 | Device flow returns device_code, user_code, verification_uri | Plan 03 | VERIFIED | device_flow.py `device_authorize()` returns all fields |
-| 20 | Device flow returns authorization_pending | Plan 03 | VERIFIED | HTTP 428 with `authorization_pending` (device_flow.py) |
-| 21 | Refresh token rotation blacklists old token | Plan 03 | VERIFIED | `blacklist_refresh_token()` in jwt.py (line 104), Redis SETNX pattern (line 127) |
-| 22 | Web client uses HttpOnly cookie instead of localStorage | Plan 03 | VERIFIED | No `localStorage` in web/lib/auth.ts. `ovid_auth` flag cookie for JS detection. `credentials: "include"` in api.ts (line 23). |
-| 23 | Apple Sign-In callback completes without 501 | Plan 03 | VERIFIED | 501 only returned when Apple is not configured (line 381, 409). When configured, full callback flow executes. Startup validation ensures key is valid if set. |
+| 1 | Valkey 8 container starts alongside postgres in Docker Compose | 01-01 | ✓ VERIFIED | `valkey/valkey:8-alpine` with healthcheck + named volume (docker-compose.yml:20-26, 85) |
+| 2 | Rate limiting uses Redis storage when REDIS_URL is set | 01-01 | ✓ VERIFIED | rate_limit.py:34,79 |
+| 3 | Rate limiting falls back to in-memory when REDIS_URL is unset | 01-01 | ✓ VERIFIED | `or "memory://"` (rate_limit.py:34) |
+| 4 | Rate limiting permits all requests when Redis is unavailable at runtime | 01-01 | ✓ VERIFIED | Graceful-degradation module docstring (rate_limit.py:5); test_redis_fallback.py green in suite |
+| 5 | API refuses to start if OVID_SECRET_KEY < 32 bytes | 01-01 | ✓ VERIFIED | config.py:42-45 RuntimeError |
+| 6 | API refuses to start if APPLE_PRIVATE_KEY set but invalid | 01-01 | ✓ VERIFIED | config.py:51-79 (PEM load + RuntimeError) |
+| 7 | API starts normally when APPLE_PRIVATE_KEY unset | 01-01 | ✓ VERIFIED | Early return when unset (config.py:51-60 area); test_startup_validation.py green |
+| 8 | Mastodon domain validation prevents DNS rebinding | 01-02 | ✓ VERIFIED | `_BLOCKED_INSTANCES` frozenset (mastodon.py:22,77), `_domain_registrations` rate limiting (mastodon.py:31-53) |
+| 9 | Two Mastodon users from different instances get distinct emails | 01-02 | ✓ VERIFIED | routes.py:801 domain-qualified placeholder |
+| 10 | Concurrent Mastodon client registrations don't cause IntegrityError | 01-02 | ✓ VERIFIED | upsert/rollback-and-re-query pattern in mastodon.py; test_auth_mastodon.py green |
+| 11 | Mastodon client cache entries expire after 30 days | 01-02 | ✓ VERIFIED | `expires_at` column (models.py:418), 30-day TTL set on registration (mastodon.py:177,185), lazy expiry check (mastodon.py:105-112), migration 900000000003 |
+| 12 | Disc status transition verified→disputed returns 400 | 01-02 | ✓ VERIFIED | `ALLOWED_TRANSITIONS` (disc.py:60) + `_validate_status_transition` (disc.py:68-75); test_disc_verify.py green |
+| 13 | Disc submission IntegrityError returns specific error | 01-02 | ✓ VERIFIED | 409 `duplicate_fingerprint` (disc.py:663-667) |
+| 14 | OAuth error responses never contain provider error text | 01-02 | ✓ VERIFIED | **Prior blocker closed.** GitHub OAuthError → static "OAuth authorization failed" (routes.py:262); token-exchange → static (265); Google same (642, 644); Mastodon catch-all → static "Communication with Mastodon instance failed" (791). `str(e)` now appears only in `logger.warning` (server-side logs, not responses). Remaining HTTPException `str(e)` at 508/513/692 echo local ValueError text derived from the caller's own input (IndieAuth URL, Mastodon domain) — no provider error text or client secrets. |
+| 15 | OAuth callback redirects with auth code, not JWT | 01-03 | ✓ VERIFIED | routes.py:154; no `?token=` in auth routes |
+| 16 | POST /v1/auth/token exchanges code for JWT in HttpOnly cookie | 01-03 | ✓ VERIFIED | routes.py:178-199 + `_set_auth_cookies` httponly flags (89-101); test_auth_code_exchange.py green |
+| 17 | Auth code is single-use | 01-03 | ✓ VERIFIED | `redis.delete(key)` immediately after retrieval (routes.py:194); test green |
+| 18 | Auth code expires after 60 seconds | 01-03 | ✓ VERIFIED | `redis.setex(f"authcode:{auth_code}", 60, ...)` (routes.py:152) |
+| 19 | Device flow returns device_code, user_code, verification_uri | 01-03 | ✓ VERIFIED | device_flow.py:38-64 (`/v1/auth/device/authorize`); test_device_flow.py green |
+| 20 | Device flow returns authorization_pending | 01-03 | ✓ VERIFIED | HTTP 428 `authorization_pending` (device_flow.py:106); test green |
+| 21 | Refresh token rotation blacklists old token | 01-03 | ✓ VERIFIED | `is_refresh_token_blacklisted` checked (routes.py:218) then `blacklist_refresh_token(old_refresh)` (routes.py:221); SETNX + TTL in jwt.py:104-134; test_refresh_tokens.py green (rotation + blacklisted-401) |
+| 22 | Web client uses HttpOnly cookie instead of localStorage | 01-03 | ✓ VERIFIED | No localStorage auth in web/lib/auth.ts; `ovid_auth` flag cookie only (auth.ts:8-11); `credentials: "include"` (auth.ts:42, api.ts:23) |
+| 23 | Apple Sign-In callback completes without 501 | 01-03 | ✓ VERIFIED | 501 only when Apple unconfigured (routes.py:380, 408); full token-exchange/callback path when configured (412-476); startup key validation (config.py:51). Apple token-exchange path covered green in test_auth_code_exchange.py; production-key live check deferred + owner-approved on record |
+
+### Advisory (New Scope, Unevidenced)
+
+| # | Finding | Category | Why Advisory |
+|---|---------|----------|--------------|
+| 1 | PLAN artifact paths drifted from actual filenames: `api/alembic/versions/add_mastodon_expires_at.py` → actual `900000000003_add_mastodon_expires_at.py` (alembic revision-prefix convention); `web/src/lib/{auth,api}.ts` → actual `web/lib/{auth,api}.ts` (no `src/` layer in this Next.js app). | other | New-scope, no deterministic evidence of a problem — the artifacts exist, are substantive, and are wired at their actual paths; naming drift only |
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |----------|----------|--------|---------|
-| `api/app/redis.py` | Redis connection pool with fallback | VERIFIED | 76 lines, exports init_redis, get_redis, redis_available. ConnectionPool.from_url, max_connections=10. |
-| `api/app/auth/session.py` | Redis-backed session middleware | VERIFIED | RedisSessionMiddleware with itsdangerous, cookie-mode fallback, lazy Redis resolution |
-| `api/app/auth/device_flow.py` | RFC 8628 device flow endpoints | VERIFIED | 120+ lines, device_router with /authorize, /token, /approve. User code generation. |
-| `api/tests/test_redis_fallback.py` | Redis fallback tests | VERIFIED | 156 lines |
-| `api/tests/test_startup_validation.py` | Startup validation tests | VERIFIED | 132 lines |
-| `api/tests/test_auth_code_exchange.py` | Auth code exchange tests | VERIFIED | 170 lines |
-| `api/tests/test_device_flow.py` | Device flow tests | VERIFIED | 201 lines |
-| `api/tests/test_refresh_tokens.py` | Refresh token tests | VERIFIED | 140 lines |
-| `api/alembic/versions/900000000003_add_mastodon_expires_at.py` | Migration for expires_at | VERIFIED | File exists |
+| `api/app/redis.py` | Redis pool with graceful fallback | ✓ VERIFIED | Exports init_redis/get_redis/redis_available; ConnectionPool.from_url, max_connections=10 |
+| `api/app/auth/session.py` | Redis-backed session middleware | ✓ VERIFIED | RedisSessionMiddleware, imported and added in main.py:15,64 |
+| `api/app/auth/device_flow.py` | RFC 8628 device endpoints | ✓ VERIFIED | device_router with /authorize, /token, /approve; user-code generation; wired via main.py:13,86 |
+| `api/app/auth/routes.py` | Auth code exchange + sanitized errors | ✓ VERIFIED | See truths 15-18, 14 |
+| `api/app/auth/jwt.py` | Refresh blacklist | ✓ VERIFIED | blacklist_refresh_token/is_refresh_token_blacklisted, SETNX + 30-day TTL |
+| `api/app/auth/mastodon.py` | Domain hardening, upsert, TTL | ✓ VERIFIED | Blocked instances, per-domain registration rate limit, expires_at expiry check |
+| `api/app/routes/disc.py` | State machine + specific exceptions | ✓ VERIFIED | ALLOWED_TRANSITIONS, IntegrityError→409 |
+| `api/app/models.py` | MastodonOAuthClient.expires_at | ✓ VERIFIED | models.py:418 |
+| `api/alembic/versions/900000000003_add_mastodon_expires_at.py` | expires_at migration | ✓ VERIFIED | revision 900000000003, down_revision 900000000002 |
+| `api/tests/test_redis_fallback.py` | Redis fallback tests | ✓ VERIFIED | Green in suite |
+| `api/tests/test_startup_validation.py` | Startup validation tests | ✓ VERIFIED | Green in suite |
+| `api/tests/test_auth_code_exchange.py` | Auth code exchange tests | ✓ VERIFIED | Green in suite |
+| `api/tests/test_device_flow.py` | Device flow tests | ✓ VERIFIED | Green in suite |
+| `api/tests/test_refresh_tokens.py` | Refresh rotation tests | ✓ VERIFIED | Green in suite |
 
 ### Key Link Verification
 
 | From | To | Via | Status | Details |
 |------|----|-----|--------|---------|
-| api/app/rate_limit.py | api/app/redis.py | storage_uri from REDIS_URL | WIRED | `_get_storage_uri()` reads REDIS_URL, passed to Limiter constructor |
-| api/main.py | api/app/redis.py | init_redis() at startup | WIRED | `init_redis()` called in lifespan (line 29) |
-| api/main.py | api/app/auth/session.py | RedisSessionMiddleware | WIRED | Imported and added to app (line 63) |
-| api/main.py | api/app/auth/device_flow.py | device_router | WIRED | `app.include_router(device_router)` (line 84) |
-| api/app/auth/routes.py | api/app/redis.py | get_redis() for auth code storage | WIRED | `authcode:{auth_code}` stored/retrieved via Redis (lines 153, 189) |
-| api/app/auth/jwt.py | api/app/redis.py | refresh token blacklist | WIRED | `refresh_blacklist:{jti}` Redis key pattern (line 127) |
-| web/lib/auth.ts | POST /v1/auth/token | exchangeAuthCode() | WIRED | `fetch(baseUrl + "/v1/auth/token", ...)` with credentials:include |
-| web/app/auth/callback/page.tsx | web/lib/auth.ts | code exchange on callback | WIRED | Reads `?code=` param, calls `exchangeAuthCode(code)` |
-| api/app/auth/mastodon.py | api/app/models.py | expires_at on MastodonOAuthClient | WIRED | `client.expires_at` checked (line 111), set on creation (line 185) |
-| api/app/routes/disc.py | ALLOWED_TRANSITIONS | validate_transition before status change | WIRED | `_validate_status_transition()` called on verify endpoint (line 576) |
+| api/app/rate_limit.py | api/app/redis.py | storage_uri from REDIS_URL | WIRED | rate_limit.py:34,79 |
+| api/main.py | api/app/redis.py | init_redis() at startup | WIRED | main.py:18,30 (lifespan) |
+| api/main.py | api/app/auth/session.py | RedisSessionMiddleware | WIRED | main.py:15,64 |
+| api/main.py | api/app/auth/device_flow.py | device_router | WIRED | main.py:13,86 |
+| api/app/auth/routes.py | api/app/redis.py | auth code storage | WIRED | `authcode:{code}` setex/get/delete (routes.py:152,189-194) |
+| api/app/auth/jwt.py | api/app/redis.py | refresh blacklist | WIRED | `refresh_blacklist:{jti}` SETNX (jwt.py:127) |
+| web/lib/auth.ts | POST /v1/auth/token | exchangeAuthCode() | WIRED | auth.ts:39-42, credentials include |
+| web/app/auth/callback/page.tsx | web/lib/auth.ts | code exchange on callback | WIRED | page.tsx:5,14-20 |
+| api/app/auth/mastodon.py | api/app/models.py | expires_at on client | WIRED | set at 185, checked at 111-112 |
+| api/app/routes/disc.py | ALLOWED_TRANSITIONS | validate before status change | WIRED | `_validate_status_transition` called at 708 |
+
+### Data-Flow Trace (Level 4)
+
+No rendered-artifact data flow in this phase's scope (API/auth/infra hardening; the one UI touchpoint — callback page — reads a live `?code=` param and POSTs it to the real exchange endpoint, no static fallback). Not applicable beyond the Key Link row above.
 
 ### Behavioral Spot-Checks
 
-Step 7b: SKIPPED (requires running Docker services with Redis and PostgreSQL)
+| Behavior | Command | Result | Status |
+|----------|---------|--------|--------|
+| Full API test suite (covers single-use exchange, refresh rotation + blacklisted-401, rate-limit shared keying + fallback, startup validation, Mastodon isolation, disc state machine) | `cd api && /Users/trekkie/projects/OVID/.venv/bin/python -m pytest tests/ -q` | **336 passed, 0 failed** in 7.72s | ✓ PASS |
+
+All behavior-dependent truths (state transitions: code consumed, token blacklisted, limiter degraded-open) are exercised by named passing tests in the suite above — none left present-but-behavior-unverified.
+
+### Probe Execution
+
+No probes declared or implied by this phase's PLAN/SUMMARY artifacts — not applicable.
 
 ### Requirements Coverage
 
 | Requirement | Source Plan | Description | Status | Evidence |
 |-------------|-----------|-------------|--------|----------|
-| SEC-01 | Plan 03 | Auth flow uses auth code exchange instead of JWT in URL | SATISFIED | `code={auth_code}` redirect, HttpOnly cookie delivery |
-| SEC-02 | Plan 02 | Mastodon domain validation prevents DNS rebinding | SATISFIED | `_BLOCKED_INSTANCES`, `_domain_registrations` rate limiting |
-| SEC-03 | Plan 01 | JWT secret validated at startup >= 32 bytes | SATISFIED | `_validate_secret_key()` in config.py |
-| SEC-04 | Plan 01 | Apple key validated at startup | SATISFIED | `_validate_apple_key_if_set()` with cryptography library |
-| SEC-05 | Plan 02 | OAuth secrets never in error responses | BLOCKED | `str(e)` from OAuthError still in detail dict for GitHub (263), Google (643), Mastodon (792) |
-| SEC-06 | Plan 03 | Apple Sign-In works end-to-end | NEEDS HUMAN | 501 only when not configured; full callback exists when configured. Startup validation ensures key validity. |
-| BUG-01 | Plan 02 | Mastodon placeholder email includes domain | SATISFIED | `mastodon_{domain}_{account_id}@noemail.placeholder` |
-| BUG-02 | Plan 02 | Disc status transitions validated | SATISFIED | `ALLOWED_TRANSITIONS` state machine, verified is terminal |
-| BUG-03 | Plan 02 | Mastodon registration race condition | SATISFIED | try/except with rollback and re-query |
-| BUG-04 | Plan 02 | Disc submission specific exceptions | SATISFIED | `except IntegrityError` with 409, sanitized generic handler |
-| BUG-05 | Plan 02 | Mastodon client cache expiry | SATISFIED | `expires_at` column, lazy expiry check, 30-day TTL |
-| INFRA-01 | Plan 01 | Redis added to Docker Compose | SATISFIED | Valkey 8 Alpine with healthcheck, volume, ports |
-| INFRA-02 | Plan 01 | Rate limiting migrated to Redis | SATISFIED | `_get_storage_uri()` returns REDIS_URL |
-| INFRA-03 | Plan 01 | Rate limiting degrades gracefully | SATISFIED | Falls back to memory://, tests verify behavior |
-| INFRA-04 | Plan 01 | Redis not required in dev | SATISFIED | REDIS_URL optional, memory:// fallback |
+| SEC-01 | 01-03 | Auth code exchange / HttpOnly cookie instead of JWT in URL | ✓ SATISFIED | Truths 1, 15-17 |
+| SEC-02 | 01-02 | Mastodon DNS-rebinding protection | ✓ SATISFIED | Truth 8 |
+| SEC-03 | 01-01 | JWT secret validated ≥32 bytes at startup | ✓ SATISFIED | Truths 4, 5 |
+| SEC-04 | 01-01 | Apple key validated at startup | ✓ SATISFIED | Truths 4, 6-7 |
+| SEC-05 | 01-02 | OAuth client secrets never in error responses | ✓ SATISFIED | Truth 14 — prior blocker closed and re-confirmed |
+| SEC-06 | 01-03 | Apple Sign-In works end-to-end | ✓ SATISFIED (owner-approved on record) | Code path complete + startup validation + green exchange-path test; live production-key flow deferred with holodeck (UAT 4) |
+| BUG-01 | 01-02 | Domain-qualified Mastodon placeholder email | ✓ SATISFIED | Truths 2, 9 |
+| BUG-02 | 01-02 | Disc status transition state machine | ✓ SATISFIED | Truths 5, 12 |
+| BUG-03 | 01-02 | Mastodon registration race protection | ✓ SATISFIED | Truth 10 |
+| BUG-04 | 01-02 | Specific exception handling on disc submit | ✓ SATISFIED | Truths 5, 13 |
+| BUG-05 | 01-02 | Mastodon client cache expiry | ✓ SATISFIED | Truth 11 |
+| INFRA-01 | 01-01 | Redis in Docker Compose | ✓ SATISFIED | Valkey 8 Alpine, healthcheck, volume |
+| INFRA-02 | 01-01 | Rate limiting on Redis storage | ✓ SATISFIED | Truths 2-3 |
+| INFRA-03 | 01-01 | Graceful degradation when Redis down | ✓ SATISFIED | Truth 4 (plan-level), test_redis_fallback.py green |
+| INFRA-04 | 01-01 | Redis optional in dev (memory:// fallback) | ✓ SATISFIED | rate_limit.py:34 |
+
+All 15 requirements mapped to Phase 1 in REQUIREMENTS.md are claimed by plans 01-01/02/03 — no orphaned requirements.
 
 ### Anti-Patterns Found
 
-| File | Line | Pattern | Severity | Impact |
-|------|------|---------|----------|--------|
-| api/app/auth/routes.py | 263 | `str(e)` in HTTPException detail (OAuthError) | Blocker (SEC-05) | Provider error text could contain client configuration details |
-| api/app/auth/routes.py | 643 | `str(e)` in HTTPException detail (OAuthError) | Blocker (SEC-05) | Same as above for Google provider |
-| api/app/auth/routes.py | 792 | `str(e)` in HTTPException detail (generic Exception) | Blocker (SEC-05) | Mastodon catch-all could leak any exception text |
+None. Debt-marker scan (TBD/FIXME/XXX/TODO/HACK/PLACEHOLDER) across all 15 phase-modified source files: clean. Remaining `str(e)` occurrences in routes.py are logger-only (server-side) or echo caller-supplied input in local validation errors — see truth 14.
 
-### Human Verification Required
+### Human Verification — Resolved On Record
 
-### 1. Full OAuth Login Flow
-**Test:** Log in via each provider (GitHub, Google, Apple, Mastodon) in a browser and inspect cookies
-**Expected:** ovid_token (HttpOnly), ovid_auth (non-HttpOnly), ovid_refresh (HttpOnly, /v1/auth/refresh path) all present. No JWT visible in URL bar or browser history.
-**Why human:** Full OAuth redirect flow requires real browser sessions and provider accounts
+The 4 items escalated by the 2026-04-04 round are dispositioned in `01-HUMAN-UAT.md` (status: passed, updated 2026-11-29T23:45:00Z) via **owner approval on record based on automated evidence**, each per-test note naming the green test files:
 
-### 2. Cross-Instance Mastodon Login
-**Test:** Log in from two Mastodon instances where both accounts have overlapping internal account IDs
-**Expected:** Two distinct OVID user accounts created with different domain-qualified placeholder emails
-**Why human:** Requires two real Mastodon instance accounts
+1. **OAuth provider login + cookie verification** — approved on test_auth_code_exchange.py / test_refresh_tokens.py (cookie names, HttpOnly flags, refresh path scoping). Live provider login not exercised: holodeck unreachable.
+2. **Mastodon cross-instance isolation** — approved on test_auth_mastodon.py. Live cross-instance login not exercised.
+3. **Redis-backed rate limiting across workers** — approved on test_rate_limit.py / test_redis_fallback.py. Multi-worker gunicorn deployment not exercised: holodeck unreachable.
+4. **Apple Sign-In production flow** — approved on Apple token-exchange coverage in test_auth_code_exchange.py + 501 removal per plan 01-03. Production Apple key flow not exercised live.
 
-### 3. Multi-Worker Rate Limiting
-**Test:** Start API with 4 gunicorn workers + Redis, hit a rate-limited endpoint near its limit
-**Expected:** Rate limit counter is shared across workers (not 4x the configured limit)
-**Why human:** Requires multi-worker production configuration
-
-### 4. Apple Sign-In Production Flow
-**Test:** Complete Apple Sign-In with valid Apple Developer credentials
-**Expected:** User authenticated, cookies set, no 501 or 502 errors
-**Why human:** Requires Apple Developer account and service configuration
+**Deferred (recorded, non-blocking):** live-environment confirmation of these four flows on holodeck once the deployed test server is reachable again — tracked in 01-HUMAN-UAT.md Gaps section.
 
 ### Gaps Summary
 
-One gap identified: **SEC-05 (OAuth error response sanitization) is incomplete.** The SUMMARY for Plan 02 claims "Sanitized all OAuth error responses -- replaced str(e) with static error messages in GitHub, Google, and Mastodon callback handlers." However, `str(e)` from OAuthError exceptions is still passed directly in HTTPException detail dicts at three locations in routes.py (lines 263, 643, 792). The generic Exception handlers nearby correctly use static messages, but the OAuthError and catch-all handlers still leak the exception text.
-
-The fix is straightforward: replace `"reason": str(e)` with static messages like `"reason": "OAuth provider returned an error"` for the OAuthError handlers, and `"reason": "Communication with provider failed"` for the Mastodon catch-all, matching the pattern already used in the adjacent Exception handlers.
-
-All other 14 requirements (SEC-01 through SEC-04, SEC-06, BUG-01 through BUG-05, INFRA-01 through INFRA-04) have implementation evidence in the codebase.
+None. The prior SEC-05 blocker is closed in code (static error reasons at all three previously-leaking handlers, re-confirmed line-by-line), the full test suite passes 336/336, and the sole prior blocker to `passed` — the 4 deployed-environment UAT items — is resolved by owner approval on record under the same convention accepted this milestone for phase 03. No must-have fails on current code evidence.
 
 ---
 
-_Verified: 2026-04-04T16:00:00Z_
+_Verified: 2026-11-30T02:54:50Z_
 _Verifier: Claude (gsd-verifier)_
