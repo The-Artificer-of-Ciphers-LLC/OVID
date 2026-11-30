@@ -12,8 +12,9 @@ yields the produced .gz bytes.
 import gzip
 import hashlib
 import json
+import logging
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -47,6 +48,13 @@ from app.models import (  # noqa: E402
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def _isolate_bootstrap_tmp(tmp_path, monkeypatch):
+    """Keep the persistent bootstrap temp dir (D-12 resume path) per-test —
+    otherwise a leftover partial in the system temp would leak between tests."""
+    monkeypatch.setattr(sync_daemon.tempfile, "gettempdir", lambda: str(tmp_path))
+
 
 def _seed_canonical_db(path: Path) -> tuple[str, dict]:
     """Create a file-based SQLite canonical DB with one set-member disc.
@@ -392,3 +400,182 @@ class TestBootstrap:
 
         assert excinfo.value.code != 0
         client.stream.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Resumable Range download tests (D-12 / T-04-13) — httpx.MockTransport is
+# the sanctioned double for the download stage (RESEARCH "Don't Hand-Roll").
+# ---------------------------------------------------------------------------
+
+class TestResumeDownload:
+    def test_resume_206_appends(self, tmp_path, db_session):
+        """A pre-existing 1000-byte partial resumes via Range/206 (append)."""
+        full = bytes(range(256)) * 8  # 2048 bytes
+        assert len(full) == 2048
+        part, rest = full[:1000], full[1000:]
+        dest = tmp_path / "snapshot.ndjson.gz"
+        dest.write_bytes(part)
+
+        seen = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.method == "HEAD":
+                return httpx.Response(
+                    200, headers={"Accept-Ranges": "bytes", "ETag": '"v1"'}
+                )
+            seen["range"] = request.headers.get("Range")
+            if seen["range"] == "bytes=1000-":
+                return httpx.Response(206, stream=httpx.ByteStream(rest), headers={"ETag": '"v1"'})
+            return httpx.Response(200, stream=httpx.ByteStream(full), headers={"ETag": '"v1"'})
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        sync_daemon.download_snapshot(
+            client, "https://snapshots.test/snap.gz", str(dest), db_session
+        )
+
+        assert seen["range"] == "bytes=1000-"
+        assert dest.read_bytes() == full  # appended, not truncated/re-fetched
+
+        # The ETag is cached in sync_state so a later resume can send If-Range.
+        row = db_session.query(SyncState).filter_by(key="snapshot_dl_validator").first()
+        assert row is not None and row.value == '"v1"'
+
+    def test_resume_200_with_offset_restarts(self, tmp_path, db_session):
+        """A 200 despite the Range header (server ignored it) restarts at zero.
+
+        The fails_when gate: appending instead of restarting shows up HERE as
+        a byte-length mismatch (junk prefix + full body), not a hang.
+        """
+        full = gzip.compress(b"snapshot payload " * 200)
+        dest = tmp_path / "snapshot.ndjson.gz"
+        dest.write_bytes(b"X" * 1000)  # stale partial
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.method == "HEAD":
+                return httpx.Response(200, headers={"Accept-Ranges": "bytes"})
+            # Server ignores Range -> 200 with the whole file.
+            # stream=ByteStream keeps the response unread so iter_raw() works.
+            return httpx.Response(200, stream=httpx.ByteStream(full))
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        sync_daemon.download_snapshot(
+            client, "https://snapshots.test/snap.gz", str(dest), db_session
+        )
+
+        data = dest.read_bytes()
+        assert len(data) == len(full)  # no junk prefix — truncated and restarted
+        assert data == full
+
+    def test_if_range_changed_restarts(self, tmp_path, db_session):
+        """Stored ETag no longer matches: server answers the If-Range with a
+        200 (file replaced mid-download, T-04-13) -> start over, never stitch."""
+        full = gzip.compress(b"second generation snapshot")
+        dest = tmp_path / "snapshot.ndjson.gz"
+        dest.write_bytes(b"old-generation partial bytes" * 40)
+        db_session.add(SyncState(key="snapshot_dl_validator", value='"etag-gen-1"'))
+        db_session.commit()
+
+        seen = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.method == "HEAD":
+                return httpx.Response(200, headers={"Accept-Ranges": "bytes"})
+            seen["if_range"] = request.headers.get("If-Range")
+            # Validator mismatch => RFC says serve 200 with the full new file.
+            return httpx.Response(200, stream=httpx.ByteStream(full), headers={"ETag": '"etag-gen-2"'})
+
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        sync_daemon.download_snapshot(
+            client, "https://snapshots.test/snap.gz", str(dest), db_session
+        )
+
+        assert seen["if_range"] == '"etag-gen-1"'  # stored validator was sent
+        assert dest.read_bytes() == full           # restarted from zero
+        row = db_session.query(SyncState).filter_by(key="snapshot_dl_validator").first()
+        assert row.value == '"etag-gen-2"'         # refreshed for the next resume
+
+
+# ---------------------------------------------------------------------------
+# Staleness refusal tests (D-14) — age is head-timestamp minus generated_at,
+# both canonical-server clocks, so local clock skew cannot change the verdict.
+# ---------------------------------------------------------------------------
+
+def _fake_get(meta: dict, head_payload: dict):
+    """client.get dispatch: snapshot route serves *meta*, head serves *head_payload*."""
+
+    def _get(url, **kwargs):
+        if url.endswith("/v1/sync/snapshot"):
+            return _mock_response(meta)
+        return _mock_response(head_payload)
+
+    return _get
+
+
+class TestStalenessGate:
+    def test_stale_snapshot_refused(self, db_session, caplog):
+        """generated_at 15 days before the head timestamp -> refuse before
+        downloading, with a log line naming the age; no import, no last_seq."""
+        gen = datetime.now(timezone.utc) - timedelta(days=15)
+        head_ts = datetime.now(timezone.utc).isoformat()
+        meta = {
+            "snapshot_seq": 7,
+            "url": "https://snapshots.test/snap.gz",
+            "size_bytes": 10,
+            "record_count": 1,
+            "sha256": "x",
+            "generated_at": gen.isoformat(),
+        }
+        client = MagicMock(spec=httpx.Client)
+        client.get.side_effect = _fake_get(meta, {"seq": 7, "timestamp": head_ts})
+
+        with caplog.at_level(logging.ERROR, logger="ovid.sync"):
+            with pytest.raises(SystemExit) as excinfo:
+                sync_daemon.bootstrap("http://canonical.test", db_session, client=client)
+
+        assert excinfo.value.code != 0
+        client.stream.assert_not_called()  # refused BEFORE downloading
+        assert sync_daemon.get_last_seq(db_session) == 0
+        assert any(
+            "snapshot_stale" in r.getMessage() and "age_days=15" in r.getMessage()
+            for r in caplog.records
+        )
+
+    def test_staleness_uses_server_clocks(self, monkeypatch):
+        """Monkeypatching the LOCAL clock far into past/future does not change
+        the verdict — age = head timestamp - generated_at (server-to-server)."""
+
+        class FrozenDatetime(datetime):
+            """datetime.now() is absurd; fromisoformat still parses normally."""
+
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(1971, 1, 1, tzinfo=timezone.utc)
+
+        gen = datetime(2026, 6, 1, tzinfo=timezone.utc)
+        stale_head = (gen + timedelta(days=15)).isoformat()
+        fresh_head = (gen + timedelta(days=1)).isoformat()
+
+        monkeypatch.setattr(sync_daemon, "datetime", FrozenDatetime)
+        monkeypatch.delenv("SYNC_SNAPSHOT_MAX_AGE_DAYS", raising=False)
+
+        # Local clock ~55 years in the past: still stale (server clocks say 15d).
+        stale, age = sync_daemon.check_snapshot_staleness(gen.isoformat(), stale_head)
+        assert stale is True and 14.9 < age < 15.1
+
+        # Same frozen clock: NOT stale when server clocks say 1 day.
+        stale, age = sync_daemon.check_snapshot_staleness(gen.isoformat(), fresh_head)
+        assert stale is False and 0.9 < age < 1.1
+
+    def test_max_age_configurable(self, monkeypatch):
+        """SYNC_SNAPSHOT_MAX_AGE_DAYS=1 refuses a 2-day-old snapshot; the
+        absent env defaults to 14 days (D-14 default)."""
+        gen = datetime(2026, 6, 1, tzinfo=timezone.utc)
+        head_ts = (gen + timedelta(days=2)).isoformat()
+
+        monkeypatch.delenv("SYNC_SNAPSHOT_MAX_AGE_DAYS", raising=False)
+        stale, _ = sync_daemon.check_snapshot_staleness(gen.isoformat(), head_ts)
+        assert stale is False  # default 14 days
+
+        monkeypatch.setenv("SYNC_SNAPSHOT_MAX_AGE_DAYS", "1")
+        stale, age = sync_daemon.check_snapshot_staleness(gen.isoformat(), head_ts)
+        assert stale is True and 1.9 < age < 2.1

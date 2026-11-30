@@ -22,13 +22,13 @@ import httpx
 import json
 import logging
 import os
-import shutil
 import signal
 import sys
 import tempfile
 import time
 import urllib.parse
 import uuid
+from datetime import datetime, timezone
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -91,6 +91,37 @@ def set_last_seq(db: Session, seq: int) -> None:
     else:
         db.add(SyncState(key="last_seq", value=str(seq)))
     db.flush()
+
+
+def _get_state(db: Session | None, key: str) -> str | None:
+    """Read one sync_state value (None when absent or no session given)."""
+    if db is None:
+        return None
+    row = db.query(SyncState).filter_by(key=key).first()
+    return row.value if row else None
+
+
+def _set_state(db: Session | None, key: str, value: str) -> None:
+    """Upsert one sync_state value and COMMIT — these keys carry state that
+    must survive a crash mid-run (resume validator, install uuid, freeze).
+    ``SyncState.value`` is String(255): callers truncate long causes (#Pitfall 6).
+    """
+    if db is None:
+        return
+    value = value[:255]
+    row = db.query(SyncState).filter_by(key=key).first()
+    if row:
+        row.value = value
+    else:
+        db.add(SyncState(key=key, value=value))
+    db.commit()
+
+
+def _delete_state(db: Session, key: str) -> None:
+    """Delete one sync_state key if present (operator affordances, unfreeze)."""
+    deleted = db.query(SyncState).filter_by(key=key).delete()
+    if deleted:
+        db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -438,12 +469,142 @@ def sync_once(source_url: str, db: Session, client: httpx.Client | None = None) 
 # url field of /v1/sync/snapshot (T-04-02: no traversal, no file:// exfil).
 _BOOTSTRAP_FILENAME = "snapshot.ndjson.gz"
 
+# sync_state key caching the ETag/Last-Modified validator used as If-Range
+# on resumed downloads (T-04-13: guards against the file being swapped at the
+# edge mid-download; the post-download SHA-256 gate 1 stays the ultimate validator).
+_SNAPSHOT_DL_VALIDATOR_KEY = "snapshot_dl_validator"
 
-def _download_snapshot(client: httpx.Client, url: str, dest_path: str) -> None:
-    """Stream *url* to *dest_path* without content decoding (body is a .gz)."""
-    with client.stream("GET", url) as resp:
+# D-14: snapshots older than this many days are refused (env-overridable).
+SYNC_SNAPSHOT_MAX_AGE_DAYS_DEFAULT = 14
+
+
+def _snapshot_max_age_days() -> int:
+    """SYNC_SNAPSHOT_MAX_AGE_DAYS (default 14); invalid values warn and default."""
+    raw = os.environ.get("SYNC_SNAPSHOT_MAX_AGE_DAYS", "")
+    if not raw:
+        return SYNC_SNAPSHOT_MAX_AGE_DAYS_DEFAULT
+    try:
+        return int(raw)
+    except ValueError:
+        logger.warning(
+            "snapshot_max_age_invalid value=%s — falling back to %d",
+            raw, SYNC_SNAPSHOT_MAX_AGE_DAYS_DEFAULT,
+        )
+        return SYNC_SNAPSHOT_MAX_AGE_DAYS_DEFAULT
+
+
+def _parse_iso(ts: str) -> datetime:
+    """Parse a canonical-server ISO-8601 timestamp; naive times are UTC."""
+    dt = datetime.fromisoformat(ts)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def check_snapshot_staleness(
+    generated_at: str | None, head_timestamp: str | None
+) -> tuple[bool, float | None]:
+    """D-14 staleness gate: is the snapshot older than SYNC_SNAPSHOT_MAX_AGE_DAYS?
+
+    Age is computed server-time-to-server-time (head ``timestamp`` minus the
+    snapshot ``generated_at``), both produced by the canonical server, so NAS
+    clock skew can never fake freshness.  When the head timestamp is missing
+    (older canonical) we fall back to the LOCAL clock and warn.  When
+    ``generated_at`` is missing there is no verdict to make — not stale.
+
+    Returns ``(stale, age_days)``; ``age_days`` is None when not computable.
+    """
+    if not generated_at:
+        return False, None
+    max_days = _snapshot_max_age_days()
+    gen = _parse_iso(generated_at)
+    if head_timestamp:
+        reference = _parse_iso(head_timestamp)
+    else:
+        logger.warning(
+            "snapshot_staleness_local_clock_fallback reason=head_timestamp_missing "
+            "— verdict uses the local clock (skew possible)"
+        )
+        reference = datetime.now(timezone.utc)
+    age_days = (reference - gen).total_seconds() / 86400.0
+    return age_days > max_days, age_days
+
+
+def download_snapshot(
+    client: httpx.Client, url: str, dest_path: str, db: Session | None = None
+) -> None:
+    """Resumable streaming download (D-12) with If-Range guard (T-04-13).
+
+    Plain RFC Range semantics — no custom resume protocol (Don't-Hand-Roll):
+    HEAD first to learn ``Accept-Ranges`` and cache the ETag/Last-Modified
+    validator in sync_state; with a nonzero temp size send
+    ``Range: bytes={n}-`` plus ``If-Range`` when a validator is stored;
+    only a 206 appends — a 200 (Range ignored, or If-Range mismatch meaning
+    the file was replaced mid-download) truncates and restarts from zero;
+    416 means the temp file is at/past EOF, so treat it as complete and let
+    gate 1 be the arbiter.  ``iter_raw()`` bypasses content decoding — the
+    body is a .gz file, not gzip content-encoding.
+    """
+    stored_validator = _get_state(db, _SNAPSHOT_DL_VALIDATOR_KEY)
+    offset = os.path.getsize(dest_path) if os.path.exists(dest_path) else 0
+
+    # HEAD: learn range support and refresh the cached validator (best effort
+    # — a HEAD failure never blocks the GET below).  A validator that changed
+    # since the partial was captured means the file was already replaced: the
+    # partial is unusable and we restart from zero (T-04-13).
+    accept_ranges = True
+    try:
+        head = client.head(url)
+        if isinstance(head.status_code, int) and head.status_code < 400:
+            if str(head.headers.get("accept-ranges", "bytes")).lower() == "none":
+                accept_ranges = False
+            validator = head.headers.get("etag") or head.headers.get("last-modified")
+            if isinstance(validator, str) and validator:
+                if stored_validator and validator != stored_validator:
+                    logger.info(
+                        "snapshot_dl_validator_changed old=%s new=%s — discarding partial",
+                        stored_validator, validator,
+                    )
+                    offset = 0
+                    stored_validator = None
+                elif not stored_validator:
+                    stored_validator = validator
+                _set_state(db, _SNAPSHOT_DL_VALIDATOR_KEY, validator)
+    except httpx.HTTPError as exc:
+        logger.warning("snapshot_dl_head_failed error=%s", str(exc))
+
+    headers: dict[str, str] = {}
+    if offset > 0 and accept_ranges:
+        headers["Range"] = f"bytes={offset}-"
+        if stored_validator:
+            headers["If-Range"] = stored_validator
+    elif offset > 0:
+        # Edge serves no ranges — the partial can never be continued.
+        offset = 0
+
+    with client.stream("GET", url, headers=headers) as resp:
+        validator = resp.headers.get("etag") or resp.headers.get("last-modified")
+        if isinstance(validator, str) and validator and validator != stored_validator:
+            _set_state(db, _SNAPSHOT_DL_VALIDATOR_KEY, validator)
+
+        status = resp.status_code
+        if status == 416:
+            # Requested range unsatisfiable: the temp file is at (or past)
+            # EOF.  Treat the partial as the complete artifact; gate 1 either
+            # passes or the caller discards it.
+            logger.info("snapshot_dl_416 offset=%d — temp file treated as complete", offset)
+            return
         resp.raise_for_status()
-        with open(dest_path, "wb") as f:
+
+        if offset > 0 and status != 206:
+            # 200 with a nonzero offset: Range ignored OR If-Range mismatch
+            # (file replaced mid-download, T-04-13).  Never stitch — restart.
+            logger.info(
+                "snapshot_dl_restart offset=%d status=%s reason=range_not_honored",
+                offset, status,
+            )
+        mode = "ab" if (offset > 0 and status == 206) else "wb"
+        with open(dest_path, mode) as f:
             for chunk in resp.iter_raw():
                 f.write(chunk)
 
@@ -474,8 +635,13 @@ def bootstrap(source_url: str, db: Session, client: httpx.Client | None = None) 
     if own_client:
         client = httpx.Client(timeout=httpx.Timeout(30.0, read=300.0))
 
-    tmp_dir = tempfile.mkdtemp(prefix="ovid-bootstrap-")
+    # Persistent temp path (fixed filename, never derived from the URL,
+    # T-04-02) so a killed run's partial file is RESUMED by the next
+    # invocation (D-12) instead of restarting from zero.
+    tmp_dir = os.path.join(tempfile.gettempdir(), "ovid-bootstrap")
+    os.makedirs(tmp_dir, exist_ok=True)
     gz_path = os.path.join(tmp_dir, _BOOTSTRAP_FILENAME)
+    keep_partial = False
 
     try:
         # Snapshot metadata from the canonical API.
@@ -490,7 +656,33 @@ def bootstrap(source_url: str, db: Session, client: httpx.Client | None = None) 
             logger.error("bootstrap_aborted reason=url_scheme_not_allowed scheme=%s", scheme)
             raise SystemExit(2)
 
-        _download_snapshot(client, url, gz_path)
+        # D-14: staleness gate BEFORE downloading.  Age is measured
+        # server-time-to-server-time (head timestamp - generated_at); a
+        # missing head timestamp (older canonical) falls back to the local
+        # clock with a warning inside the helper.
+        head_timestamp = None
+        try:
+            head_resp = client.get(f"{source_url}/v1/sync/head")
+            head_resp.raise_for_status()
+            head_timestamp = head_resp.json().get("timestamp")
+        except (httpx.HTTPError, ValueError):
+            logger.warning("bootstrap_head_timestamp_unavailable — staleness verdict uses local clock")
+        stale, age_days = check_snapshot_staleness(meta.get("generated_at"), head_timestamp)
+        if stale:
+            logger.error(
+                "snapshot_stale age_days=%.1f max_days=%d — refusing bootstrap "
+                "(dump cron dead? see SYNC_SNAPSHOT_MAX_AGE_DAYS)",
+                age_days, _snapshot_max_age_days(),
+            )
+            raise SystemExit(2)
+
+        try:
+            download_snapshot(client, url, gz_path, db)
+        except httpx.HTTPError:
+            # Interrupted transfer: KEEP the partial for the next run to
+            # resume via Range (D-12); the error propagates to the caller.
+            keep_partial = True
+            raise
 
         # Gate 1: SHA-256 over the compressed bytes vs the API value
         # (authoritative per D-08).  DB untouched on mismatch.
@@ -578,7 +770,13 @@ def bootstrap(source_url: str, db: Session, client: httpx.Client | None = None) 
     finally:
         if own_client:
             client.close()
-        shutil.rmtree(tmp_dir, ignore_errors=True)
+        if not keep_partial:
+            # Finished (success or a verified-but-bad file): the resume copy
+            # has no future value — drop it so the next run starts clean.
+            try:
+                os.remove(gz_path)
+            except FileNotFoundError:
+                pass
 
 
 # ---------------------------------------------------------------------------
