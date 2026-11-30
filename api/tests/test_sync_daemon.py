@@ -7,6 +7,7 @@ is not a proper Python package.
 
 import logging
 import sys
+import time
 import uuid
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -642,3 +643,135 @@ class TestRejectedDiscDelete:
         assert sync_daemon.apply_diff(db_session, [rejected]) == 1
         db_session.commit()
         assert db_session.query(Disc).filter_by(fingerprint="fp-never").first() is None
+
+
+# ---------------------------------------------------------------------------
+# install-uuid User-Agent tests (D-23)
+# ---------------------------------------------------------------------------
+
+class TestInstallUuidAndUserAgent:
+    def test_install_uuid_stable(self, db_session):
+        """First call creates the sync_state row; a second call returns the
+        identical value (identity survives session/container rebuilds)."""
+        first = sync_daemon.get_install_uuid(db_session)
+        uuid.UUID(first)  # parses as a real UUID
+        row = db_session.query(SyncState).filter_by(key="install_uuid").first()
+        assert row is not None and row.value == first
+
+        second = sync_daemon.get_install_uuid(db_session)
+        assert second == first
+        assert db_session.query(SyncState).filter_by(key="install_uuid").count() == 1
+
+    def test_user_agent_format(self, db_session):
+        """The daemon's httpx client carries the D-23 UA convention."""
+        import re
+
+        client = sync_daemon._sync_client(db_session)
+        try:
+            ua = client.headers["user-agent"]
+        finally:
+            client.close()
+        m = re.fullmatch(
+            r"ovid-sync-daemon/(\d+\.\d+\.\d+) \(mirror; ([0-9a-f-]{36})\)", ua
+        )
+        assert m is not None, f"unexpected User-Agent: {ua!r}"
+        assert m.group(1) == sync_daemon.__version__
+        # The uuid half is the persisted install identity
+        assert m.group(2) == sync_daemon.get_install_uuid(db_session)
+
+
+# ---------------------------------------------------------------------------
+# Dead-man ping tests (D-22 / T-04-14)
+# ---------------------------------------------------------------------------
+
+class TestDeadManPings:
+    def test_success_ping_after_cycle(self, monkeypatch):
+        """A successful daemon cycle pings HEALTHCHECK_SYNC_PING_URL."""
+        calls = []
+        monkeypatch.setenv("HEALTHCHECK_SYNC_PING_URL", "https://hc.test/ping/abc123")
+        monkeypatch.delenv("HEALTHCHECK_SYNC_FAIL_URL", raising=False)
+
+        def fake_sync_once(source_url, db, client=None):
+            calls.append("sync")
+            sync_daemon._shutdown_requested = True  # exit after one cycle
+            return 0
+
+        monkeypatch.setattr(sync_daemon, "sync_once", fake_sync_once)
+        monkeypatch.setattr(
+            sync_daemon.httpx, "get", lambda url, **kw: calls.append(url)
+        )
+        monkeypatch.setattr(time, "sleep", lambda s: None)
+
+        sync_daemon.run_daemon("http://fake", 60)
+
+        assert calls == ["sync", "https://hc.test/ping/abc123"]
+
+    def test_ping_error_never_raises(self, monkeypatch, caplog):
+        """A raising ping transport is logged by env NAME only — never the
+        URL (T-04-14) — and never propagates."""
+        monkeypatch.setenv(
+            "HEALTHCHECK_SYNC_FAIL_URL", "https://hc.test/ping/secret-bearer-token"
+        )
+
+        def boom(url, **kw):
+            raise httpx.ConnectError("dns failed")
+
+        monkeypatch.setattr(sync_daemon.httpx, "get", boom)
+
+        with caplog.at_level(logging.WARNING, logger="ovid.sync"):
+            sync_daemon._ping("HEALTHCHECK_SYNC_FAIL_URL", suffix="/fail")  # no raise
+
+        messages = [r.getMessage() for r in caplog.records]
+        assert any(
+            "sync_ping_failed" in m and "HEALTHCHECK_SYNC_FAIL_URL" in m
+            for m in messages
+        )
+        assert not any("secret-bearer-token" in m for m in messages)
+
+    def test_ping_unset_skipped(self, monkeypatch):
+        """Unset env var = no network call at all (dev default)."""
+        monkeypatch.delenv("HEALTHCHECK_SYNC_PING_URL", raising=False)
+        get = MagicMock()
+        monkeypatch.setattr(sync_daemon.httpx, "get", get)
+        sync_daemon._ping("HEALTHCHECK_SYNC_PING_URL")
+        get.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Exponential-backoff regression tests (SYNC-05 — proves the shipped loop)
+# ---------------------------------------------------------------------------
+
+class TestBackoffRegression:
+    def test_backoff_doubles_to_cap_and_resets(self, monkeypatch):
+        """Consecutive httpx.HTTPError cycles sleep 1, 2, 4 ... 30, 30 min;
+        success resets the sleep to the configured interval (SYNC-05)."""
+        ticks = []
+        monkeypatch.delenv("HEALTHCHECK_SYNC_PING_URL", raising=False)
+        monkeypatch.delenv("HEALTHCHECK_SYNC_FAIL_URL", raising=False)
+        monkeypatch.setattr(time, "sleep", lambda s: ticks.append(s))
+
+        state = {"n": 0}
+
+        def failing_sync_once(source_url, db, client=None):
+            state["n"] += 1
+            ticks.append("cycle")  # separator between sleep blocks
+            if state["n"] <= 7:
+                raise httpx.ConnectError(f"down-{state['n']}")
+            if state["n"] == 9:
+                sync_daemon._shutdown_requested = True
+            return 0
+
+        monkeypatch.setattr(sync_daemon, "sync_once", failing_sync_once)
+
+        sync_daemon.run_daemon("http://fake", interval_minutes=60)
+
+        # Group the 1-second signal-loop ticks into per-cycle blocks.
+        blocks: list[int] = []
+        for t in ticks:
+            if t == "cycle":
+                blocks.append(0)
+            else:
+                blocks[-1] += 1
+        # 7 failures: 1,2,4,8,16,30,30 minutes; then success: 60-minute
+        # interval; the 9th (shutdown) cycle breaks out before sleeping.
+        assert blocks == [60, 120, 240, 480, 960, 1800, 1800, 3600, 0]

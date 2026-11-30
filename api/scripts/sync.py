@@ -10,9 +10,12 @@ Usage:
     python scripts/sync.py --daemon          # continuous polling (default)
 
 Environment:
-    DATABASE_URL           SQLAlchemy database URL (required)
-    SYNC_SOURCE_URL        Canonical API base URL (default: https://api.oviddb.org)
-    SYNC_INTERVAL_MINUTES  Minutes between polls (default: 60)
+    DATABASE_URL               SQLAlchemy database URL (required)
+    SYNC_SOURCE_URL            Canonical API base URL (default: https://api.oviddb.org)
+    SYNC_INTERVAL_MINUTES      Minutes between polls (default: 60)
+    SYNC_SNAPSHOT_MAX_AGE_DAYS Bootstrap/dump staleness window (default: 14)
+    HEALTHCHECK_SYNC_PING_URL  Dead-man success ping URL (optional; secret)
+    HEALTHCHECK_SYNC_FAIL_URL  Dead-man fail ping URL (optional; secret)
 """
 
 import argparse
@@ -57,6 +60,15 @@ logger = logging.getLogger("ovid.sync")
 # any feed advertising a different version; absence of the field means a
 # pre-v1 canonical and is treated as compatible.
 SUPPORTED_PROTOCOL_VERSION = 1
+
+# Daemon version reported in the D-23 User-Agent convention (mirrors the
+# FastAPI app version line in main.py).
+__version__ = "0.1.0"
+
+# Dead-man switch env vars (D-22).  Ping URLs are bearer secrets: env-only,
+# never committed, never logged — _ping logs the env var NAME only (T-04-14).
+SYNC_PING_URL_ENV = "HEALTHCHECK_SYNC_PING_URL"
+SYNC_FAIL_URL_ENV = "HEALTHCHECK_SYNC_FAIL_URL"
 
 # ---------------------------------------------------------------------------
 # Database helpers
@@ -122,6 +134,53 @@ def _delete_state(db: Session, key: str) -> None:
     deleted = db.query(SyncState).filter_by(key=key).delete()
     if deleted:
         db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Mirror identity + HTTP client (D-23) + dead-man pings (D-22)
+# ---------------------------------------------------------------------------
+
+def get_install_uuid(db: Session) -> str:
+    """Opaque per-install UUID (D-23), persisted in sync_state.
+
+    Created on first call and reused forever after — it lives in the
+    mirror's own database, so container rebuilds keep the same identity
+    (no new volume needed).  Zero auth meaning; a log-correlation label
+    only (T-04-16).
+    """
+    existing = _get_state(db, "install_uuid")
+    if existing:
+        return existing
+    new_uuid = str(uuid.uuid4())
+    _set_state(db, "install_uuid", new_uuid)
+    return new_uuid
+
+
+def _sync_client(db: Session | None = None, timeout: httpx.Timeout | None = None) -> httpx.Client:
+    """httpx.Client carrying the D-23 User-Agent on every /v1/sync request."""
+    install_uuid = get_install_uuid(db) if db is not None else "no-db"
+    headers = {
+        "User-Agent": f"ovid-sync-daemon/{__version__} (mirror; {install_uuid})"
+    }
+    if timeout is None:
+        timeout = httpx.Timeout(30.0, read=60.0)
+    return httpx.Client(headers=headers, timeout=timeout)
+
+
+def _ping(env_name: str, suffix: str = "") -> None:
+    """Best-effort dead-man ping (D-22), mirroring dump_cc0._ping.
+
+    Unset env var is a silent no-op (dev).  Any httpx error is logged by
+    env var NAME only — never the URL, which is a bearer secret (T-04-14)
+    — and swallowed: a monitoring outage must never kill the daemon.
+    """
+    url = os.environ.get(env_name)
+    if not url:
+        return
+    try:
+        httpx.get(url + suffix, timeout=5.0)
+    except httpx.HTTPError:
+        logger.warning("sync_ping_failed env=%s suffix=%s", env_name, suffix or "success")
 
 
 # ---------------------------------------------------------------------------
@@ -391,7 +450,7 @@ def sync_once(source_url: str, db: Session, client: httpx.Client | None = None) 
     """
     own_client = client is None
     if own_client:
-        client = httpx.Client(timeout=httpx.Timeout(30.0, read=60.0))
+        client = _sync_client(db, httpx.Timeout(30.0, read=60.0))
 
     try:
         # Check head
@@ -633,7 +692,9 @@ def bootstrap(source_url: str, db: Session, client: httpx.Client | None = None) 
 
     own_client = client is None
     if own_client:
-        client = httpx.Client(timeout=httpx.Timeout(30.0, read=300.0))
+        # D-23: the snapshot metadata GET is a /v1/sync request too — UA
+        # convention applies (the CDN download carries it harmlessly).
+        client = _sync_client(db, httpx.Timeout(30.0, read=300.0))
 
     # Persistent temp path (fixed filename, never derived from the URL,
     # T-04-02) so a killed run's partial file is RESUMED by the next
@@ -818,6 +879,8 @@ def run_daemon(source_url: str, interval_minutes: int, database_url: str | None 
             sync_once(source_url, db)
             backoff = 1  # reset on success
             sleep_secs = interval_minutes * 60
+            # D-22: dead-man success ping after each healthy cycle.
+            _ping(SYNC_PING_URL_ENV)
         except httpx.HTTPError as exc:
             logger.error(
                 "sync_error error=%s backoff_secs=%d",
@@ -827,6 +890,10 @@ def run_daemon(source_url: str, interval_minutes: int, database_url: str | None 
             backoff = min(backoff * 2, max_backoff)
         except Exception:
             logger.exception("sync_unexpected_error")
+            # D-22: explicit (non-network) errors flip the dead-man switch
+            # immediately — the missing success ping would only notice at
+            # the grace-period horizon.
+            _ping(SYNC_FAIL_URL_ENV, suffix="/fail")
             sleep_secs = backoff * 60
             backoff = min(backoff * 2, max_backoff)
         finally:
