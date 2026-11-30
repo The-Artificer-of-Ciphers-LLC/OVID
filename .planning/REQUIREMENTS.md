@@ -146,7 +146,7 @@ Deferred to v0.4.0 or later. Tracked but not in current roadmap.
 | Consumer movie browsing UI | OVID is infrastructure for tools like ARM |
 | DRM circumvention or key storage | Explicitly excluded for legal reasons |
 | Visual UI polish for 0.3.0 | Functional completeness first; polish in 0.4.0+ |
-| PyInstaller/Nuitka binary distribution | C library deps (libdvdread, libbluray) can't be bundled; PyPI is correct path |
+| C libs bundled into the PyPI wheel; dmg/deb/rpm/AppImage formats | Wheel stays pure-Python; standalone PyInstaller tar.gz binaries attach to GitHub Releases in Phase 5 (D-38/D-42) — broader binary-format breadth deferred (D-42) |
 | BD-J menu capture for chapter names | Requires Java runtime; not automatable |
 
 ## Traceability

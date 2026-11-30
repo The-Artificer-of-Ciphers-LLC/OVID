@@ -542,16 +542,23 @@ def test_no_disc_exit_code():
 | A7 | `fingerprint`'s current exit-1-for-everything is depended on by nobody (no ARM scripts branch on it) | Pattern 3 / Pitfall 3 | Changing it later breaks an unknown wrapper — reason we freeze `fingerprint` behavior untouched |
 | A8 | `web_redirect_uri` query-param flow works unchanged for a CLI listener once the allowlist accepts loopback (session cookie on API domain still set) | Pattern/Examples | If authlib's server-side session cookie blocks the cross-site browser round-trip, login needs a small API redesign — test the spike early |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+All five resolved by the owner in the plan-phase pass (2026-11-30). Authoritative source: `05-CONTEXT.md` §Owner Resolutions (R-D1…R-D5); each resolution below also names the plans that encode it. Implementers: do not re-litigate — the resolutions are locked.
 
 1. **Can macOS actually mount a commercial BD-ROM (UDF 2.5 + metadata partition)?**
    - What we know: mkudffs(8)'s OS table lists macOS 10.5+ reading UDF up to 2.60 [CITED]; community threads (MakeMKV forum 2025+, Apple discussions) report UHD/BD discs failing to read on current macOS; third-party UDF kexts exist for exactly this gap [CITED: websearch results]; D-08's premise sides with the reports.
    - What's unclear: whether *DVD-UDF* vs *BD-ROM-UDF* is the real dividing line on Sequoia/Tahoe, per drive model.
    - Recommendation: 10-minute owner experiment (insert BD, `diskutil mount`); plan the D-08 fallback branch regardless, so the answer only deletes code, never adds it.
+   - **RESOLVED → R-D5:** No hardware-experiment gate. The no-mount fallback path is planned as **primary-on-macOS** for Blu-ray UDF 2.5; real-hardware behavior is verified during execution/UAT. Encoded in plan 02 (mount seam's macOS BD branch, `mount_refused` fix text) and plan 07 (launch verification).
 2. **D-42 macOS universal2 vs. arm64-only.** Existing CI ships arm64-only; universal2 needs the python-build-standalone detour (A5). Recommendation: ship `ovid-macos-arm64.tar.gz` for 0.3.0, revisit universal2 at 0.4; needs owner sign-off since D-42 named universal2.
+   - **RESOLVED → R-D3:** Ship a **universal2** macOS binary (Apple Silicon + Intel) on the 0.3.0 GitHub Release; the python-build-standalone route is taken and `lipo -archs` verification gates the asset name. Encoded in plan 06 Task 2 (universal2 leg + honest-naming prohibition).
 3. **Where does the loopback-redirect API change land?** Required for `ovid login` to work against production (Pitfall 1). Options: (a) security-reviewed allowlist rule in `_validate_web_redirect_uri` this phase; (b) launch with documented token-paste login, ship (a) as fast-follow. Recommendation: (a) — it is ~20 lines + tests and the phase's flagship moment is one-command login.
+   - **RESOLVED → R-D2:** Option (a). The production API's loopback-redirect `CORS_ORIGINS` allowlist change **lands in this phase** as its one required API change; paste-a-token remains the documented fallback path. Encoded in plan 04 (loopback allowlist rule + deploy note for the phase handoff).
 4. **D-16 vs D-37 contradiction on pending-login exit code.** D-16: "exit with the dedicated pending-login code"; D-37: "exit 0 for ALL successes (known / submitted / pending-login)". Recommendation: D-37 wins (it is the explicit success-contract decision and names pending-login); `--json` carries `"status": "pending_login"`; no dedicated non-zero code. Planner should record the resolution so implementers don't re-litigate.
+   - **RESOLVED → R-D1:** D-37 wins. Pending-login exits **0**; non-zero codes stay strictly for failures; `--json` carries `"status": "pending_login"`. Encoded in plan 01 (frozen exit-code table) and plan 06 Task 3 (cli-reference exit-code table).
 5. **Is the 0.3.0 GitHub Release `--prerelease`?** release.yml hard-codes `--prerelease` [VERIFIED: release.yml:254]; D-40 calls 0.3.0 the *public* release. Planner decides RC-then-final vs. dropping the flag.
+   - **RESOLVED → R-D4:** The 0.3.0 GitHub Release is a **full release** — `--prerelease` is dropped from the client release flow (the repo-tag `v*` job keeps its existing prerelease handling untouched). Encoded in plan 06 Task 2 (`release-client` job, no `--prerelease`).
 
 ## Environment Availability
 
