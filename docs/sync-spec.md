@@ -500,10 +500,4 @@ Mirror-local keys:
 
 ---
 
-*This specification is the Phase 4 (v1) deliverable of
-`.planning/phases/04-sync-protocol-mirror-hardening/`. Field tables were
-cross-checked against `api/app/schemas.py`, `api/app/routes/sync.py`,
-`api/app/sync.py`, `api/scripts/sync.py`, and `api/scripts/dump_cc0.py` at
-implementation time; if code and this text ever disagree, that is a bug in
-whichever drifted — file an issue, and treat a `protocol_version` mismatch as
-the stop signal.*
+*This normative specification (Sync Protocol v1) was cross-checked against `api/app/schemas.py`, `api/app/routes/sync.py`, `api/app/sync.py`, `api/scripts/sync.py`, and `api/scripts/dump_cc0.py`. If code and this text ever disagree, treat a `protocol_version` mismatch as the stop signal and open an issue.*

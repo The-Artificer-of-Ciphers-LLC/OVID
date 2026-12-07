@@ -1,4 +1,4 @@
-# Post-Quantum Security Posture
+# About OVID's Post-Quantum Security Posture
 
 OVID's post-quantum cryptography (PQC) strategy prioritizes **confidentiality and key-exchange layers today** to defeat **Harvest-Now, Decrypt-Later (HNDL)** attacks, while keeping public disc fingerprints immutable and preserving interoperability with external OAuth providers and older HTTP clients.
 
@@ -28,17 +28,6 @@ For the underlying architectural decision record, see [ADR-0002](adr/0002-post-q
 1. **Redshirt ↔ Holodeck LAN Hop:** Wrap the internal `192.168.0.28` proxy hop in WireGuard with a 256-bit `PresharedKey` (and optional Rosenpass sidecar).
 2. **Signed Snapshots & Releases:** Attach FIPS 204 `ML-DSA-87` (+ Ed25519 hybrid) signatures to weekly/monthly CC0 snapshots and GitHub Release `SHA256SUMS`, verified in `api/scripts/sync.py --bootstrap`.
 
-## Operator Verification
+## Verification
 
-Run `scripts/verify-pqc-tls.sh` from a host with OpenSSL 3.5+ to verify `X25519MLKEM768` negotiation and HSTS headers across `oviddb.org`, `api.oviddb.org`, and `snapshots.oviddb.org`:
-
-```bash
-./scripts/verify-pqc-tls.sh
-```
-
-Or check an individual endpoint directly:
-
-```bash
-openssl s_client -connect api.oviddb.org:443 -servername api.oviddb.org \
-  -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -E "Protocol|Negotiated TLS1.3 group"
-```
+See [How to deploy OVID](deployment.md) for the `scripts/verify-pqc-tls.sh` and `openssl s_client` operator verification commands.

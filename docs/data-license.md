@@ -17,4 +17,3 @@ OVID stores **structural metadata only**. OVID explicitly prohibits uploading, s
 ## Third-Party Attribution
 
 - *This product uses the TMDB API but is not endorsed or certified by TMDB.*
-- *TV information and images are provided by TheTVDB.com, but we are not endorsed or certified by TheTVDB.com or its affiliates.*

@@ -12,16 +12,18 @@ category of personal data OVID stores and why.
 ### Account data
 
 When you sign in via GitHub, Google, Apple, Mastodon, or IndieAuth, OVID
-stores your provider user ID, display name/handle, and (where applicable) an
-encrypted-at-rest OAuth refresh token, so you can be recognized as the
-submitter/confirmer of a disc entry. No password is ever stored — all sign-in
-is delegated to the OAuth/IndieAuth provider.
+stores your `username`, `email`, `email_verified`, `display_name`, `role`,
+`created_at`, and provider identity (`provider`, `provider_id`), so you can be
+recognized as the submitter or confirmer of a disc entry. No password and no
+user OAuth access or refresh tokens are stored — all sign-in is delegated to the
+OAuth/IndieAuth provider (for Mastodon dynamic client registration, OVID stores
+the *app-level* `client_secret` encrypted at rest with AES-256-GCM).
 
 ### Disc metadata (CC0, not personal data)
 
 Fingerprints, titles, chapters, track layouts, and region codes are factual
 data about physical discs, not personal data. All disc metadata is released
-under [CC0 1.0](contributing.md#data-license).
+under [CC0 1.0](data-license.md).
 
 ### Edit history
 
@@ -29,10 +31,9 @@ Every create, update, confirm ("verify"), and dispute action is logged in an
 audit table (`disc_edits`) tied to the acting user's account, so data quality
 issues can be traced and reverted if needed.
 
-### IP-hash confirmation signal (new data category)
+### IP-hash confirmation signal
 
-As of the two-contributor verification workflow, OVID stores **one additional
-category of data it has never stored before**: a pseudonymized signal derived
+To prevent Sybil self-confirmation, OVID stores a pseudonymized signal derived
 from the IP address of a user confirming an existing disc entry.
 
 - **What is stored:** a **salted HMAC-SHA256 hash** of the client IP address,
@@ -94,7 +95,7 @@ These are **two distinct mechanisms** and are not redundant:
   not change based on deployment topology.
 - The **general API rate limiter** (`slowapi`) throttles overall API abuse
   across all endpoints and is backed by Redis in multi-worker production
-  deployments (a Phase 3 hardening item). It is unrelated to the confirmation
+  deployments. It is unrelated to the confirmation
   trust model above and one is never a substitute for the other.
 
 ---
@@ -104,7 +105,7 @@ These are **two distinct mechanisms** and are not redundant:
 - No raw IP addresses are ever stored or logged.
 - No passwords (authentication is delegated to OAuth/IndieAuth providers).
 - No DRM decryption keys, and no video content or disc images are ever
-  transmitted or stored — see [Data License](contributing.md#data-license)
+  transmitted or stored — see [Data License](data-license.md)
   and the project's legal constraints.
 - No tracking cookies, analytics beacons, or third-party ad/tracking scripts
   on the web frontend.
@@ -115,7 +116,7 @@ Because account data is tied to your OAuth identity, you can request account
 deletion (which removes your account record and OAuth links) by opening an
 issue or discussion on [GitHub](https://github.com/The-Artificer-of-Ciphers-LLC/OVID).
 Disc metadata you contributed remains in the CC0 public-domain dataset (per
-the [Data License](contributing.md#data-license) you agreed to on submission)
+the [Data License](data-license.md) you agreed to on submission)
 even if your account is later deleted, since it is factual data about a
 physical disc, not personal data about you.
 

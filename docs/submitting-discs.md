@@ -1,26 +1,37 @@
-# Submitting Discs
+# How to submit discs to OVID
 
-You can contribute discs using the **CLI scanner** (`ovid-client`) or the **Web UI** (`/submit`).
+You can submit disc metadata using the **`ovid` CLI** or the **Web UI** (`/submit`).
 
-## Option 1: CLI Scanner (Recommended)
+## Option 1: Submit with the `ovid` CLI (Recommended)
+
+First install `ovid-client` (see [How to install ovid-client](installation.md)), then authenticate:
 
 ```bash
-pip install ovid-client
 ovid login
-ovid scan /dev/sr0          # auto-submit structure on miss
-ovid scan --wizard /dev/sr0 # guided TMDB + edition + set wizard
-ovid scan --batch ~/isos    # scan a directory of ISOs
 ```
 
-## Option 2: Web UI (`/submit`)
+Scan a disc, ISO, or folder:
+
+```bash
+ovid scan /dev/sr0          # auto mode: registers fingerprint/structure on miss
+ovid scan --wizard /dev/sr0 # guided mode: TMDB search, edition, and multi-disc set
+ovid scan --batch ~/isos    # batch mode: recursively scan an ISO directory
+```
+
+- Use **auto mode** (`ovid scan`) for quick structural capture: if a disc volume label is present, `ovid` submits it to `POST /v1/disc`; otherwise it registers the fingerprint via `POST /v1/disc/register` (`pending_identification`).
+- Use **`--wizard`** (or `ovid submit`) to attach full TMDB movie identity, edition names, and box-set membership.
+
+See [CLI Reference (`ovid-client`)](cli-reference.md) for all flags (`--drive`, `--wait`, `--eject`, `--region`, `--dry-run`, `--json`).
+
+## Option 2: Submit via the Web UI (`/submit`)
 
 1. Generate a fingerprint JSON file locally:
+
    ```bash
    ovid fingerprint --json /path/to/VIDEO_TS > disc.json
    ```
-2. Sign in on `oviddb.org`, open `/submit`, and upload `disc.json`.
-3. Fill in release title, year, edition, optional region/UPC/TMDB/IMDb/set details, and chapter names, then submit.
 
-## Two-Contributor Verification
+2. Sign in on [oviddb.org](https://oviddb.org), open `/submit`, and upload `disc.json`.
+3. Enter the release title, year, edition, and optional region/UPC/TMDB/IMDb/set/chapter details, then submit.
 
-First-time submissions start as `unverified` (titles withheld publicly). When a second independent contributor submits matching structure, the disc automatically promotes to `verified`.
+All first-time submissions start as `unverified` and promote automatically to `verified` once a second independent contributor submits matching structure (see [About Verification and Moderation](moderation.md)).

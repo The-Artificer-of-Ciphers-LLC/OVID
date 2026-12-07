@@ -1,71 +1,24 @@
 # OVID — Open Video Disc Database
 
-OVID is an open, community-driven database of optical disc fingerprints.
-It lets media software identify Blu-ray and DVD discs by their structure,
-retrieve accurate metadata, and integrate with media managers like
-[ARM (Automatic Ripping Machine)](arm-integration.md).
+OVID is an open, community-driven database of optical disc fingerprints (DVD, Blu-ray, and 4K UHD). It lets media software identify discs by structure, retrieve metadata, and integrate with tools like [ARM](arm-integration.md).
 
-All disc data is released under **CC0 (public domain)** — free to use,
-mirror, and redistribute.
+All disc metadata is released under [CC0 1.0 Universal](data-license.md) — free to use, mirror, and redistribute.
 
 ---
 
-## Key Features
+## Start Here
 
-- **Disc Fingerprinting** — deterministic SHA-256 fingerprints computed from
-  disc structure (playlist layout, stream attributes, title durations) so
-  every copy of the same disc produces the same ID.
-  [Read the spec →](fingerprint-spec.md)
-
-- **REST API** — query discs by fingerprint, browse titles and tracks, submit
-  new discs, and sync your local mirror.
-  [API Reference →](api-reference.md)
-
-- **Mirror Sync** — run your own OVID mirror for offline or low-latency
-  lookups, with incremental sync via the `/v1/sync/diff` endpoint and
-  weekly snapshots at `https://snapshots.oviddb.org/`.
-  [Self-Hosting Guide →](self-hosting.md)
-
-- **CC0 Data Dumps** — weekly NDJSON snapshots and monthly PostgreSQL dumps
-  published under CC0 1.0, ready for bulk import or offline use.
-
-- **CLI Client** — `ovid-client` command-line tool for submitting and
-  querying discs directly from your ripping pipeline.
-  [CLI Reference →](cli-reference.md)
+- **New to OVID?** Follow the [Tutorial: Run OVID locally with Docker Compose](docker-quickstart.md).
+- **Want to submit discs?** [How to install `ovid-client`](installation.md) and [How to submit discs to OVID](submitting-discs.md).
+- **Running a mirror?** [How to self-host an OVID mirror](self-hosting.md).
 
 ---
 
-## Quick Start
+## Documentation Map (Diátaxis)
 
-The fastest way to get OVID running locally is with Docker Compose:
-
-```bash
-git clone https://github.com/The-Artificer-of-Ciphers-LLC/OVID.git
-cd OVID
-docker compose up -d
-```
-
-See the [Docker Quick Start](docker-quickstart.md) for the full walkthrough,
-or the [Development Setup](getting-started-dev.md) if you want to run from
-source.
-
----
-
-## For Developers
-
-| Resource | Description |
-|----------|-------------|
-| [API Reference](api-reference.md) | Full REST API documentation |
-| [Fingerprint Spec](fingerprint-spec.md) | How disc fingerprints are computed |
-| [Sync Protocol Spec](sync-spec.md) | Normative v1 mirror sync protocol (snapshot + diff feed) |
-| [Contributing](contributing.md) | How to submit discs and code |
-| [Deployment](deployment.md) | Production deployment guide |
-| [ARM Integration](arm-integration.md) | Using OVID with Automatic Ripping Machine |
-
----
-
-## License
-
-All disc metadata in OVID is released under
-[CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/).
-The OVID software is open source — see the repository for license details.
+| Need | Guides |
+|---|---|
+| **Tutorials** *(learning by doing)* | [Run OVID locally with Docker Compose](docker-quickstart.md) |
+| **How-to Guides** *(task recipes)* | [Install `ovid-client`](installation.md) · [Submit discs](submitting-discs.md) · [Use the Web UI](web-guide.md) · [Integrate with ARM](arm-integration.md) · [Self-host a mirror](self-hosting.md) · [Configure OAuth & auth](auth-setup.md) · [Deploy to production](deployment.md) · [Set up a dev environment](getting-started-dev.md) · [Contribute](contributing.md) · [Release checklist](release-checklist.md) |
+| **Reference** *(specifications & schemas)* | [REST API Reference](api-reference.md) · [CLI Reference (`ovid-client`)](cli-reference.md) · [Disc Fingerprint Spec](fingerprint-spec.md) · [Sync Protocol v1 Spec](sync-spec.md) · [Data Dump Format](dump-format.md) |
+| **Explanation** *(concepts, policy & ADRs)* | [Verification & Moderation](moderation.md) · [Post-Quantum Security Posture](post-quantum-security.md) · [Governance](governance.md) · [Data Licensing (CC0)](data-license.md) · [Privacy Policy](privacy.md) · [ADR-0001](adr/0001-stage-libdvdread-disc-identity-migration.md) · [ADR-0002](adr/0002-post-quantum-cryptography-posture.md) |

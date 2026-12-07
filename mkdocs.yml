@@ -30,31 +30,34 @@ theme:
 
 nav:
   - Home: index.md
-  - Getting Started:
-    - Quick Start: docker-quickstart.md
-    - Development Setup: getting-started-dev.md
-  - User Guide:
-    - Installing ovid-client: installation.md
-    - CLI Reference: cli-reference.md
-    - Web UI Guide: web-guide.md
-    - Submitting Discs: submitting-discs.md
-    - Self-Hosting Guide: self-hosting.md
-  - Technical:
-    - API Reference: api-reference.md
-    - Fingerprint Spec: fingerprint-spec.md
-    - Sync Protocol Spec: sync-spec.md
+  - Tutorials:
+    - Run OVID Locally with Docker Compose: docker-quickstart.md
+  - How-to Guides:
+    - Install ovid-client: installation.md
+    - Submit Discs: submitting-discs.md
+    - Use the Web UI: web-guide.md
+    - Integrate with ARM: arm-integration.md
+    - Self-Host a Mirror: self-hosting.md
+    - Configure OAuth & Auth: auth-setup.md
+    - Deploy to Production: deployment.md
+    - Set Up a Dev Environment: getting-started-dev.md
+    - Contribute to OVID: contributing.md
+    - Release OVID & ovid-client: release-checklist.md
+  - Reference:
+    - REST API: api-reference.md
+    - CLI (ovid-client): cli-reference.md
+    - Disc Fingerprint Specification: fingerprint-spec.md
+    - Sync Protocol (v1): sync-spec.md
     - Data Dump Format: dump-format.md
-    - Auth Setup: auth-setup.md
-    - Post-Quantum Security: post-quantum-security.md
-  - Community:
-    - Contributing: contributing.md
-    - Moderation Guide: moderation.md
+  - Explanation:
+    - Verification & Moderation: moderation.md
+    - Post-Quantum Security Posture: post-quantum-security.md
     - Governance Model: governance.md
     - Data Licensing (CC0): data-license.md
-    - ARM Integration: arm-integration.md
     - Privacy Policy: privacy.md
-  - Deployment: deployment.md
-  - Release Checklist: release-checklist.md
+    - Architecture Decisions:
+      - ADR-0001 libdvdread Migration: adr/0001-stage-libdvdread-disc-identity-migration.md
+      - ADR-0002 Post-Quantum Cryptography: adr/0002-post-quantum-cryptography-posture.md
 
 markdown_extensions:
   - admonition

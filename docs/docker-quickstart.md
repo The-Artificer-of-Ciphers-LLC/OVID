@@ -1,15 +1,15 @@
-# Docker Compose Quick-Start
+# Tutorial: Run OVID locally with Docker Compose
 
-Get the full OVID stack running locally in under 5 minutes.
+In this tutorial, we will start a local OVID stack with Docker Compose, initialize the PostgreSQL database, seed a sample disc, and query it through the API and Web UI.
 
 ## Prerequisites
 
-- [Docker](https://docs.docker.com/get-docker/) and Docker Compose (v2.0+)
+- [Docker](https://docs.docker.com/get-docker/) and Docker Compose (`v2.0+`)
 - Git
 
-## Steps
+## 1. Clone and configure
 
-### 1. Clone and configure
+Clone the repository and copy the example environment file:
 
 ```bash
 git clone https://github.com/The-Artificer-of-Ciphers-LLC/OVID.git
@@ -17,90 +17,77 @@ cd OVID
 cp .env.example .env
 ```
 
-The defaults in `.env.example` work for local development — no edits required. Note that the API now **requires** `OVID_ENV` to be set to `development` or `production` before it will boot; the provided `docker-compose.yml` already sets `OVID_ENV=development` for you, so nothing to do here unless you're running the API outside of Compose.
+`.env.example` sets `OVID_ENV=development` and a development `OVID_SECRET_KEY` (35 bytes) so the API starts immediately without further edits.
 
-### 2. Start the stack
+## 2. Start the stack
+
+Start all four services (`db`, `api`, `snapshots`, and `web`):
 
 ```bash
 docker compose up -d
 ```
 
-This starts two services:
-- **db** — PostgreSQL 16 (port 5432)
-- **api** — FastAPI server (port 8000) with hot-reload
-
-Wait for both containers to be healthy:
+Check that the containers are running and `db` is healthy:
 
 ```bash
 docker compose ps
 ```
 
-### 3. Run database migrations
+You will see `ovid-db-1` (`healthy`), `ovid-api-1` (`Up`), `ovid-snapshots-1` (`Up`), and `ovid-web-1` (`Up`).
+
+## 3. Initialize the database and seed a disc
+
+Run the Alembic migrations to create all 18 database tables:
 
 ```bash
 docker compose exec api alembic upgrade head
 ```
 
-This creates all 9 tables: `discs`, `releases`, `disc_releases`, `disc_titles`, `disc_tracks`, `disc_sets`, `users`, `user_oauth_links`, `disc_edits`.
+You will see Alembic log lines ending with the latest revision (`900000000010`).
 
-### 4. Seed test data (optional)
+Now seed the sample disc (*The Matrix*, 1999):
 
 ```bash
 docker compose exec api python scripts/seed.py
 ```
 
-Populates the database with a sample disc entry (The Matrix, 1999) including titles, tracks, and a test user.
+The script prints the seeded disc fingerprint (`dvd1-matrix-1999-r1-us`) and exits `0`.
 
-### 5. Verify
+## 4. Query the API and Web UI
+
+Verify the API health endpoint and look up the seeded disc:
 
 ```bash
-# Health check
 curl http://localhost:8000/health
-# → {"status":"ok"}
+```
 
-# Look up the seeded disc
+Expected output:
+
+```json
+{"status":"ok"}
+```
+
+Now fetch the seeded disc metadata:
+
+```bash
 curl http://localhost:8000/v1/disc/dvd1-matrix-1999-r1-us
 ```
 
-## API Endpoints
+You will receive a JSON response with `"title": "The Matrix"`, `"year": 1999`, `"status": "verified"`, and nested `titles` and `tracks`.
 
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| GET | `/health` | No | Liveness check |
-| GET | `/v1/disc/{fingerprint}` | No | Look up disc metadata |
-| POST | `/v1/disc` | Yes | Submit a new disc (also confirms an existing one — see below) |
-| GET | `/v1/search?q=` | No | Search releases by title |
-| GET | `/v1/auth/github/login` | No | Start GitHub OAuth flow |
-| GET | `/v1/auth/me` | Yes | Current user info |
+Open [http://localhost:3000](http://localhost:3000) in your browser to browse the seeded disc in the Web UI, or open [http://localhost:8000/docs](http://localhost:8000/docs) for the interactive OpenAPI explorer.
 
-There is no standalone verify endpoint — a disc is promoted from `unverified`
-to `verified` when a second, distinct contributor re-submits it via
-`POST /v1/disc` and the server's independently-computed structure matches (see
-[Contributing](contributing.md#2-confirm-existing-discs)).
+## 5. Clean up
 
-Auto-generated API docs are available at [http://localhost:8000/docs](http://localhost:8000/docs) (Swagger UI) and [http://localhost:8000/redoc](http://localhost:8000/redoc) (ReDoc).
-
-## Stopping
+When you are finished, stop the stack:
 
 ```bash
-docker compose down        # stop containers, keep data
-docker compose down -v     # stop containers AND delete database volume
+docker compose down        # stop containers and keep database volume
+docker compose down -v     # stop containers and delete database volume
 ```
-
-## Connecting a Database Tool
-
-PostgreSQL is exposed on `localhost:5432`:
-
-| Setting | Value |
-|---------|-------|
-| Host | `localhost` |
-| Port | `5432` |
-| Database | `ovid` |
-| User | `ovid` |
-| Password | `ovidlocal` (default from .env.example) |
 
 ## Next Steps
 
-- [Getting Started (Developer)](getting-started-dev.md) — full dev setup with tests and ovid-client
-- [API Reference](api-reference.md) — detailed endpoint documentation
-- [CLI Reference](cli-reference.md) — ovid-client command-line usage
+- [API Reference](api-reference.md) — all endpoints, request/response schemas, and rate limits
+- [How to set up a local OVID development environment](getting-started-dev.md) — run tests and edit code locally
+- [How to submit discs to OVID](submitting-discs.md) — scan and submit physical discs or ISOs

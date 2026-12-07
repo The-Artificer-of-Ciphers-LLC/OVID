@@ -1,21 +1,16 @@
-# OVID-DVD-1 Fingerprint Algorithm Specification
+# OVID Disc Fingerprint Specification
 
-**Version:** 1.0
-**Status:** Final (v0.1.0)
-**Last updated:** 2026-06-20
+**Version:** 1.0 (`OVID-DVD-1` / `OVID-BD-2`)
+**Status:** Final (`v0.3.0`)
+**Last updated:** 2026-12-07
 
 ---
 
 ## Overview
 
-OVID-DVD-1 is a deterministic algorithm for generating a unique fingerprint from the structural layout of a DVD disc. The fingerprint is derived entirely from the logical structure stored in IFO files — title sets, program counts, durations, chapter counts, and audio/subtitle stream metadata. No filesystem timestamps, file sizes, or file dates are used.
+OVID defines deterministic structural fingerprinting algorithms for DVD (`OVID-DVD-1`) and Blu-ray / 4K UHD (`OVID-BD-2`), alongside `libdvdread` Disc ID support (`dvdread1-*`). No filesystem timestamps, file sizes, or file dates are used.
 
-The resulting fingerprint is a 45-character string in the format `dvd1-{40 hex chars}`.
-
-OVID is also introducing the libdvdread Disc ID method as the distinct
-`dvdread1-*` Fingerprint Version. During the staged migration, OVID-DVD-1
-remains the public DVD fingerprint returned by `ovid fingerprint`; libdvdread
-identities can be stored by the server as Lookup Aliases.
+The resulting DVD structural fingerprint is a 45-character string in the format `dvd1-{40 hex chars}`. When `libdvdread` is available, `ovid-client` returns `dvdread1-*` as the primary DVD fingerprint and records `dvd1-*` as a lookup alias (falling back to `dvd1-*` primary when `libdvdread` is unavailable). Server-side submission prefers `dvdread1-*` as primary on newly created discs. See [ADR-0001](adr/0001-stage-libdvdread-disc-identity-migration.md) for the staged migration history.
 
 ## Design Goals
 
@@ -137,7 +132,7 @@ The frame rate flag and frame count are **not** included in the duration — onl
 | Case | Handling |
 |------|----------|
 | Malformed or truncated IFO files | Raise an error — the fingerprint cannot be computed |
-| Zero PGCs in a title set | Include in canonical string as `0:` (empty PGC section) |
+| Zero PGCs in a title set | Include in canonical string as `0` (empty PGC count without colon) |
 | No audio or subtitle streams | Empty string in the corresponding canonical field position |
 | Region coding | Does NOT affect IFO structure — fingerprint is region-agnostic. Region is stored separately in the OVID database record. |
 | Dual-layer discs | IFO structure is identical regardless of physical layer count |
@@ -157,10 +152,16 @@ The frame rate flag and frame count are **not** included in the duration — onl
 
 The reference implementation is in `ovid-client` (Python):
 
-- `ovid/ifo_parser.py` — IFO binary parsing (parse_vmg, parse_vts, decode_bcd_time)
-- `ovid/fingerprint.py` — Canonical string builder and SHA-256 hashing
-- `ovid/disc.py` — High-level `Disc.from_path()` entry point
-- `ovid/readers/` — Source abstraction (FolderReader, ISOReader, DriveReader)
+- `ovid/ifo_parser.py` — IFO binary parsing (`parse_vmg`, `parse_vts`, `decode_bcd_time`)
+- `ovid/fingerprint.py` — Canonical DVD string builder and SHA-256 hashing (`OVID-DVD-1`)
+- `ovid/disc.py` — High-level `Disc.from_path()` DVD entry point
+- `ovid/dvdread_adapter.py` — `libdvdread` Disc ID adapter (`dvdread1-*`)
+- `ovid/disc_identity.py` — Primary/alias identity resolution (`identify_dvd`, `identify_bd`)
+- `ovid/bd2_spec.py` — `OVID-BD-2` Blu-ray / 4K UHD canonical spec
+- `ovid/bd_fingerprint.py` — Tier-1 (`bd1-aacs-*`/`uhd1-aacs-*`) & Tier-2 (`bd2-*`/`uhd2-*`) hashing
+- `ovid/bd_disc.py` — High-level `BDDisc.from_path()` Blu-ray/UHD entry point
+- `ovid/mpls_parser.py` — Pure-Python MPLS playlist & chapter timestamp parser
+- `ovid/readers/` — Source abstraction (`FolderReader`, `ISOReader`, `DriveReader`, `BDFolderReader`)
 
 ## Versioning
 

@@ -53,7 +53,7 @@ Adopt a threat-prioritized, three-tier post-quantum cryptography posture modeled
 
 - **Immediate HNDL protection**: External HTTPS, outbound OAuth/sync TLS, stored Mastodon client secrets, JWTs, and off-site DB backups achieve post-quantum confidentiality and Grover-safe symmetric margins without breaking any existing client or OAuth provider.
 - **Zero fingerprint churn**: Public disc fingerprints (`dvd1-*`, `dvdread1-*`, `bd2-*`, `bd1-aacs-*`) are unchanged.
-- **Verification**: `scripts/verify-pqc-tls.sh` verifies live `X25519MLKEM768` negotiation and security headers; `api/tests/test_auth_crypto.py` and `api/tests/test_auth_config.py` verify AES-256-GCM roundtrips, HS384 JWTs, and startup secret-strength enforcement.
+- **Verification**: `scripts/verify-pqc-tls.sh` verifies live `X25519MLKEM768` negotiation and security headers; `api/tests/test_phase_4_1_security_pqc.py` and `api/tests/test_auth_config.py` verify AES-256-GCM roundtrips, HS384 JWTs, and startup secret-strength enforcement.
 
 ## Related Documentation
 

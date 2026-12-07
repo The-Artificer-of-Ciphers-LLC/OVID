@@ -1,43 +1,123 @@
 # CLI Reference (`ovid-client`)
 
-`ovid-client` (`0.3.0`, Python 3.11+) provides the `ovid` CLI for fingerprinting, scanning, looking up, and submitting optical video discs.
+`ovid-client` (`0.3.0`, Python 3.11+) provides the `ovid` CLI for authenticating, fingerprinting, scanning, looking up, and submitting optical video discs.
 
-See [Installing ovid-client](installation.md) for `pip install ovid-client` and OS system library setup.
+For installation and OS library prerequisites (`libdvdread`), see [How to install ovid-client](installation.md).
+
+## Configuration & Precedence
+
+Values resolve in strict priority order:
+
+1. **CLI flag** (e.g. `--api-url`, `--token`)
+2. **Environment variable** (`OVID_API_URL`, `OVID_TOKEN`)
+3. **Config file** (`${XDG_CONFIG_HOME:-~/.config}/ovid/config.toml`, mode `0600`)
+4. **Built-in default** (`https://api.oviddb.org`)
+
+| Environment Variable | Default | Purpose |
+|---|---|---|
+| `OVID_API_URL` | `https://api.oviddb.org` | API server base URL |
+| `OVID_TOKEN` | — | Bearer JWT override |
+| `OVID_WEB_URL` | `https://oviddb.org` | Web UI base URL used for disc links |
+| `TMDB_API_KEY` | — | Optional TMDB key for `ovid submit` / `--wizard` |
+| `XDG_CONFIG_HOME` | `~/.config` | Base directory for `ovid/config.toml` |
+
+`ovid` emits a warning to `stderr` when a stored JWT is within **7 days** of expiry.
 
 ## Commands
 
-### `ovid login` / `ovid logout` / `ovid whoami`
+### `ovid login`
 
-```bash
-ovid login [--provider github|google|apple|mastodon] [--domain mastodon.social] [--no-browser]
-ovid whoami
-ovid logout
-```
+Opens a browser OAuth flow via a local `http://127.0.0.1:<port>` listener, exchanges the single-use code via `POST /v1/auth/exchange`, and stores the token in `config.toml` (`0600`).
 
-Opens a browser OAuth flow via a local `127.0.0.1` callback, exchanges the one-time authorization code via `POST /v1/auth/exchange`, and stores the token in `~/.config/ovid/config.toml` (`0600`).
+| Option | Default | Description |
+|---|---|---|
+| `--provider` | `github` | OAuth provider (`github`, `google`, `apple`, `mastodon`) |
+| `--domain` | — | Mastodon instance domain (required when `--provider mastodon`) |
+| `--no-browser` | `false` | Print the login URL instead of opening a browser |
+| `--api-url` | config/env | Override API base URL |
+
+### `ovid logout`
+
+Removes the stored token for the active server from `config.toml`.
+
+| Option | Default | Description |
+|---|---|---|
+| `--api-url` | config/env | Override API base URL |
+
+### `ovid whoami`
+
+Queries `GET /v1/auth/me` and prints the authenticated user and role.
+
+| Option | Default | Description |
+|---|---|---|
+| `--api-url` | config/env | Override API base URL |
+| `--token` | config/env | Override Bearer JWT |
 
 ### `ovid scan [PATH]`
 
-```bash
-ovid scan /dev/sr0
-ovid scan --wizard /path/to/disc
-ovid scan --batch /path/to/isos [--no-recursive]
-```
+Scans an optical drive, ISO image, or `VIDEO_TS`/`BDMV` folder; looks up the fingerprint; and submits unknown discs.
 
-Options: `--dry-run`, `--json`, `--wait`, `--drive`, `--eject`, `--region A|B|C`, `--api-url`, `--token`.
+| Option | Default | Description |
+|---|---|---|
+| `--wizard` | `false` | Prompt for TMDB match, edition name, and multi-disc set before `POST /v1/disc` |
+| `--batch` | `false` | Scan a directory of ISOs/folders recursively with in-run deduplication |
+| `--no-recursive` | `false` | With `--batch`, scan top-level entries only |
+| `--wait` | `false` | Wait for a disc to be inserted into the optical drive |
+| `--drive` | auto | Explicit optical drive device path |
+| `--eject` | `false` | Eject optical disc after a successful scan |
+| `--region` | — | Blu-ray/DVD region code (`A`, `B`, `C`, or `1`–`8`) |
+| `--dry-run` | `false` | Fingerprint and build payload without submitting |
+| `-j`, `--json` | `false` | Emit machine-readable JSON output |
+| `--api-url` | config/env | Override API base URL |
+| `--token` | config/env | Override Bearer JWT |
 
-- **Auto mode**: Fingerprints the disc/ISO/folder, checks OVID, and auto-submits structural + `bdmt` + MPLS chapter metadata if unknown (leaving movie identity empty).
-- **Wizard mode (`--wizard`)**: Interactive TMDB search, edition name, and multi-disc set prompt.
-- **Batch mode (`--batch`)**: Sequential folder scan with in-run deduplication and non-aborting error reporting (exits `20` if any source fails; `16` for pure-UDF Blu-ray ISOs).
+In auto mode (without `--wizard`), if the disc has a non-empty volume label it submits to `POST /v1/disc` with that provisional title; otherwise it registers the fingerprint-only record via `POST /v1/disc/register` (`pending_identification`).
 
-### `ovid fingerprint <PATH> [--json]`
+### `ovid fingerprint PATH`
 
-Computes the deterministic fingerprint (`dvdread1-*` primary when `libdvdread` is available with `dvd1-*` alias; `bd2-*`/`uhd2-*` primary with `bd1-aacs-*`/`uhd1-aacs-*` alias). With `--json`, emits normalized `titles` alongside `structure` for Web `/submit`.
+Computes the deterministic fingerprint (`dvdread1-*` primary when `libdvdread` is available with `dvd1-*` alias; `bd2-*`/`uhd2-*` primary with `bd1-aacs-*`/`uhd1-aacs-*` alias).
 
-### `ovid lookup <FINGERPRINT>`
+| Option | Default | Description |
+|---|---|---|
+| `-j`, `--json` | `false` | Emit JSON including `fingerprint`, `fingerprint_aliases`, `structure`, and normalized `titles` |
 
-Queries `GET /v1/disc/{fingerprint}` and renders a Rich summary.
+### `ovid lookup FINGERPRINT`
 
-### `ovid submit <PATH> [--region A|B|C]`
+Queries `GET /v1/disc/{fingerprint}` and renders metadata, titles, tracks, and chapters.
+
+| Option | Default | Description |
+|---|---|---|
+| `--api-url` | config/env | Override API base URL |
+| `--token` | config/env | Override Bearer JWT |
+
+### `ovid submit PATH`
 
 Interactive submission wizard for a disc folder, ISO, or drive.
+
+| Option | Default | Description |
+|---|---|---|
+| `--region` | — | Disc region code |
+| `--api-url` | config/env | Override API base URL |
+| `--token` | config/env | Override Bearer JWT |
+
+## Exit Codes
+
+| Code | Name | Meaning |
+|---|---|---|
+| `0` | `OK` | Command succeeded |
+| `1` | `ERROR` | General, API, or authentication failure |
+| `2` | `USAGE` | Missing required `PATH` with `--batch` |
+| `10` | `no_disc` | No disc present in drive |
+| `11` | `unreadable_disc` | Physical read or I/O failure |
+| `12` | `data_disc` | Disc is not a DVD/Blu-ray/UHD video structure |
+| `13` | `mount_refused` | OS refused or failed to mount disc/ISO |
+| `14` | `drive_busy` | Optical drive locked or busy |
+| `15` | `ambiguous_drive` | Multiple optical drives detected; pass `--drive` |
+| `16` | `unparseable_bd` | Pure-UDF Blu-ray ISO could not be parsed |
+| `20` | `batch_had_failures` | One or more items in `--batch` failed |
+
+## JSON Output & Error Envelopes
+
+With `-j`/`--json`, `ovid scan` emits a `ScanOutcome` JSON object (`status` in `known`, `miss_submitted`, `dry_run`, `pending_login`, plus `fingerprint`, `format`, and optional `url`, `payload`, `disc`, `submitted`). Batch mode emits `{ "total": N, "submitted": N, "known": N, "failed": N, "results": [...] }`.
+
+Structured errors emit `{ "status": "error", "error": "<code_name>", "message": "..." }`.
