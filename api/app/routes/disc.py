@@ -44,15 +44,18 @@ from app.schemas import (
     DiscEditResponse,
     DiscEditsListResponse,
     DiscLookupResponse,
+    DiscPatchRequest,
     DiscRegisterRequest,
     DiscSetNested,
     DiscSubmitRequest,
     DiscSubmitResponse,
+    DisputeFlagRequest,
     DisputeResolveRequest,
     DisputedDiscsResponse,
     FingerprintAliasResponse,
     ReleaseCreate,
     ReleaseResponse,
+    SearchDiscSummary,
     SearchResponse,
     SearchResultRelease,
     TitleResponse,
@@ -584,6 +587,18 @@ def _disc_to_response(disc: Disc, request_id: str) -> DiscLookupResponse:
     # part of a multi-disc set.
     disc_set_resp = _build_disc_set_nested(disc)
 
+    conflict_data = None
+    if disc.status == "disputed":
+        latest_dispute = next(
+            (e for e in reversed(getattr(disc, "edits", []) or []) if e.edit_type == "dispute"),
+            None,
+        )
+        if latest_dispute is not None:
+            conflict_data = {
+                "reason": latest_dispute.edit_note,
+                "flagged_at": latest_dispute.created_at.isoformat() if latest_dispute.created_at else None,
+            }
+
     return DiscLookupResponse(
         request_id=request_id,
         fingerprint=disc.fingerprint,
@@ -601,6 +616,7 @@ def _disc_to_response(disc: Disc, request_id: str) -> DiscLookupResponse:
         titles=titles_resp,
         fingerprint_aliases=fingerprint_aliases_resp,
         disc_set=disc_set_resp,
+        conflict_data=conflict_data,
     )
 
 
@@ -707,6 +723,8 @@ async def resolve_dispute_endpoint(
         edit_note = f"Dispute resolved: marked verified by {current_user.username}"
     else:  # reject
         edit_note = f"Dispute resolved: reverted to unverified by {current_user.username}"
+    if body.reason:
+        edit_note = f"{edit_note} — {body.reason.strip()}"
     disc.seq_num = next_seq(db)
     db.add(
         DiscEdit(
@@ -886,6 +904,17 @@ def register_disc(
     except DiscIdentityConflict as exc:
         db.rollback()
         return _identity_conflict_response(request_id, exc.fingerprint)
+    db.add(
+        DiscEdit(
+            disc_id=disc.id,
+            user_id=current_user.id,
+            edit_type="register",
+            field_changed="status",
+            old_value=None,
+            new_value="pending_identification",
+            edit_note="Registered via /v1/disc/register",
+        )
+    )
     db.commit()
     logger.info("disc_registered fingerprint=%s by=%s", body.fingerprint, current_user.id)
 
@@ -1177,6 +1206,115 @@ def submit_disc(
 # ---------------------------------------------------------------------------
 # GET /v1/disc/{fingerprint}/edits
 # ---------------------------------------------------------------------------
+@router.patch("/disc/{fingerprint}")
+@limiter.shared_limit(AUTH_WRITE_LIMIT, scope="disc_write:patch")
+@limiter.limit(_dynamic_limit)
+def patch_disc(
+    fingerprint: str,
+    body: DiscPatchRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """Update editable metadata fields on a disc and record DiscEdit audit rows (WEB-03)."""
+    request_id: str = request.state.request_id
+    resolution = resolve_disc_identity(db, fingerprint)
+    if resolution is None:
+        return _error_response(request_id, "not_found", f"No disc with fingerprint '{fingerprint}'", 404)
+    disc = resolution.disc
+
+    new_disc_num = body.disc_number if body.disc_number is not None else disc.disc_number
+    new_total = body.total_discs if body.total_discs is not None else disc.total_discs
+    if new_disc_num > new_total:
+        return _error_response(request_id, "validation_error", "disc_number cannot exceed total_discs", 422)
+
+    editable = ("edition_name", "region_code", "upc", "disc_label", "disc_number", "total_discs")
+    changed = False
+    for field in editable:
+        val = getattr(body, field)
+        if val is not None and getattr(disc, field) != val:
+            old_val = getattr(disc, field)
+            setattr(disc, field, val)
+            db.add(
+                DiscEdit(
+                    disc_id=disc.id,
+                    user_id=current_user.id,
+                    edit_type="edit",
+                    field_changed=field,
+                    old_value=str(old_val) if old_val is not None else None,
+                    new_value=str(val),
+                    edit_note=body.edit_note,
+                )
+            )
+            changed = True
+
+    if body.disc_set_id is not None:
+        try:
+            set_uuid = uuid.UUID(body.disc_set_id) if body.disc_set_id else None
+        except ValueError:
+            return _error_response(request_id, "validation_error", "Invalid disc_set_id format", 422)
+        if disc.disc_set_id != set_uuid:
+            old_set = str(disc.disc_set_id) if disc.disc_set_id else None
+            disc.disc_set_id = set_uuid
+            db.add(
+                DiscEdit(
+                    disc_id=disc.id,
+                    user_id=current_user.id,
+                    edit_type="edit",
+                    field_changed="disc_set_id",
+                    old_value=old_set,
+                    new_value=str(set_uuid) if set_uuid else None,
+                    edit_note=body.edit_note,
+                )
+            )
+            changed = True
+
+    if changed:
+        disc.seq_num = next_seq(db)
+        db.commit()
+        db.refresh(disc)
+
+    return _disc_to_response(disc, request_id)
+
+
+@router.post("/disc/{fingerprint}/dispute")
+@limiter.shared_limit(AUTH_WRITE_LIMIT, scope="disc_write:dispute")
+@limiter.limit(_dynamic_limit)
+def flag_disc_dispute(
+    fingerprint: str,
+    body: DisputeFlagRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """Flag a disc entry as disputed with a required reason (WEB-04)."""
+    request_id: str = request.state.request_id
+    resolution = resolve_disc_identity(db, fingerprint)
+    if resolution is None:
+        return _error_response(request_id, "not_found", f"No disc with fingerprint '{fingerprint}'", 404)
+    disc = resolution.disc
+
+    if disc.status == "disputed":
+        return _error_response(request_id, "invalid_state", "Disc is already disputed", 409)
+
+    old_status = disc.status
+    flag_dispute(db, disc, current_user, body.reason, allow_verified=True)
+    disc.seq_num = next_seq(db)
+    db.add(
+        DiscEdit(
+            disc_id=disc.id,
+            user_id=current_user.id,
+            edit_type="dispute",
+            field_changed="status",
+            old_value=old_status,
+            new_value="disputed",
+            edit_note=body.reason.strip(),
+        )
+    )
+    db.commit()
+    return {"request_id": request_id, "fingerprint": disc.fingerprint, "status": "disputed"}
+
+
 @router.get("/disc/{fingerprint}/edits", response_model=DiscEditsListResponse)
 @limiter.limit(_dynamic_limit)
 def get_disc_edits(
@@ -1201,18 +1339,28 @@ def get_disc_edits(
         .all()
     )
 
-    edit_responses = [
-        DiscEditResponse(
-            edit_type=e.edit_type,
-            field_changed=e.field_changed,
-            old_value=e.old_value,
-            new_value=e.new_value,
-            edit_note=e.edit_note,
-            created_at=e.created_at.isoformat() if e.created_at else "",
-            user_id=str(e.user_id) if e.user_id else None,
+    user_ids = {e.user_id for e in edits if e.user_id is not None}
+    users_by_id: dict[uuid.UUID, User] = {}
+    if user_ids:
+        for u in db.query(User).filter(User.id.in_(user_ids)).all():
+            users_by_id[u.id] = u
+
+    edit_responses = []
+    for e in edits:
+        u = users_by_id.get(e.user_id) if e.user_id else None
+        edit_responses.append(
+            DiscEditResponse(
+                edit_type=e.edit_type,
+                field_changed=e.field_changed,
+                old_value=e.old_value,
+                new_value=e.new_value,
+                edit_note=e.edit_note,
+                created_at=e.created_at.isoformat() if e.created_at else "",
+                user_id=str(e.user_id) if e.user_id else None,
+                username=u.username if u else None,
+                display_name=u.display_name if u else None,
+            )
         )
-        for e in edits
-    ]
 
     return DiscEditsListResponse(
         request_id=request_id,
@@ -1259,11 +1407,11 @@ def search_releases(
 
     results = []
     for rel in releases:
-        disc_count = (
-            db.query(func.count())
-            .select_from(DiscRelease)
+        linked_discs = (
+            db.query(Disc)
+            .join(DiscRelease, DiscRelease.disc_id == Disc.id)
             .filter(DiscRelease.release_id == rel.id)
-            .scalar()
+            .all()
         )
         results.append(
             SearchResultRelease(
@@ -1272,7 +1420,17 @@ def search_releases(
                 year=rel.year,
                 content_type=rel.content_type,
                 tmdb_id=rel.tmdb_id,
-                disc_count=disc_count or 0,
+                disc_count=len(linked_discs),
+                discs=[
+                    SearchDiscSummary(
+                        fingerprint=d.fingerprint,
+                        format=d.format,
+                        edition_name=d.edition_name,
+                        disc_number=d.disc_number,
+                        status=d.status,
+                    )
+                    for d in linked_discs
+                ],
             )
         )
 
