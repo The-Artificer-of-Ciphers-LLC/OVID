@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.3.0
 milestone_name: Beta to Public Launch
-current_phase: 5
+current_phase: 05
 current_phase_name: CLI Scanner Tool
-status: planning
-stopped_at: "v0.3.0 port MERGED to main (PR #4, f558e85); trunk green (api 519 / client 276 / web 99). Phase 5 ready."
-last_updated: "2026-11-30T23:59:00.000Z"
+status: executing
+stopped_at: Phase 5 context gathered
+last_updated: "2026-11-30T19:06:04.637Z"
 last_activity: 2026-11-30
 last_activity_desc: Port merged to main; planning reconciled to post-merge state
-state_head: f558e85
+state_head: b04f9597ba07f0801e4236725530f8704c5f961a
 progress:
   total_phases: 8
   completed_phases: 4
-  total_plans: 18
+  total_plans: 25
   completed_plans: 18
   percent: 50
 ---
@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-04-04)
 
 ## Current Position
 
-Phase: 5 — CLI Scanner Tool
+Phase: 05 (CLI Scanner Tool) — READY TO EXECUTE
 Plan: Not started
-Status: Ready to plan
+Status: Ready to execute
 Last activity: 2026-11-30 — v0.3.0 port landed on `v0.3.0-port`; Phase 5 unblocked
 
 Progress: [█████░░░░░] 50%
@@ -113,10 +113,11 @@ None yet.
 - [Resolved]: Two-line divergence — port MERGED to main 2026-11-30 via PR #4 (merge `f558e85`; pytest-unblock PR #3 `e6bd658`). Trunk green post-merge: api 519 / client 276+16skip / web 99. Phase 5 work proceeds on main.
 - [Owner]: 4 deferred UAT checkpoints from Phase 4 (04-HUMAN-UAT.md § Gaps: edge cutover, crontab+healthchecks, live bootstrap rehearsal, DATABASE_URL rotation) — target the live v0.2.0 staging deployment, which the port branch now descends from
 - [Owner]: SYNC-07 remains open across the port (live edge proof)
-- [Research]: PyPI name `ovid-client` not yet registered — should happen before Phase 5 to prevent squatting
+- [Resolved]: PyPI name `ovid-client` is already registered (v0.2.0 live via OIDC trusted publisher in `.github/workflows/release.yml`)
+- [Phase 4.1]: Inserted Phase 4.1 (`04.1-PLAN.md`) to close 7 Phase 1 items dropped in `v0.3.0-port` + Tier-1 PQC (`ADR-0002`) before Phase 5 execution
 
 ## Session Continuity
 
-Last session: 2026-11-30T23:30:00Z
-Stopped at: Port complete on `v0.3.0-port`; planning re-planted; Phase 5 ready to plan
-Resume file: .planning/PORT-LOG.md
+Last session: 2026-11-30T17:45:54.835Z
+Stopped at: Phase 5 context gathered
+Resume file: .planning/phases/05-cli-scanner-tool/05-CONTEXT.md
