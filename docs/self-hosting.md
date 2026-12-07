@@ -1,24 +1,18 @@
-# Self-Hosting OVID
+# How to self-host an OVID mirror
 
-Run your own OVID mirror node on a home NAS or server. A mirror keeps a local read-only copy of the community database and serves disc lookups to [ARM](arm-integration.md) or other tools — no outbound internet calls required during ripping.
+Run your own OVID mirror node on a home NAS or server. A mirror keeps a local read-only copy of the community database and serves disc lookups to [ARM](arm-integration.md) or other tools without outbound internet calls during ripping.
 
 ---
 
-## How Mirror Mode Works
-
-OVID supports three operating modes:
+## Operating Modes
 
 | Mode | Local writes | Syncs from canonical | Description |
 |------|:------------:|:--------------------:|-------------|
-| `standalone` | ✅ | ❌ | Fully private instance — no connection to the community database. Good for development. |
-| `mirror` | ❌ | ✅ | Read-only copy that syncs from `api.oviddb.org` on a schedule. **Best for self-hosting.** |
-| `federated` | ✅ | ✅ | *(Planned for Phase 2)* Bi-directional sync with upstream submissions. |
+| `standalone` | ✅ | ❌ | Fully private instance — no connection to the community database. |
+| `mirror` | ❌ | ✅ | Read-only copy that polls `api.oviddb.org` on a schedule (`POST`/`PUT`/`DELETE`/`PATCH` return `405`). **Best for self-hosting.** |
+| `canonical` | ✅ | ❌ | Primary authoritative server (`oviddb.org`). |
 
-In **mirror** mode:
-
-- A sync sidecar container polls the canonical OVID server for changes on a configurable interval (default: every 60 minutes).
-- All write endpoints (`POST`, `PUT`, `DELETE`, `PATCH`) return `405 Method Not Allowed`.
-- Read endpoints (`GET /v1/disc/{fingerprint}`, `GET /v1/search`, etc.) work normally against your local database.
+*(Bi-directional `federated` mode is planned for a future milestone.)*
 
 ---
 
@@ -78,13 +72,17 @@ OVID_DB_PASSWORD=change_me_to_something_secure
 docker compose --profile mirror up -d
 ```
 
-The `--profile mirror` flag starts the sync sidecar alongside the API and database. This launches three services:
+The `--profile mirror` flag starts five services:
 
 | Service | Port | Description |
 |---------|------|-------------|
 | `db` | 5432 | PostgreSQL 16 database |
 | `api` | 8000 | OVID API server (read-only in mirror mode) |
 | `sync` | — | Background sync worker (no exposed port) |
+| `snapshots` | 80 (internal) | Caddy static snapshot server |
+| `web` | 3000 | Next.js Web UI |
+
+*(Single-worker mirrors use in-memory rate limiting automatically; leave `REDIS_URL` unset unless running multiple Gunicorn workers — see [How to deploy OVID](deployment.md).)*
 
 ### 4. Run database migrations
 
@@ -100,7 +98,7 @@ curl http://localhost:8000/health
 # → {"status":"ok"}
 
 # Check sync logs
-docker compose logs sync
+docker compose --profile mirror logs sync
 ```
 
 The first sync may take a few minutes depending on the size of the community database. Subsequent syncs only pull changes since the last successful run.
@@ -145,19 +143,7 @@ Here's the full picture, so nothing is surprising:
 - **When Redis is required.** Only when you run **more than one** API worker
   (`OVID_WORKERS`/`WEB_CONCURRENCY` > 1). With multiple workers on `memory://`
   each worker keeps its own counter, so the effective limit inflates up to Nx.
-- **Fail-fast guard.** The guard doesn't make this mistake *impossible* — it
-  fires when `OVID_WORKERS`/`WEB_CONCURRENCY` is set (and greater than 1)
-  while `REDIS_URL` is unset, turning that into a loud startup `RuntimeError`
-  instead of silently-inflated limits. The prod/test compose commands now
-  derive `-w` from that same `OVID_WORKERS` value (WR-02), so operators using
-  the provided stacks can't let `-w` and the guard drift apart. Single-worker
-  self-hosting never trips this (leave both unset).
-- **Redis outage behavior.** If you *do* run a multi-worker stack and Redis
-  becomes unreachable, the limiter does **not** fail closed. It degrades to a
-  bounded per-worker in-memory fallback and automatically switches back to Redis
-  once it recovers. Rate limiting here is abuse-prevention over public/CC0 data,
-  not an authorization boundary — a Redis blip must never take down the
-  read-heavy lookup path that ARM depends on.
+- **Fail-fast & outage behavior.** Single-worker mirrors use `memory://` automatically (leave `REDIS_URL` and `OVID_WORKERS` unset). Only multi-worker deployments (`OVID_WORKERS > 1`) require `REDIS_URL` — see [How to deploy OVID](deployment.md).
 
 ---
 
@@ -269,16 +255,15 @@ the wrong stack. Repeat the flag the same way `docker compose -f` does
 OVID's community-contributed disc metadata is licensed under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) — you can export the entire database as NDJSON:
 
 ```bash
-# Export all disc records (runs the generator inside the api container;
-# writes <snapshots-root>/YYYY/ovid-snapshot-YYYYMMDD.ndjson.gz plus its
-# .sha256 sidecar, and atomically swaps the `latest` symlink)
-docker compose run --rm api python scripts/dump_cc0.py --snapshots-root /srv/snapshots
+# Export all disc records (mount ./snapshots:/srv/snapshots so output persists on host)
+docker compose run --rm -v "$(pwd)/snapshots:/srv/snapshots" api \
+  python scripts/dump_cc0.py --snapshots-root /srv/snapshots
 
-# Inspect the output
-zcat /srv/snapshots/latest | head -5
+# Inspect the output on the host
+zcat ./snapshots/latest | head -5
 ```
 
-You can also fetch a snapshot via the API:
+To fetch snapshot metadata (`url`, `sha256`, `snapshot_seq`) from a canonical or dump-enabled node:
 
 ```bash
 curl http://localhost:8000/v1/sync/snapshot
@@ -296,12 +281,12 @@ Verify the sync container is up:
 docker compose --profile mirror ps
 ```
 
-If the `sync` service is missing, make sure you included `--profile mirror` in your `docker compose up` command. Without it, only the `db` and `api` services start.
+If the `sync` service is missing, make sure you included `--profile mirror` in your `docker compose up` command.
 
 ### Sync errors in logs
 
 ```bash
-docker compose logs sync --tail 50
+docker compose --profile mirror logs sync --tail 50
 ```
 
 Common issues:
@@ -325,7 +310,7 @@ If the API can't reach PostgreSQL:
 
 ```bash
 # View recent sync activity
-docker compose logs sync --tail 20
+docker compose --profile mirror logs sync --tail 20
 
 # Check current database state
 docker compose exec db psql -U ovid -c "SELECT COUNT(*) FROM discs;"

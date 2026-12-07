@@ -1,14 +1,16 @@
-# Installing `ovid-client`
+# How to install `ovid-client`
 
-`ovid-client` requires **Python 3.11+** (or use the standalone tarballs on [GitHub Releases](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases)).
+`ovid-client` requires **Python 3.11+** (standalone release tarballs are also available on [GitHub Releases](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases)).
 
-## Install via pip
+## Install with pip
 
 ```bash
 pip install ovid-client
 ```
 
-## System Libraries (Recommended for DVD `dvdread1-*` & Optical Drive Mounting)
+## Install system libraries (recommended)
+
+Installing `libdvdread` enables `dvdread1-*` primary DVD fingerprinting, and `udisks2` + `eject` enable optical drive mounting/ejecting on Linux.
 
 ### macOS (Homebrew)
 
@@ -16,7 +18,7 @@ pip install ovid-client
 brew install libdvdread
 ```
 
-> **Note:** macOS cannot natively mount UDF 2.50 Blu-ray/UHD discs. Pass an extracted `BDMV/` folder on macOS, or scan physical Blu-ray/UHD discs on Linux/ARM.
+> **Note:** macOS auto-detects `/dev/diskN` when running `ovid scan` without a path. macOS cannot natively mount UDF 2.50 Blu-ray/UHD discs — pass an extracted `BDMV/` folder on macOS, or scan physical Blu-ray/UHD discs on Linux.
 
 ### Debian / Ubuntu
 
@@ -30,14 +32,7 @@ sudo apt update && sudo apt install -y libdvdread8 udisks2 eject
 sudo dnf install -y libdvdread udisks2 eject
 ```
 
-## Quick Start
+## Next Steps
 
-```bash
-# Authenticate with https://api.oviddb.org (stores 0600 token in ~/.config/ovid/config.toml)
-ovid login
-
-# Scan an inserted disc, ISO, or folder
-ovid scan /dev/sr0
-ovid scan --wizard /path/to/disc
-ovid scan --batch /path/to/isos
-```
+- [How to submit discs to OVID](submitting-discs.md) — authenticate and scan discs
+- [CLI Reference (`ovid-client`)](cli-reference.md) — all commands, flags, exit codes, and config precedence

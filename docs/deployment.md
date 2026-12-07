@@ -1,24 +1,23 @@
-# Deploying OVID
+# How to deploy OVID
 
-This runbook covers deploying the OVID stack (API, web UI, PostgreSQL) in both development and production environments.
+This guide shows you how to deploy the OVID stack (API, web UI, PostgreSQL, Redis, and Caddy snapshots) in development, staging, and production environments.
 
 ## Environments
 
 | Environment | API URL | Web URL | Host | Notes |
 |---|---|---|---|---|
 | Development | `http://localhost:8000` | `http://localhost:3000` | holodeck (LAN) | Direct port access, hot-reload |
-| Production | `https://api.oviddb.org` | `https://oviddb.org` | holodeck → redshirt → Cloudflare | Reverse-proxied, TLS via Cloudflare |
-| Test | `http://holodeck.nomorestars.com:8200` | `http://holodeck.nomorestars.com:3200` | holodeck (`~/OVID-test/`) | Isolated OAuth/UI testing |
-| Staging | `https://api.staging.oviddb.org` | `https://staging.oviddb.org` | holodeck → redshirt → Cloudflare | Reverse-proxied, TLS; non-apex D-06 preview deploy — Phase 8 owns the public `oviddb.org` apex cutover + DB seeding |
+| Production | `https://api.oviddb.org` | `https://oviddb.org` | holodeck → redshirt → Cloudflare | Reverse-proxied, `Full (strict)` TLS |
+| Staging | `https://staging-api.oviddb.org` | `https://staging.oviddb.org` | holodeck → redshirt → Cloudflare | Reverse-proxied, `Full (strict)` TLS (reuses `x200` ports) |
 
-All environments run on **holodeck.nomorestars.com**, but on different port ranges to avoid conflicts:
+All environments run on **holodeck.nomorestars.com** on separate port ranges:
 
-| Service | Dev ports | Prod ports | Test ports | Staging ports |
-|---|---|---|---|---|
-| PostgreSQL | 5432 (exposed) | not exposed | 5434 (exposed) | not exposed |
-| API | 8000 | 8100 → 8000 (internal) | 8200 → 8000 (internal) | 8300 → 8000 (internal) |
-| Web | 3000 | 3100 → 3000 (internal) | 3200 → 3000 (internal) | 3300 → 3000 (internal) |
-| Snapshots (Caddy) | — (no host port) | 8101 → 80 (internal) | — | — |
+| Service | Dev ports | Prod ports | Staging ports |
+|---|---|---|---|
+| PostgreSQL | 5432 (exposed) | not exposed | not exposed |
+| API | 8000 | 8100 → 8000 (internal) | 8200 → 8000 (internal) |
+| Web | 3000 | 3100 → 3000 (internal) | 3200 → 3000 (internal) |
+| Snapshots (Caddy) | 80 (internal) | 8101 → 80 (internal) | — |
 
 ---
 
@@ -29,13 +28,13 @@ All environments run on **holodeck.nomorestars.com**, but on different port rang
 | Requirement | Notes |
 |---|---|
 | Docker Engine | 24.0+ recommended |
-| `docker compose` plugin | Use the **plugin** subcommand (`docker compose`), not the legacy hyphenated `docker-compose` binary. See [K006]. |
+| `docker compose` plugin | Use the **plugin** subcommand (`docker compose`), not the legacy hyphenated `docker-compose` binary. |
 
 ### Setup
 
 ```bash
 git clone https://github.com/The-Artificer-of-Ciphers-LLC/OVID.git
-cd ovid
+cd OVID
 cp .env.example .env
 # Edit .env — set OVID_DB_PASSWORD and OVID_SECRET_KEY at minimum
 ```
@@ -108,14 +107,10 @@ Fill in all values in `.env`:
 - OAuth credentials for each provider (GitHub, Apple, Google) — see
   [`auth-setup.md`](auth-setup.md) for the authoritative per-provider setup reference
 
-### 2. Pull or Build Images
+### 2. Build Images
 
 ```bash
-# Pull pre-built images (if published to GHCR):
-docker compose pull
-
-# Or build locally:
-docker compose build
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.prod.yml build
 ```
 
 ### 3. Run Database Migrations
@@ -207,7 +202,7 @@ API rate limiter (`slowapi`) needs a **shared** counter store so a limit like
   path for free. A per-route-type fail-open/fail-closed split is deferred
   (D-04) — revisit only if write-path abuse becomes a materially distinct threat.
 - **Write-ceiling outage loosening.** The write ceiling (`AUTH_WRITE_LIMIT`,
-  20/minute per account) is not exempt from the fallback above — during a
+  `20/minute;300/hour` per account) is not exempt from the fallback above — during a
   Redis outage it also collapses to the shared `FALLBACK_LIMIT` (60/minute)
   **per worker**, so across the 4-worker prod/test stacks the effective write
   ceiling loosens to roughly 60/minute × running workers (≈240/minute) for the
@@ -230,83 +225,30 @@ the load-test harness (INFRA-03) — see `docs/OVID-technical-spec.md`.
 
 The prod stack listens on holodeck ports 8100 (API) and 3100 (web). The **redshirt** server (`64.98.89.233`) acts as the public-facing reverse proxy with TLS termination via Let's Encrypt.
 
-Redshirt runs nginx inside Docker (`/root/compose/`). The vhost config is appended to `/root/compose/nginx/nginx.conf`. The reference copy lives in this repo at [`docs/nginx-oviddb-vhosts.conf`](nginx-oviddb-vhosts.conf).
-
-```nginx
-# --- oviddb.org — web UI ---
-
-server {
-    listen 80;
-    server_name oviddb.org;
-
-    location /.well-known/acme-challenge/ {
-        root /var/www/certbot;
-    }
-
-    location / {
-        return 301 https://$host$request_uri;
-    }
-}
-
-server {
-    listen 443 ssl;
-    http2 on;
-    server_name oviddb.org;
-
-    ssl_certificate     /etc/letsencrypt/live/oviddb.org/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/oviddb.org/privkey.pem;
-
-    proxy_set_header Host              $host;
-    proxy_set_header X-Real-IP         $remote_addr;
-    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-
-    location / {
-        proxy_pass http://192.168.0.28:3100;
-    }
-}
-
-# --- api.oviddb.org — API ---
-
-server {
-    listen 80;
-    server_name api.oviddb.org;
-
-    location /.well-known/acme-challenge/ {
-        root /var/www/certbot;
-    }
-
-    location / {
-        return 301 https://$host$request_uri;
-    }
-}
-
-server {
-    listen 443 ssl;
-    http2 on;
-    server_name api.oviddb.org;
-
-    ssl_certificate     /etc/letsencrypt/live/oviddb.org/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/oviddb.org/privkey.pem;
-
-    proxy_set_header Host              $host;
-    proxy_set_header X-Real-IP         $remote_addr;
-    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-
-    location / {
-        proxy_pass http://192.168.0.28:8100;
-    }
-}
-```
+Redshirt runs nginx inside Docker (`/root/compose/`). The vhost config is appended to `/root/compose/nginx/nginx.conf`. See [`docs/nginx-oviddb-vhosts.conf`](nginx-oviddb-vhosts.conf) for the complete reference blocks (`oviddb.org`, `www.oviddb.org`, `api.oviddb.org`, and `snapshots.oviddb.org`, including `X25519MLKEM768` and HSTS headers).
 
 Key details:
-- **TLS certs:** Let's Encrypt ECDSA SAN certificate at `/etc/letsencrypt/live/oviddb.org/` (covers both `oviddb.org` and `api.oviddb.org`)
-- **ACME challenges:** Port-80 blocks serve `/.well-known/acme-challenge/` from `/var/www/certbot` for certbot renewal
-- **Proxy targets:** holodeck at `192.168.0.28` (LAN IP) — web UI on port 3100, API on port 8100
-- **HTTP/2:** Enabled on port-443 blocks
+- **TLS certs:** Let's Encrypt ECDSA P-384 (`secp384r1`) SAN certificate at `/etc/letsencrypt/live/oviddb.org/` covering `oviddb.org`, `www.oviddb.org`, `api.oviddb.org`, `snapshots.oviddb.org`, `staging.oviddb.org`, and `staging-api.oviddb.org`.
+- **ACME challenges:** Port-80 blocks serve `/.well-known/acme-challenge/` from `/var/www/certbot` for certbot renewal.
+- **Proxy targets:** holodeck at `192.168.0.28` (LAN IP) — web UI on port `3100`, API on port `8100`, snapshots Caddy on port `8101`.
+- **HTTP/2 & PQC TLS:** Enabled on port-443 blocks (`ssl_protocols TLSv1.2 TLSv1.3;`, `ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;`).
 
-**Trusted proxy IP (required for accurate rate limiting / anti-Sybil signals):** nginx above sets `X-Real-IP`/`X-Forwarded-For` to the real visitor's IP, but the API only honors those headers from a connection it trusts. Set `OVID_FORWARDED_ALLOW_IPS` in `.env` on holodeck to the IP address the `api` container actually observes as the connecting peer for the proxied request — this is passed to gunicorn as `--forwarded-allow-ips` (see `docker-compose.prod.yml`). With this reverse-proxy chain (redshirt → holodeck's published Docker port), that peer address is whatever Docker's bridge networking presents to the container, which is **not necessarily** `192.168.0.28` or redshirt's own IP — confirm the actual value from the API container's access log (or a temporary debug request) rather than assuming it. If `OVID_FORWARDED_ALLOW_IPS` is left at its default (`127.0.0.1`) and that never matches, the app silently falls back to treating every request as coming from the proxy hop — rate limiting and anti-Sybil IP-diversity (see `api/app/anti_sybil.py`) then see one constant "client IP" for all traffic instead of real visitor IPs.
+**Trusted proxy IP (`OVID_FORWARDED_ALLOW_IPS`):** Gunicorn requires exact comma-separated IPs or `*` (CIDR notation is rejected). Set `OVID_FORWARDED_ALLOW_IPS` in `.env.production` to the exact Docker bridge gateway + `redshirt` IP observed by the `api` container (e.g., `172.18.0.1,192.168.0.26,127.0.0.1`) so rate limiting and anti-Sybil IP-diversity checks see real client IPs.
+
+### 6. Verify Post-Quantum TLS & Headers
+
+Run `./scripts/verify-pqc-tls.sh` from a host with OpenSSL 3.5+ to verify `X25519MLKEM768` negotiation and HSTS headers across `oviddb.org`, `api.oviddb.org`, and `snapshots.oviddb.org`:
+
+```bash
+./scripts/verify-pqc-tls.sh
+```
+
+Or check an individual endpoint directly:
+
+```bash
+openssl s_client -connect api.oviddb.org:443 -servername api.oviddb.org \
+  -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -E "Protocol|Negotiated TLS1.3 group"
+```
 
 ### 6. TLS Certificate Renewal
 
@@ -380,17 +322,13 @@ Because TLS terminates at redshirt, `deploy/Caddyfile` runs Caddy with `auto_htt
 
 **Retention** is dump-side, not serving-side: `dump_cc0.py --retain` (appended automatically by the monthly `run_dump.sh` mode) keeps the last **8 weekly** and **12 monthly** artifacts by filename date and prunes the rest with their `.sha256` sidecars. Caddy serves whatever is in the root; dated files are immutable and cached (`Cache-Control: public, max-age=604800, immutable`), `/latest` is `no-cache`, and the root is never browse-listed.
 
-**FALLBACK BRANCH (if the redshirt edge change proves impossible):** point the `snapshots.oviddb.org` A record **directly at holodeck's public address** (DNS-only/grey cloud in Cloudflare) and port-forward 80/443 to the holodeck box; then in `deploy/Caddyfile` delete the `{ auto_https off }` global block and change the site address from `http://snapshots.oviddb.org` to the bare `snapshots.oviddb.org` so Caddy obtains its own Let's Encrypt certificate; finally replace the snapshots `8101:80` port line in `docker-compose.prod.yml` with `80:80` and `443:80`, and redeploy with `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d snapshots`. Verify with the same external `curl -fsSI https://snapshots.oviddb.org/latest` (200 over valid TLS) as the primary branch.
+**FALLBACK BRANCH (if the redshirt edge change proves impossible):** point `snapshots.oviddb.org` directly at holodeck's public address (DNS-only in Cloudflare), port-forward `80`/`443`, remove `{ auto_https off }` from `deploy/Caddyfile`, change `http://snapshots.oviddb.org` to `snapshots.oviddb.org`, and publish `80:80` + `443:443` in `docker-compose.prod.yml`. Verify with `curl -fsSI https://snapshots.oviddb.org/latest` (`200`).
 
 ---
 
-## Staging (staging.oviddb.org / staging-api.oviddb.org — D-06 preview deploy)
+## Staging (`staging.oviddb.org` / `staging-api.oviddb.org`)
 
-Phase 7 (WEBUI-01) scopes "verifiably deployable + live" to a **staging preview URL**, not the public
-`oviddb.org` apex. The public apex cutover, domain redirects (`.com`/`.net`), and DB seeding (500+ discs)
-are **Phase 8** — see `.planning/phases/07-web-ui-production-readiness/07-CONTEXT.md` (D-06). Staging
-exercises the real prod-shaped container + TLS + env-wiring path (not just a local build) before that
-cutover, without exposing a near-empty catalog at the public domain (T-07-08-02).
+Staging exercises the production-shaped container, TLS, and OAuth wiring on holodeck's `x200` ports (`3200`/`8200`).
 
 ### Chosen staging hosts
 
@@ -406,10 +344,7 @@ like `api.staging.oviddb.org` would **not** be covered, whereas the single-level
 | API | `https://staging-api.oviddb.org` | `holodeck:8200` → container `:8000` | Own DB — a near-empty catalog is expected pre-Phase-8 seeding |
 | DB | not exposed | — | mirrors prod (`db.ports: !reset []`) |
 
-Staging reuses the retired **test** (`x200`) port slot on holodeck rather than introducing a new
-`x300` bracket — the `test` environment described later in this document (see
-[Test Stack](#test-stack-holodeck-isolated-oauthui-testing)) was retired in favor of staging taking
-over that role.
+Staging reuses the `x200` port slot on holodeck (replacing the former isolated test stack).
 
 ### Prerequisites (external host infra — not automatable)
 
@@ -419,22 +354,7 @@ over that role.
    This differs from the apex/`api.oviddb.org` **A** records under
    [Configure Cloudflare DNS](#7-configure-cloudflare-dns) above, which point directly at
    redshirt's IP (`64.98.89.233`).
-2. **TLS + routing:** extend the redshirt nginx vhost config (`docs/nginx-oviddb-vhosts.conf`) with
-   `server_name staging.oviddb.org` / `server_name staging-api.oviddb.org` blocks proxying to
-   `holodeck:3200` / `holodeck:8200` — same shape as the prod vhost blocks under
-   [Configure Reverse Proxy](#5-configure-reverse-proxy-redshirt) above. **No SAN cert extension and
-   no separate cert are needed**: both staging hostnames are single-label and already covered by
-   Cloudflare's free `*.oviddb.org` edge cert, so the origin (redshirt nginx) simply reuses the
-   existing `oviddb.org` Let's Encrypt cert as-is.
-   - **Requirement:** the zone's Cloudflare SSL/TLS mode must be set to **Full** (not
-     **Full (strict)**) for this to work. Strict mode validates that the origin cert's presented
-     name matches the requested hostname and would reject the shared `oviddb.org` origin cert for
-     the staging hostnames; Full mode accepts any certificate the origin presents without
-     validating the name.
-   - **`ssl_stapling` note:** the `ssl_stapling`/`ssl_stapling_verify` directives were removed from
-     redshirt's nginx config entirely. Let's Encrypt stopped publishing an OCSP responder URL in
-     issued certs in 2025 (OCSP deprecated), so stapling had silently become a no-op that emitted a
-     warning on every nginx reload.
+2. **TLS + routing:** extend the `oviddb.org` Let's Encrypt SAN certificate and `redshirt` nginx config (`docs/nginx-oviddb-vhosts.conf`) to include `staging.oviddb.org` and `staging-api.oviddb.org` so Cloudflare stays in **Full (strict)** mode across the entire zone.
 
 ### Required env wiring
 
@@ -453,21 +373,7 @@ over that role.
    `development`/`production` and refuses to boot otherwise (see `.env.example`). Staging is a public
    HTTPS deployment, so it needs the same `production` security posture as real prod (disables the
    localhost auth bypass); "staging" is a DNS/hostname distinction, not a third `OVID_ENV` value.
-4. **Cross-origin session cookie for the add-provider flow (07-07 Option B).** Settings' "Link a
-   provider" CTA does a credentialed `fetch(POST /v1/auth/link/{provider}, {credentials:"include"})` from
-   the web origin to the API origin, then a top-level `window.location.assign()` navigation to the API's
-   own `/login` route (`linkProvider`, `web/lib/api.ts`). This needs no staging-specific code change, but
-   the mechanism only works because:
-   - CORS already sends `Access-Control-Allow-Credentials: true` with the **exact** requesting origin
-     (never `*`) — `CORSMiddleware` in `api/main.py` builds this from the same `CORS_ORIGINS` list, so
-     wiring #1 above also satisfies this requirement.
-   - The session cookie set by that fetch (`starlette.middleware.sessions.SessionMiddleware`, `api/main.py`)
-     uses its default `SameSite=Lax`, `HttpOnly=True`, and no explicit `Domain` — scoped to the API host
-     only, by design, since the OAuth round-trip returns the JWT via a `web_redirect_uri` query param, not
-     a cookie the web origin reads, so no shared-domain cookie is needed. `SameSite=Lax` cookies ARE sent
-     on the subsequent **top-level** cross-site navigation to the API's `/login` route (Lax only blocks
-     cross-site use on subresource/fetch requests, not top-level GET navigations), so the round-trip
-     succeeds without any `SameSite=None` or shared-`Domain` change.
+4. **Cross-origin session cookie for adding providers:** Settings' "Link a provider" calls `POST /v1/auth/link/{provider}?mode=json` with credentials (`link_token` query param passed to `/login`), and OAuth callbacks return a single-use `?code=` traded via `POST /v1/auth/exchange` for an `HttpOnly` `ovid_session` cookie.
 5. **`SESSION_COOKIE_SECURE=true` is required for any HTTPS deployment** (staging and production alike) —
    set it on the staging API alongside wiring #1-4 above. The session cookie carries OAuth CSRF state and,
    per the provider-link flow in #4, `link_to_user_id`, so it must never be sent over plain HTTP; leaving
@@ -521,9 +427,11 @@ services:
       DATABASE_URL:          postgresql://${OVID_DB_USER:-ovid}:${OVID_DB_PASSWORD:-ovidlocal}@db:5432/${OVID_DB_NAME:-ovid}
       REDIS_URL:             redis://redis:6379/0
       OVID_WORKERS:          "${OVID_WORKERS:-4}"
-      SECRET_KEY:            ${OVID_SECRET_KEY}
+      OVID_SECRET_KEY:       ${OVID_SECRET_KEY}
+      SESSION_COOKIE_SECURE: "true"
       OVID_MODE:             standalone
       OVID_ENV:              production
+      OVID_FORWARDED_ALLOW_IPS: "${OVID_FORWARDED_ALLOW_IPS:-127.0.0.1}"
       LOG_LEVEL:             ${LOG_LEVEL:-info}
       CORS_ORIGINS:          ${CORS_ORIGINS:-https://staging.oviddb.org}
       OVID_API_URL:          https://staging-api.oviddb.org
@@ -562,127 +470,11 @@ docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .e
 docker compose -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging -p ovid-staging up -d
 ```
 
-### Verified state (phase gate)
-
-As of 2026-07-07 (07-08 Task 2), the full `web` Vitest suite (93/93) and full `api` pytest suite
-(450/450) are green — the required D-06 phase gate before staging sign-off (`cd web && npm test`;
-`cd api && .venv/bin/python -m pytest tests/ -q`). `npx eslint .` in `web/` is also clean (0 issues). No
-warnings (new or pre-existing) were emitted by the `api` run.
-
-### Human sign-off
-
-The live TLS staging deploy + D-03 accessibility floor sign-off is a `checkpoint:human-verify` — see
-`.planning/phases/07-web-ui-production-readiness/07-08-PLAN.md` Task 3 (search, disc detail + aliases,
-submit, settings add/remove + merge redirect, keyboard operability/AA contrast in both themes).
-
 ---
 
-## Test Stack (holodeck, isolated OAuth/UI testing)
+## Running Dev, Staging, and Prod Simultaneously
 
-The test stack runs in an isolated directory (`~/OVID-test/`) on holodeck with its own ports, database volume, and environment. It is used for testing OAuth flows, UI changes, and integration work without affecting dev or production data.
-
-### Purpose
-
-- Test OAuth provider configurations (GitHub, Apple, Google) against real callback URLs
-- Validate UI changes with real API data in an isolated environment
-- Run integration tests against a stable stack that won't be disrupted by dev hot-reloading
-
-### Ports
-
-| Service | Host Port | Internal Port | Container |
-|---|---|---|---|
-| PostgreSQL | 5434 | 5432 | `ovid-test-db` |
-| API | 8200 | 8000 | `ovid-test-api` |
-| Web | 3200 | 3000 | `ovid-test-web` |
-
-### Deploy
-
-```bash
-# Clone (first time only)
-git clone https://github.com/The-Artificer-of-Ciphers-LLC/OVID.git ~/OVID-test
-cd ~/OVID-test
-
-# Or pull latest (subsequent deploys)
-cd ~/OVID-test && git pull
-
-# Copy .env.test from your local machine (it's gitignored)
-# From your dev machine:
-#   scp .env.test holodeck.nomorestars.com:~/OVID-test/.env.test
-
-# Generate OVID_SECRET_KEY if not set
-python3 -c "import secrets; print(secrets.token_urlsafe(48))"
-# Paste the output into .env.test as OVID_SECRET_KEY=<value>
-
-# Build images (bakes NEXT_PUBLIC_API_URL into web client)
-docker compose -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test -p ovid-test build
-
-# Start DB and run migrations
-docker compose -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test -p ovid-test up -d db
-docker compose -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test -p ovid-test run --rm api alembic upgrade head
-
-# Start all services
-docker compose -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test -p ovid-test up -d
-```
-
-### Verify
-
-```bash
-# All containers running
-docker compose -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test -p ovid-test ps
-
-# API health
-curl http://holodeck.nomorestars.com:8200/health
-# Expected: {"status":"ok"}
-
-# Sync head (empty DB returns seq 0)
-curl http://holodeck.nomorestars.com:8200/v1/sync/head
-
-# Web returns 200
-curl -o /dev/null -w "%{http_code}" http://holodeck.nomorestars.com:3200
-```
-
-### Logs & Troubleshooting
-
-```bash
-# All services
-docker compose -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test -p ovid-test logs -f
-
-# Single service
-docker compose -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test -p ovid-test logs -f api
-
-# Check for port conflicts
-ss -tlnp | grep -E '(5434|8200|3200)'
-```
-
-### Teardown
-
-```bash
-# Stop without removing data
-docker compose -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test -p ovid-test down
-
-# Stop and remove data volume
-docker compose -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test -p ovid-test down -v
-```
-
----
-
-## Running All Stacks Simultaneously
-
-The dev, prod, and test stacks can run side-by-side on holodeck because they use different ports, container names, and (for test) a separate project directory:
-
-```bash
-# Dev stack (ports 8000/3000/5432) — from ~/ovid/
-docker compose up -d
-
-# Prod stack (ports 8100/3100, DB not exposed) — from ~/ovid/
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-
-# Test stack (ports 8200/3200/5434) — from ~/OVID-test/
-cd ~/OVID-test
-docker compose -f docker-compose.yml -f docker-compose.test.yml --env-file .env.test -p ovid-test up -d
-```
-
-Note: dev and prod use the same `docker-compose.yml` base directory, but the prod override sets `name: ovid-prod` to ensure separate Docker volumes (`ovid-prod_ovid_pgdata` vs `ovid_ovid_pgdata`). The test stack uses a separate directory (`~/OVID-test/`) with its own volume, ensuring full data isolation across all three environments.
+The dev (`8000`/`3000`), prod (`8100`/`3100`/`8101`), and staging (`8200`/`3200`) stacks run side-by-side on holodeck using distinct Compose project names (`ovid`, `ovid-prod`, `ovid-staging`) and separate Docker volumes.
 
 ---
 
@@ -698,27 +490,22 @@ curl http://localhost:8100/health
 # Prod (from internet)
 curl https://api.oviddb.org/health
 
-# Test
-curl http://holodeck.nomorestars.com:8200/health
+# Staging (from holodeck)
+curl http://localhost:8200/health
 ```
 
 Expected: `{"status": "ok"}`
 
 ---
 
-## Updating
+## Updating Production
 
 To deploy a new version to production:
 
 ```bash
-# Pull latest images
-docker compose pull
-
-# Run any new migrations
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm api alembic upgrade head
-
-# Restart with production overrides
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+git pull --ff-only origin main
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+docker exec ovid-prod-api alembic upgrade head
 ```
 
 ---
@@ -729,10 +516,10 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 
 ```bash
 # All services (prod)
-docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.prod.yml logs -f
 
 # Single service
-docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f api
+docker compose --env-file .env.production -f docker-compose.yml -f docker-compose.prod.yml logs -f api
 ```
 
 ### Database Connection Issues
@@ -740,12 +527,12 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f api
 If the API can't reach PostgreSQL, check:
 
 1. The `db` healthcheck is passing: `docker compose ps`
-2. `OVID_DB_PASSWORD` in `.env` matches what PostgreSQL was initialised with
-3. If the password was changed after first run, delete the volume: `docker compose down -v` (⚠️ destroys data)
+2. `OVID_DB_PASSWORD` in `.env.production` matches what PostgreSQL was initialized with
+3. If the password was changed after first run, rotate it in Postgres (`ALTER USER ovid WITH PASSWORD ...;`) or reset the volume (`docker compose down -v`, ⚠️ destroys data)
 
 ### Migration Failures
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm api alembic current
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm api alembic history
+docker exec ovid-prod-api alembic current
+docker exec ovid-prod-api alembic history
 ```

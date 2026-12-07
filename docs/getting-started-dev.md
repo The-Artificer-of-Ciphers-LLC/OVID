@@ -1,193 +1,93 @@
-# Getting Started — Developer Guide
+# How to set up a local OVID development environment
 
-Set up a complete OVID development environment with the API server, database, and ovid-client library.
+Follow these steps to set up a local development environment for the API server, `ovid-client`, Web UI, and ARM integration.
 
 ## Prerequisites
 
-- Python 3.9+ (3.12+ recommended)
-- [Docker](https://docs.docker.com/get-docker/) and Docker Compose
+- **Python 3.11+** (`3.12+` recommended)
+- **Node.js 24+** (for `web/`)
+- [Docker](https://docs.docker.com/get-docker/) and Docker Compose (`v2.0+`)
 - Git
 
 ## Repository Layout
 
 ```
 OVID/
-├── api/                    ← FastAPI server
-│   ├── app/                ← Application code (models, routes, auth, schemas)
-│   ├── alembic/            ← Database migrations
-│   ├── scripts/            ← Seed script
-│   └── tests/              ← API test suite (124 tests)
-├── ovid-client/            ← Python fingerprinting library + CLI
-│   ├── src/ovid/           ← Library source
-│   └── tests/              ← Client test suite (113 tests)
-├── tests/                  ← Cross-package E2E tests (4 tests)
-├── docs/                   ← Documentation
-├── docker-compose.yml      ← Local development stack
-└── .env.example            ← Environment variable template
+├── api/            ← FastAPI server, Alembic migrations, sync/dump scripts, tests
+├── ovid-client/    ← Python fingerprinting library, CLI (`ovid`), tests
+├── web/            ← Next.js 16 Web UI + Vitest tests
+├── arm/            ← ARM Docker shim + tests
+├── tests/          ← Cross-package E2E tests
+├── deploy/         ← Production Caddyfile, dump/backup scripts
+├── loadtest/       ← Locust load-test suite
+├── docs/           ← MkDocs documentation
+└── docker-compose.yml
 ```
 
-## Setup
-
-### 1. Clone the repository
+## 1. Clone and create a virtual environment
 
 ```bash
 git clone https://github.com/The-Artificer-of-Ciphers-LLC/OVID.git
 cd OVID
-```
-
-### 2. Create a Python virtual environment
-
-```bash
 python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-### 3. Install ovid-client in development mode
+## 2. Install Python and Node dependencies
 
 ```bash
-cd ovid-client
-pip install -e '.[dev]'
-cd ..
-```
-
-This installs the `ovid` CLI command and all development dependencies (pytest, etc.).
-
-### 4. Install API dependencies
-
-```bash
+cd ovid-client && pip install -e '.[dev]' && cd ..
 pip install -r api/requirements.txt
 pip install pytest httpx
+cd web && npm ci && cd ..
 ```
 
-### 5. Start the database (Docker)
+## 3. Start PostgreSQL and run migrations
 
 ```bash
 cp .env.example .env
 docker compose up -d db
-```
-
-### 6. Run database migrations
-
-```bash
-docker compose exec db psql -U ovid -c "SELECT 1"  # verify DB is up
+docker compose exec db psql -U ovid -c "SELECT 1"
 cd api
 DATABASE_URL=postgresql://ovid:ovidlocal@localhost:5432/ovid alembic upgrade head
 cd ..
 ```
 
-### 7. Start the API server (development mode)
+This creates all 18 database tables.
+
+## 4. Start the API server
 
 Either via Docker:
+
 ```bash
 docker compose up -d api
 ```
 
-Or directly (for debugging):
+Or directly for local debugging (`OVID_SECRET_KEY` must be at least 32 bytes):
+
 ```bash
 cd api
 DATABASE_URL=postgresql://ovid:ovidlocal@localhost:5432/ovid \
-OVID_SECRET_KEY=dev-secret-change-in-production \
+OVID_SECRET_KEY=dev-secret-change-in-production-32b \
 OVID_ENV=development \
 uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-## Running Tests
-
-### ovid-client tests (113 tests)
-
-```bash
-cd ovid-client
-python -m pytest tests/ -v
-```
-
-### API tests (124 tests)
-
-```bash
-cd api
-python -m pytest tests/ -v
-```
-
-Tests use an in-memory SQLite database — no Docker or PostgreSQL required.
-
-### E2E pipeline tests (4 tests)
-
-```bash
-PYTHONPATH=api python -m pytest tests/ -v
-```
-
-These tests prove the full fingerprint → submit → lookup round-trip across ovid-client and the API.
-
-### All tests at once
+## 5. Run the test suites
 
 ```bash
 cd ovid-client && python -m pytest tests/ -v && cd ..
 cd api && python -m pytest tests/ -v && cd ..
 PYTHONPATH=api python -m pytest tests/ -v
+PYTHONPATH=. python -m pytest arm/tests -v
+cd web && npx vitest run && cd ..
 ```
 
-## Using the CLI
+API tests use an in-memory SQLite database — no running PostgreSQL required.
 
-### Fingerprint a DVD
+## Related Documentation
 
-```bash
-# From a VIDEO_TS folder
-ovid fingerprint /path/to/VIDEO_TS
-
-# From an ISO image
-ovid fingerprint /path/to/movie.iso
-```
-
-### Look up a disc
-
-```bash
-# Against the local API
-ovid lookup dvd1-59863dd2519845852f991036aabe2a725fc5d751 --api-url http://localhost:8000
-```
-
-### Submit a disc (interactive wizard)
-
-```bash
-ovid submit /path/to/VIDEO_TS --api-url http://localhost:8000 --token YOUR_JWT
-```
-
-The submit wizard walks through: fingerprint → TMDB title search → pick release → edition/disc# → submit.
-
-## Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `OVID_ENV` | (required) | Must be exactly `development` or `production`. The API refuses to boot without it (`RuntimeError: Required environment variable OVID_ENV is not set`) or with any other value. `docker compose up -d api` already sets this via `docker-compose.yml`; only relevant if you run `uvicorn` directly, as in step 7 below. |
-| `DATABASE_URL` | (required) | PostgreSQL connection string |
-| `OVID_SECRET_KEY` | (required) | JWT signing key — any random string ≥32 chars |
-| `OVID_API_URL` | `http://localhost:8000` | API base URL for ovid-client |
-| `OVID_TOKEN` | (none) | JWT token for authenticated CLI operations |
-| `TMDB_API_KEY` | (none) | TMDB API key for movie search during submit |
-| `GITHUB_CLIENT_ID` | (none) | GitHub OAuth app client ID |
-| `GITHUB_CLIENT_SECRET` | (none) | GitHub OAuth app client secret |
-| `APPLE_CLIENT_ID` | (none) | Apple Sign-In service ID |
-| `APPLE_TEAM_ID` | (none) | Apple Developer team ID |
-| `APPLE_KEY_ID` | (none) | Apple Sign-In key ID |
-| `APPLE_PRIVATE_KEY` | (none) | Apple Sign-In private key (PEM) |
-
-OAuth providers are optional — the API starts without them and returns 501 for unconfigured provider endpoints.
-
-## Architecture
-
-```
-┌─────────────────┐     ┌────────────────┐     ┌──────────────┐
-│   ovid-client   │────▶│   FastAPI API   │────▶│  PostgreSQL  │
-│  (Python lib +  │     │  (port 8000)   │     │  (port 5432) │
-│   CLI)          │     └────────────────┘     └──────────────┘
-└─────────────────┘
-```
-
-- **ovid-client** reads DVD structure from folders/ISOs/drives, computes fingerprints, and communicates with the API via HTTP.
-- **FastAPI API** handles disc CRUD, search, and authentication. Uses SQLAlchemy ORM with Alembic migrations.
-- **PostgreSQL** stores all disc metadata, user accounts, and audit history across 9 tables.
-
-## Next Steps
-
-- [API Reference](api-reference.md) — detailed endpoint documentation
-- [CLI Reference](cli-reference.md) — full CLI command reference
-- [Fingerprint Spec](fingerprint-spec.md) — OVID-DVD-1 algorithm specification
-- [Docker Quick-Start](docker-quickstart.md) — fastest path to a running stack
+- [CLI Reference (`ovid-client`)](cli-reference.md) — CLI commands, flags, and `OVID_API_URL` (default `https://api.oviddb.org`)
+- [How to configure OAuth and authentication](auth-setup.md) — `OVID_ENV` and OAuth provider environment variables
+- [API Reference](api-reference.md) — REST endpoints and schemas
+- [Tutorial: Run OVID locally with Docker Compose](docker-quickstart.md)

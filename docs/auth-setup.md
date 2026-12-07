@@ -1,11 +1,11 @@
-# OAuth & Authentication Setup
+# How to configure OAuth and authentication
 
-This guide is the authoritative reference for configuring OVID's sign-in providers and the operational settings the OAuth subsystem depends on. It covers per-provider registration, the required environment variables, the mandatory `OVID_ENV` declaration, the Apple key-rotation runbook, and the IndieAuth opt-in.
+This guide shows you how to configure OVID's OAuth sign-in providers, `OVID_ENV`, Apple key rotation, and optional IndieAuth support.
 
-OVID supports four **headline** sign-in providers — **GitHub**, **Google**, **Apple**, and **Mastodon** — plus an optional, off-by-default **IndieAuth** provider. Every provider is feature-gated: OVID only activates a provider when its environment variables are present, so you can enable exactly the providers you want.
+OVID supports four **headline** sign-in providers — **GitHub**, **Google**, **Apple**, and **Mastodon** — plus opt-in **IndieAuth**. Every provider activates only when its environment variables are present.
 
 !!! danger "Breaking change on upgrade — `OVID_ENV` is now required"
-    Existing self-hosted instances **must** set the new `OVID_ENV` variable before the API will boot. See [The `OVID_ENV` requirement](#the-ovid_env-requirement-required) below. This is a deliberate, non-optional breaking change introduced to make the IndieAuth localhost bypass provably unreachable in production.
+    Existing self-hosted instances **must** set `OVID_ENV` (`development` or `production`) before the API will boot. This guarantees the IndieAuth localhost bypass is structurally unreachable in production.
 
 ---
 
@@ -42,7 +42,7 @@ All provider variables are read from the environment (via `.env` or your compose
 |----------|-----------|----------------------------|
 | GitHub | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Both |
 | Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Both |
-| Apple | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | **All four** — Apple activates only when every value is present |
+| Apple | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | **All four** — setting only a subset or an invalid PEM raises `RuntimeError` at boot |
 | Mastodon | *(none — dynamic per-instance registration)* | — |
 | IndieAuth | `OVID_ENABLE_INDIEAUTH` | Opt-in flag only |
 
@@ -63,16 +63,14 @@ Each provider's OAuth **redirect (callback) URI** is `{OVID_API_URL}/v1/auth/<pr
 
 In production, set `OVID_API_URL` to your public HTTPS URL (e.g. `https://api.oviddb.org`) so the redirect URIs you register with each provider match what OVID sends.
 
-!!! danger "`web_redirect_uri` hosts must be listed in `CORS_ORIGINS`"
+!!! danger "`web_redirect_uri` hosts must be listed in `CORS_ORIGINS` (except CLI loopback)"
     Every `*_login` endpoint accepts an optional `web_redirect_uri` query param so a
-    browser-based client can receive the OAuth JWT via a `302` redirect instead of a JSON
-    body. OVID validates that URL's **host** against the same `CORS_ORIGINS` allowlist used
-    for CORS — it does **not** accept an arbitrary host. This is fail-closed by design: if
-    `CORS_ORIGINS` is unset, empty, or `*`, **every** specific `web_redirect_uri` host is
-    rejected with `400 invalid_redirect_uri`, since the freshly-minted JWT would otherwise be
-    exfiltrated to an attacker-chosen origin (open redirect). Operators must add every origin
-    that legitimately supplies `web_redirect_uri` (e.g. your web frontend's origin) to
-    `CORS_ORIGINS` for this flow to work.
+    browser client can receive a single-use 60-second `?code=...` (never a raw JWT) and
+    exchange it via `POST /v1/auth/exchange` for an `HttpOnly` `ovid_session` cookie.
+    OVID validates that URL's **host** against `CORS_ORIGINS` (which defaults to
+    `http://localhost:3000` when unset) and unconditionally allows `http://127.0.0.1:<port>`
+    for the `ovid login` CLI listener. Any unlisted host or `*` wildcard rejects with
+    `400 invalid_redirect_uri`. Add your frontend origin(s) to `CORS_ORIGINS`.
 
 ---
 
@@ -124,7 +122,7 @@ Apple requires four coordinated values. Configure them in the [Apple Developer](
    APPLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
    ```
 
-`APPLE_PRIVATE_KEY` accepts either the PEM text directly or a base64-encoded PEM (OVID detects and decodes base64 automatically). Apple activates only when **all four** variables are set.
+`APPLE_PRIVATE_KEY` accepts either the PEM text directly or a base64-encoded PEM (OVID detects and decodes base64 automatically). Set **all four** variables together — configuring only a subset (or a malformed PEM) raises `RuntimeError` at boot.
 
 Apple's OAuth `client_secret` is itself a short-lived ES256 JWT that OVID **regenerates on every token exchange** (see the [Apple client-secret rotation](#apple-key-rotation-runbook) section) — you never store or manually rotate a client secret.
 
@@ -161,29 +159,11 @@ On the next token exchange, `generate_apple_client_secret()` rebuilds the client
 
 ## Mastodon SSRF posture and the `httpx` note
 
-### Why OVID hand-rolls Mastodon OAuth with `httpx` (not `Mastodon.py`)
+### SSRF validation & IP-pinning
 
-OVID's Mastodon integration is deliberately **hand-rolled with `httpx`** — the same async HTTP client used across the rest of the OVID codebase — rather than the community `Mastodon.py` package (which depends on `requests`). This is a conscious deviation from the original stack recommendation, made for HTTP-client consistency and to avoid pulling `requests` into a codebase that is otherwise `httpx`-native.
+`validate_mastodon_domain()` resolves the user-supplied Mastodon domain dual-stack (IPv4 + IPv6) via `socket.getaddrinfo()`, rejects private/loopback/link-local/multicast/reserved addresses, and returns a **pinned IP** (`(domain, pinned_ip)`). `get_or_register_client()` and the OAuth callback connect directly to `https://{pinned_ip}/...` with explicit `Host` and TLS `sni_hostname` headers and `follow_redirects=False`, preventing DNS-rebinding TOCTOU and open redirects.
 
-!!! warning "Do not 'fix' this back to Mastodon.py / requests"
-    This divergence is intentional and documented here precisely so a future contributor does not "correct" it back to `Mastodon.py`/`requests`. Keep Mastodon OAuth on `httpx`.
-
-### SSRF validation (AUTH-05)
-
-The user-supplied Mastodon instance domain is validated by `validate_mastodon_domain()` **before** any outbound request:
-
-- The domain is resolved with `socket.getaddrinfo()` — **dual-stack (IPv4 + IPv6)**, so an AAAA-only or dual-stack host pointing at a private/loopback IPv6 address cannot slip past an IPv4-only check.
-- **Every** resolved address is rejected if it is private, loopback, link-local, multicast, or reserved (`ipaddress.ip_address(...).is_private / is_loopback / is_link_local / is_multicast / is_reserved`).
-- The outbound `httpx` calls do **not** follow redirects (httpx's default `follow_redirects=False` is preserved), so a Mastodon endpoint cannot 302-redirect OVID to a private address.
-
-### Known limitation / accepted residual: DNS-rebinding TOCTOU (T-06-05d)
-
-!!! warning "Accepted residual risk for v0.2.0 — DNS rebinding"
-    `validate_mastodon_domain()` performs a **validate-then-connect** flow: it resolves the domain once to validate the address family and IP range, and the subsequent `httpx` request in `get_or_register_client()` independently resolves DNS again when it connects. Because the host is resolved **twice**, a DNS-rebinding attacker who controls the authoritative DNS for a domain could return a public IP during validation and then a private/internal IP for the real outbound request, bypassing the check.
-
-    Full closure requires **IP-pinning** the validated address for the lifetime of the outbound request (e.g. a custom `httpx` transport, or a scoped `socket.getaddrinfo` override that returns only the validated address). This is a well-understood, dependency-free pattern, but it is **deferred to a later milestone**. For v0.2.0, the dual-stack validation plus the no-redirect-following posture above are the enforced mitigations, and this DNS-rebinding TOCTOU window is a **knowingly accepted residual risk**, recorded here so it is visible to operators rather than silently dropped.
-
-    Operators concerned about SSRF from user-supplied Mastodon domains should run the API behind egress network controls (e.g. blocking outbound traffic to internal IP ranges at the firewall/proxy layer) as defense in depth until IP-pinning lands.
+(OVID uses `httpx` directly for Mastodon OAuth to match the rest of the async API stack rather than pulling `requests` via `Mastodon.py`.)
 
 ---
 

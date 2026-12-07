@@ -1,17 +1,17 @@
-# Governance Model
+# About OVID Governance
 
 OVID is an open-source, community-governed infrastructure project.
 
 ## Licensing & Stewardship
 
-- **Software**: Licensed under `AGPL-3.0-or-later` (`LICENSE`), ensuring self-hosted improvements remain open to the community.
-- **Catalog Data**: All disc metadata is dedicated to the public domain under **CC0 1.0 Universal** (`docs/data-license.md`).
+- **Software**: Licensed under `AGPL-3.0-or-later` ([LICENSE](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/blob/main/LICENSE)), ensuring self-hosted improvements remain open to the community.
+- **Catalog Data**: All disc metadata is dedicated to the public domain under **CC0 1.0 Universal** ([Data Licensing](data-license.md)).
 
 ## Roles & Decision Making
 
-- **Contributors**: Authenticated users who submit, edit, and flag disc entries.
-- **Trusted / Editors**: Long-standing contributors authorized to resolve disputes (`/disputes`) with full audit trails in `disc_edits`.
-- **Maintainers / Admins**: Oversee core architecture (via ADRs in `docs/adr/`), releases, and canonical server operations (`oviddb.org`).
+- **`contributor`**: Authenticated users who submit, edit, and flag disc entries.
+- **`trusted` / `editor`**: Long-standing contributors authorized to resolve disputes (`/disputes`) with full audit trails in `disc_edits`.
+- **`admin`**: Maintainers overseeing core architecture (via ADRs), releases, and canonical server operations (`oviddb.org`).
 
 ## Architectural Changes
 

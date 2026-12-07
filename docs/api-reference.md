@@ -1,508 +1,267 @@
 # OVID API Reference
 
-**Base URL:** `http://localhost:8000` (development) / `https://api.oviddb.org` (production)
-**Version:** v1
-**Format:** All responses are JSON. All responses include an `X-Request-ID` header.
+Base URL: `https://api.oviddb.org` (local development: `http://localhost:8000`).
+
+Interactive OpenAPI schemas are served at `/docs` (Swagger UI) and `/redoc` (ReDoc). Every response includes an `X-Request-ID` header.
 
 ---
 
 ## Authentication
 
-**Read endpoints** (GET) are unauthenticated — no token needed.
+Endpoints that mutate state (`POST`, `PATCH`, `DELETE`) and account-inspection endpoints (`GET /v1/auth/me`, `GET /v1/auth/providers`) accept either:
 
-**Write endpoints** (POST) require a Bearer token in the `Authorization` header:
+1. **Bearer JWT** (`Authorization: Bearer <jwt>`) — used by `ovid-client` and API consumers.
+2. **`HttpOnly` session cookie** (`ovid_session`) — set by `POST /v1/auth/exchange` for browser clients.
 
-```
-Authorization: Bearer <jwt_token>
-```
+Tokens are signed with `HS384` (accepting `HS256` during transition) and expire after `OVID_JWT_EXPIRY_DAYS` days (default: `30`).
 
-Tokens are obtained via OAuth login flows (GitHub, Apple Sign-In, or IndieAuth).
+OVID supports four headline OAuth providers — **GitHub**, **Google**, **Apple**, and **Mastodon** — plus opt-in **IndieAuth** (returns `404` unless `OVID_ENABLE_INDIEAUTH=1|true|yes`). Web OAuth callbacks redirect to `web_redirect_uri` with a single-use 60-second `?code=...` (never a raw JWT) or `?error=email_conflict&pending_link_id=...` when confirm-gated account merging is required.
 
 ---
 
-## Endpoints
+## Health
 
-### Health Check
+### `GET /health`
 
-```
-GET /health
-```
+Returns `200 OK`:
 
-Returns server liveness status.
-
-**Response 200:**
 ```json
-{
-  "status": "ok"
-}
+{"status": "ok"}
 ```
 
 ---
 
-### Look Up Disc by Fingerprint
+## Discs (`/v1/disc`)
 
-```
-GET /v1/disc/{fingerprint}
-```
+### `GET /v1/disc/{fingerprint}`
 
-Returns full disc metadata including release info, titles, and tracks. The path value can be a Primary Fingerprint or a Lookup Alias. The response `fingerprint` is always the disc's Primary Fingerprint.
+Look up a disc by primary fingerprint or any registered alias (`dvd1-*`, `dvdread1-*`, `bd1-aacs-*`, `bd2-*`, `uhd1-aacs-*`, `uhd2-*`).
 
-**Path parameters:**
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `fingerprint` | string | Primary Fingerprint or Lookup Alias (e.g. `dvd1-a3f92c...` or `dvdread1-...`) |
-
-**Response 200 — disc found:**
+**Responses:** `200 OK` (`DiscLookupResponse`) | `404 Not Found` (`not_found`) | `422 Unprocessable Entity` (`invalid_fingerprint`).
 
 ```json
 {
-  "request_id": "550e8400-e29b-41d4-a716-446655440000",
-  "fingerprint": "dvd1-a3f92c1b4e8d7f6a2c9e0b1d3f5a8c2e4f6b8d0a",
+  "request_id": "req_...",
+  "fingerprint": "dvdread1-...",
   "format": "DVD",
+  "region_code": "1",
+  "disc_label": "THE_MATRIX",
   "status": "verified",
   "confidence": "high",
-  "region_code": "1",
-  "upc": null,
-  "edition_name": "Special Edition",
-  "disc_number": 1,
-  "total_discs": 2,
+  "submitted_by": "uuid",
+  "verified_by": "uuid",
+  "fingerprint_aliases": [
+    {"fingerprint": "dvd1-...", "method": "ovid-dvd-1", "is_primary": false}
+  ],
+  "disc_set": {
+    "id": "uuid",
+    "edition_name": "2-Disc Special Edition",
+    "total_discs": 2,
+    "disc_number": 1,
+    "siblings": [{"fingerprint": "...", "disc_number": 2, "format": "DVD", "status": "verified"}]
+  },
   "release": {
-    "title": "The Lord of the Rings: The Fellowship of the Ring",
-    "year": 2001,
+    "id": "uuid",
+    "title": "The Matrix",
+    "year": 1999,
     "content_type": "movie",
-    "tmdb_id": 120,
-    "imdb_id": "tt0120737"
+    "tmdb_id": 603,
+    "imdb_id": "tt0133093",
+    "upc": "085391773725",
+    "edition_name": "Widescreen",
+    "disc_number": 1,
+    "total_discs": 1,
+    "original_language": "en"
   },
   "titles": [
     {
       "title_index": 1,
       "title_type": "main_feature",
-      "duration_secs": 10800,
-      "chapter_count": 43,
+      "duration_secs": 8178,
+      "chapter_count": 36,
+      "is_main_feature": true,
+      "display_name": "The Matrix",
       "audio_tracks": [
-        {
-          "track_index": 1,
-          "language_code": "en",
-          "codec": "AC3",
-          "channels": 6
-        }
+        {"index": 0, "language": "en", "codec": "ac3", "channels": 6, "is_default": true}
       ],
       "subtitle_tracks": [
-        {
-          "track_index": 1,
-          "language_code": "en",
-          "codec": null
-        }
-      ]
-    }
-  ]
-}
-```
-
-**Confidence values:**
-
-| Value | Meaning |
-|-------|---------|
-| `high` | Verified by 2+ contributors |
-| `medium` | Single unverified submission |
-
-**Response 404 — not found:**
-
-```json
-{
-  "request_id": "550e8400-...",
-  "error": "not_found",
-  "message": "No disc with fingerprint 'dvd1-a3f92c...'"
-}
-```
-
----
-
-### Submit a New Disc
-
-```
-POST /v1/disc
-Authorization: Bearer <token>
-Content-Type: application/json
-```
-
-Creates a new disc entry with release metadata, titles, and tracks in a single transaction.
-
-**Request body:**
-
-```json
-{
-  "fingerprint": "dvd1-a3f92c1b4e8d7f6a2c9e0b1d3f5a8c2e4f6b8d0a",
-  "fingerprint_aliases": ["dvdread1-7d83f1..."],
-  "format": "DVD",
-  "region_code": "1",
-  "edition_name": "Special Edition",
-  "disc_number": 1,
-  "total_discs": 2,
-  "release": {
-    "title": "The Lord of the Rings: The Fellowship of the Ring",
-    "year": 2001,
-    "content_type": "movie",
-    "tmdb_id": 120,
-    "imdb_id": "tt0120737"
-  },
-  "titles": [
-    {
-      "title_index": 1,
-      "title_type": "main_feature",
-      "duration_secs": 10800,
-      "chapter_count": 43,
-      "audio_tracks": [
-        {
-          "track_index": 1,
-          "language_code": "en",
-          "codec": "AC3",
-          "channels": 6
-        }
+        {"index": 0, "language": "en", "codec": "vobsub", "channels": null, "is_default": false}
       ],
-      "subtitle_tracks": [
-        {
-          "track_index": 1,
-          "language_code": "en"
-        }
+      "chapters": [
+        {"chapter_index": 1, "start_secs": 0, "name": "Logos / Main Title"}
       ]
     }
-  ]
+  ],
+  "conflict_data": null
 }
 ```
 
-**Selected fields:**
+- **Confidence mapping:** `verified` → `high`; `unverified` or `disputed` → `medium`; `pending_identification` or `rejected` → `low`.
+- **Anti-echo redaction:** When `status == "unverified"`, `titles` is returned as `[]` until a second contributor confirms the structure via `POST /v1/disc`.
 
-| Field | Type | Constraints |
-|-------|------|-------------|
-| `fingerprint` | string | Non-empty Primary Fingerprint for new records |
-| `fingerprint_aliases` | array of strings | Optional; non-empty Lookup Alias values |
-| `format` | string | Non-empty |
-| `release.title` | string | Non-empty |
-| `release.content_type` | string | Non-empty |
-| `titles` | array | At least one title |
+### `POST /v1/disc` *(Authenticated)*
 
-**Response 201 — created:**
+Submit a new disc, attach metadata to a `pending_identification` disc, confirm an `unverified` disc (auto-promoting to `verified` on structural + release match), or flag a structural/release mismatch as `disputed`.
 
-```json
-{
-  "request_id": "550e8400-...",
-  "fingerprint": "dvd1-a3f92c...",
-  "status": "unverified",
-  "message": "Disc submitted successfully"
-}
-```
+- **Server primary selection:** When `fingerprint_aliases` includes `dvdread1-*` alongside `dvd1-*`, the server promotes `dvdread1-*` to primary on new disc creation.
+- **Request fields:** `fingerprint` (required), `format` (required), `region_code`, `disc_label`, `upc`, `disc_set_id`, `fingerprint_aliases[]`, `release` (`title` required min 1 char, `year`, `content_type`, `tmdb_id`, `imdb_id`, `edition_name`, `disc_number`, `total_discs`, `original_language`), `titles[]` (optional; each with `title_index`, `title_type`, `duration_secs`, `chapter_count`, `is_main_feature`, `display_name`, `audio_tracks[]`, `subtitle_tracks[]`, `chapters[]`).
+- **Responses:**
+  - `201 Created`: new disc created (`status: "unverified"`).
+  - `200 OK`: existing disc updated/verified/disputed (`verified`, `disputed`, or `unverified` after identifying `pending_identification`).
+  - `400 Bad Request`: `invalid_submission` or `validation_error` (>999 or duplicate chapter indices).
+  - `404 Not Found`: referenced `disc_set_id` not found.
+  - `409 Conflict`: `identity_conflict` (aliases point to different discs).
+  - `422 Unprocessable Entity`: schema failure or `disc_number > total_discs`.
+  - `429 Too Many Requests`: confirmation cooldown (`{"error": "...", "retry_after": 3600}`) or rate limit.
 
-**Response 401 — unauthenticated:**
+### `POST /v1/disc/register` *(Authenticated)*
 
-```json
-{
-  "request_id": "550e8400-...",
-  "error": "missing_token",
-  "message": "Authorization header required"
-}
-```
+Register an untitled disc fingerprint (`status: "pending_identification"`, no `release`). Used by ARM and `ovid scan` when no title is available.
 
-**Response 409 — duplicate submission by the same user:**
+- **Body:** `{ "fingerprint": "...", "format": "DVD", "disc_label": "...", "fingerprint_aliases": [] }`.
+- **Responses:** `201 Created` (`DiscSubmitResponse`) | `409 Conflict` (fingerprint already exists or `identity_conflict`).
 
-Returned only when the fingerprint already exists **and the same
-authenticated user already submitted it**. A *different* user re-submitting
-an existing fingerprint does not get a 409 for the duplicate alone — the
-server instead evaluates the resubmission for auto-verification or dispute
-(see [Confirming an Existing Disc](#confirming-an-existing-disc) below).
+### `PATCH /v1/disc/{fingerprint}` *(Authenticated)*
 
-```json
-{
-  "request_id": "550e8400-...",
-  "error": "conflict",
-  "message": "Disc already submitted by this user"
-}
-```
+Update release metadata (`title`, `year`, `content_type`, `tmdb_id`, `imdb_id`, `upc`, `edition_name`, `original_language`, `disc_label`, `region_code`) or title chapters (`chapters[]`). Records `disc_edits` audit entries.
 
-**Response 409 — identity conflict:**
+- **Responses:** `200 OK` (`DiscLookupResponse`) | `404 Not Found` | `422 Unprocessable Entity`.
 
-```json
-{
-  "request_id": "550e8400-...",
-  "error": "identity_conflict",
-  "message": "Disc Identity 'dvdread1-...' already resolves to another disc"
-}
-```
+### `POST /v1/disc/{fingerprint}/dispute` *(Authenticated)*
+
+Explicitly flag a disc (`verified` or `unverified`) as `disputed` with a reason and optional proposed changes.
+
+- **Body:** `{ "reason": "...", "proposed_changes": { ... } }`.
+- **Responses:** `200 OK` | `404 Not Found` | `409 Conflict` (invalid state).
+
+### `GET /v1/disc/disputed`
+
+Paginated list of disputed discs (`?limit=50&offset=0`). Returns `DisputedDiscsResponse`.
+
+### `POST /v1/disc/{fingerprint}/resolve` *(Authenticated, role `trusted` | `editor` | `admin`)*
+
+Resolve a `disputed` disc (`action`: `"accept"` → `verified`, or `"reject"` → `unverified`) with optional `reason`.
+
+- **Responses:** `200 OK` | `403 Forbidden` (`insufficient_trust`) | `404 Not Found` | `409 Conflict` (`invalid_state`).
+
+### `GET /v1/disc/{fingerprint}/edits`
+
+Audit log of edits on a disc (`DiscEditsListResponse`), including `edit_type`, `field_changed`, `old_value`, `new_value`, `edit_note`, `created_at`, `user_id`, `username`, and `display_name`.
+
+### `GET /v1/disc/upc/{upc}`
+
+Look up discs sharing a UPC/EAN barcode (`UpcLookupResponse`).
 
 ---
 
-### Confirming an Existing Disc
+## Sets (`/v1/set`)
 
-There is no standalone verify endpoint. A disc is promoted from `unverified` to
-`verified` when a **second, distinct contributor** re-submits the same disc
-through `POST /v1/disc` (see above) — the server independently recomputes the
-disc's structure from their submission and compares it against the withheld
-stored structure. This is proof-of-possession re-submission, not a bodyless
-verify call; see [Contributing](contributing.md#2-confirm-existing-discs).
+### `POST /v1/set` *(Authenticated)*
 
-A confirmation attempt may also fail closed:
+Create a multi-disc set (`release_id`, `edition_name`, `total_discs`). Returns `201 Created` | `404 Not Found` | `422 Unprocessable Entity`.
 
-**Response 429 — confirmation cooldown active:**
+### `GET /v1/set?q=&page=1`
 
-```json
-{
-  "request_id": "550e8400-...",
-  "error": "rate_limited",
-  "message": "Confirmation cooldown active"
-}
-```
+Search sets by release title or edition name. Returns `200 OK` | `400 Bad Request`.
 
-Includes a `Retry-After` header (seconds). This is a per-account Postgres-backed
-cooldown floor on confirmation actions — distinct from the general API rate
-limiter (see [Rate Limiting Notes](#rate-limiting-notes) below).
+### `GET /v1/set/{set_id}`
 
-**Response 403 — insufficient trust signal:**
+Fetch a set and its member disc summaries (unverified discs keep structural fields redacted). Returns `200 OK` | `404 Not Found` | `422 Unprocessable Entity`.
 
-```json
-{
-  "request_id": "550e8400-...",
-  "error": "insufficient_trust",
-  "message": "Confirmation rejected by anti-Sybil weighting"
-}
-```
+### `PATCH /v1/set/{set_id}` *(Authenticated)*
 
-**Response 404 — not found:**
-
-```json
-{
-  "request_id": "550e8400-...",
-  "error": "not_found",
-  "message": "No disc with fingerprint 'dvd1-a3f92c...'"
-}
-```
+Update `edition_name` or `total_discs` on a set. Returns `200 OK` | `404 Not Found` | `422 Unprocessable Entity`.
 
 ---
 
-### Search Releases
+## Search (`/v1/search`)
 
-```
-GET /v1/search?q={query}&type={type}&year={year}&page={page}
-```
+### `GET /v1/search?q=&type=&year=&page=1`
 
-Search releases by title with optional filters. Returns paginated results.
+Search releases and their attached disc summaries.
 
-**Query parameters:**
-
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `q` | Yes | — | Search query (case-insensitive title match) |
-| `type` | No | (all) | Filter by content type: `movie`, `tv_series`, `special` |
-| `year` | No | (all) | Filter by release year |
-| `page` | No | `1` | Page number (20 results per page) |
-
-**Response 200:**
+**Response (`200 OK`, `SearchResponse`):**
 
 ```json
 {
-  "request_id": "550e8400-...",
-  "query": "matrix",
-  "page": 1,
-  "total": 3,
+  "request_id": "req_...",
   "results": [
     {
+      "id": "uuid",
       "title": "The Matrix",
       "year": 1999,
       "content_type": "movie",
       "tmdb_id": 603,
-      "imdb_id": "tt0133093",
-      "disc_count": 2
+      "disc_count": 1,
+      "discs": [
+        {
+          "fingerprint": "dvdread1-...",
+          "format": "DVD",
+          "edition_name": "Widescreen",
+          "disc_number": 1,
+          "status": "verified"
+        }
+      ]
     }
-  ]
-}
-```
-
-**Response 400 — missing query:**
-
-```json
-{
-  "request_id": "550e8400-...",
-  "error": "bad_request",
-  "message": "Query parameter 'q' is required"
+  ],
+  "page": 1,
+  "total_pages": 1,
+  "total_results": 1
 }
 ```
 
 ---
 
-## Authentication Endpoints
+## Auth (`/v1/auth`)
 
-### GitHub OAuth
-
-```
-GET /v1/auth/github/login          → Redirects to GitHub authorization
-GET /v1/auth/github/callback       → Handles GitHub callback, returns JWT
-```
-
-### Google OAuth
-
-```
-GET /v1/auth/google/login          → Redirects to Google authorization
-GET /v1/auth/google/callback       → Handles Google callback, returns JWT
-```
-
-### Apple Sign-In
-
-```
-GET /v1/auth/apple/login           → Redirects to Apple authorization
-POST /v1/auth/apple/callback       → Handles Apple callback, returns JWT
-```
-
-### Mastodon
-
-```
-GET /v1/auth/mastodon/login?domain=<instance>  → Registers/looks up the instance client, redirects to authorization
-GET /v1/auth/mastodon/callback                 → Handles Mastodon callback, returns JWT
-```
-
-The `domain` query parameter (the user's Mastodon instance host, e.g. `mastodon.social`) is required; the server dynamically registers an OAuth client per instance on first use.
-
-### IndieAuth
-
-```
-GET /v1/auth/indieauth/login?url=  → Discovers endpoints, redirects to authorization
-GET /v1/auth/indieauth/callback    → Handles IndieAuth callback, returns JWT
-```
-
-All `/login` endpoints above additionally accept two optional query parameters: `web_redirect_uri` (redirect target with `?token=` appended on success) and `pending_link_id` (see [Account linking](#account-linking-verified-email-merge) below).
-
-### Account linking — verified-email merge
-
-When a user authenticates via a provider whose verified email matches an existing account's verified email, the callback returns a merge offer rather than attaching the provider automatically.
-
-**Response 409 — email conflict (merge offer):**
-
-```json
-{
-  "error": "email_conflict",
-  "pending_link_id": "<uuid>"
-}
-```
-
-Nothing is linked at this point. The internal id of the existing account is deliberately omitted from the response to prevent user/email enumeration.
-
-**Completing the merge**
-
-There is no dedicated confirm endpoint. The offer is completed by re-authenticating through a provider already linked to the existing account, passing the offer id as a query parameter:
-
-```
-GET /v1/auth/<already-linked-provider>/login?pending_link_id=<uuid>
-```
-
-On that provider's callback, the server verifies the re-authentication resolves to the same existing account, consumes the pending link (single-use, TTL-bounded), and links the new provider to the account.
-
-**Response 400 — merge re-authentication resolves to a different user:**
-
-```json
-{
-  "error": "merge_reauth_required",
-  "reason": "Re-authenticate through an already-linked provider to complete the merge"
-}
-```
-
-**Response 409 — pending link invalid, expired, or already consumed:**
-
-```json
-{
-  "error": "pending_link_invalid",
-  "reason": "The merge request is invalid, expired, or already used"
-}
-```
-
-**Response 400 — provider identity already linked to another account:**
-
-```json
-{
-  "error": "already_linked",
-  "reason": "Provider is linked to another account"
-}
-```
-
-If the new provider's email is unverified, or does not match an existing account's verified email, no offer is made; the callback proceeds as an ordinary new-account sign-up.
-
-For the operator-facing walkthrough of provider setup and account linking, see [`auth-setup.md`](auth-setup.md).
-
-### Current User
-
-```
-GET /v1/auth/me
-Authorization: Bearer <token>
-```
-
-Returns the authenticated user's profile.
-
-**Response 200:**
-
-```json
-{
-  "id": "uuid-here",
-  "email": "user@example.com",
-  "display_name": "Jane Doe",
-  "role": "contributor",
-  "created_at": "2026-04-01T12:00:00Z"
-}
-```
+| Method & Path | Auth | Purpose |
+|---|---|---|
+| `GET /v1/auth/{provider}/login` | Public | Start OAuth (`github`, `google`, `apple`; accepts `web_redirect_uri` and `link_token`) |
+| `GET /v1/auth/{provider}/callback` | Public | OAuth callback (`apple` accepts both `POST` `form_post` and `GET`); redirects with `?code=` or `?error=email_conflict&pending_link_id=` |
+| `GET /v1/auth/mastodon/login` | Public | Start Mastodon OAuth (`?domain=...`, optional `web_redirect_uri`) |
+| `GET /v1/auth/mastodon/callback` | Public | Mastodon OAuth callback |
+| `GET /v1/auth/indieauth/login` | Public | Start IndieAuth (`?me=...`; `404` unless `OVID_ENABLE_INDIEAUTH` enabled) |
+| `GET /v1/auth/indieauth/callback` | Public | IndieAuth PKCE callback (`404` unless enabled) |
+| `POST /v1/auth/exchange` | Public | Exchange single-use `?code=` JSON `{ "code": "..." }` for `{ "token", "user" }` and set `HttpOnly` `ovid_session` cookie |
+| `POST /v1/auth/logout` | Public | Clear `ovid_session` cookie |
+| `GET /v1/auth/pending-link/{pending_link_id}` | Public | Check whether a pending confirm-gated merge ID is valid (`200 {"valid": true}` or `404`) |
+| `GET /v1/auth/me` | Auth | Return `{ "id", "username", "display_name", "role", "email_verified" }` |
+| `GET /v1/auth/providers` | Auth | Return `{ "providers": [...] }` linked to the current user |
+| `POST /v1/auth/link/{provider}` | Auth | Start confirm-gated provider link (`github`, `google`, `apple`; `mode=json` returns `{ "redirect_url" }`, otherwise `302`; `mastodon`/`indieauth` return `400 link_requires_domain`) |
+| `DELETE /v1/auth/unlink/{provider}` | Auth | Unlink a provider (`400 cannot_unlink_last` if only one remains) |
 
 ---
 
-## Error Response Format
+## Sync (`/v1/sync`)
 
-All error responses use a consistent shape:
+Mirror sync endpoints are normatively specified in [Sync Protocol v1](sync-spec.md):
 
-```json
-{
-  "request_id": "uuid",
-  "error": "error_code",
-  "message": "Human-readable description"
-}
-```
-
-**Error codes:**
-
-| HTTP | Code | Description |
-|------|------|-------------|
-| 400 | `bad_request` | Required query parameter missing |
-| 400 | `invalid_url` | Invalid IndieAuth URL |
-| 401 | `missing_token` | No Authorization header |
-| 401 | `invalid_token` | Token malformed or signature invalid |
-| 401 | `expired_token` | Token has expired |
-| 404 | `not_found` | No disc matches the fingerprint |
-| 409 | `conflict` | Same user re-submitting a disc they already submitted |
-| 422 | (Pydantic) | Request body validation failure |
-| 501 | `not_configured` | OAuth provider not configured |
-| 502 | `provider_error` | Upstream OAuth provider error |
+- `GET /v1/sync/head` — current `protocol_version`, `head_seq`, and `last_updated`.
+- `GET /v1/sync/diff?since={seq}&limit={n}` — incremental `SyncDiffRecord` stream.
+- `GET /v1/sync/snapshot` — metadata (`url`, `sha256`, `snapshot_seq`, `record_count`, `generated_at`, `size_bytes`) pointing to `https://snapshots.oviddb.org/` (`404` until first snapshot).
 
 ---
 
-## Rate Limiting Notes
+## Error Envelopes
 
-OVID has two independent throttling mechanisms — they are not redundant and
-serve different purposes:
+OVID returns JSON errors in one of three shapes depending on the layer:
 
-- **Confirmation cooldown** (this endpoint, `POST /v1/disc` re-submission
-  path) — a permanent, Postgres-backed, per-account cap on confirmation
-  actions. It is part of the anti-Sybil trust model, not general API-abuse
-  protection, and holds regardless of how many gunicorn workers are running.
-- **General API rate limiter** — a separate `slowapi`-based limiter across all
-  endpoints, backed by Redis in multi-worker deployments (see
-  [privacy policy](privacy.md#confirmation-cooldown-vs-general-api-rate-limiting)
-  for the full note).
+1. **Application handlers (disc/set/search):** `{ "request_id": "...", "error": "<code>", "message": "..." }`
+2. **Auth & Sync FastAPI `HTTPException`s:** `{ "detail": "..." }`
+3. **Mirror read-only middleware (`OVID_MODE=mirror`):** HTTP `405` `{ "error": "mirror_mode", "message": "..." }`
+
+Common status codes: `400` (`invalid_submission`, `validation_error`, `link_requires_domain`, `cannot_unlink_last`), `401` (`unauthorized`), `403` (`forbidden`, `insufficient_trust`), `404` (`not_found`), `405` (`mirror_mode`), `409` (`identity_conflict`, `invalid_state`, `email_conflict`, `pending_link_invalid`), `422` (Pydantic validation), `429` (`rate_limited`), `501` (provider not configured), `504` (`gateway_timeout`).
 
 ---
 
-## Request Tracing
+## Rate Limits & Anti-Sybil Cooldowns
 
-Every response includes an `X-Request-ID` header containing a UUID v4. Include this in bug reports for server-side log correlation.
+| Scope | Default Limit | Env Override / Fallback |
+|---|---|---|
+| Anonymous reads | `100/minute` | `OVID_UNAUTH_LIMIT` |
+| Authenticated reads | `500/minute` | `OVID_AUTH_LIMIT` |
+| Authenticated writes (`POST`/`PATCH`/`DELETE`) | `20/minute;300/hour` | `OVID_AUTH_WRITE_LIMIT` |
+| Redis-outage in-memory fallback | `60/minute` | Automatic fail-open |
+| Per-IP disc confirmation cooldown | `5/hour`, `20/day` | PostgreSQL `disc_edits` IP-hash check |
 
----
-
-## OpenAPI / Swagger
-
-When running locally, auto-generated interactive API documentation is available at:
-
-- **Swagger UI:** [http://localhost:8000/docs](http://localhost:8000/docs)
-- **ReDoc:** [http://localhost:8000/redoc](http://localhost:8000/redoc)
+See [Privacy Policy](privacy.md) for how IP prefixes are HMAC-hashed for anti-Sybil cooldowns.

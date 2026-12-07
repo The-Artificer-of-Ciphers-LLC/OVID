@@ -1,109 +1,17 @@
-# ARM Integration Guide
+# How to integrate OVID with ARM
 
-Integrate [OVID](https://oviddb.org) into [ARM (Automatic Ripping Machine)](https://github.com/automatic-ripping-machine/automatic-ripping-machine) for accurate, disc-level metadata identification. OVID provides a fingerprint-based lookup that identifies the exact disc pressing — not just the movie title — giving ARM the correct title, edition, track layout, and region information in a single API call.
-
----
-
-## What OVID Provides vs. TMDB / OMDb
-
-| Capability | OVID | TMDB / OMDb |
-|-----------|------|-------------|
-| Identifies **exact disc pressing** | ✅ | ❌ |
-| Distinguishes editions (Theatrical, Director's Cut, etc.) | ✅ | ❌ |
-| Provides track layout (titles, chapters, audio streams) | ✅ | ❌ |
-| Region and disc format metadata | ✅ | ❌ |
-| Works offline with a local mirror | ✅ | ❌ |
-| Movie title and year | ✅ | ✅ |
-| Cast, crew, posters, plot summary | ❌ | ✅ |
-
-**OVID and TMDB are complementary.** OVID identifies *which disc* is in the drive and provides ripping-relevant metadata (track layout, edition, region). TMDB provides *movie-level* metadata (cast, plot, artwork). ARM can query OVID first for disc identification, then enrich with TMDB data for media server libraries.
+Integrate [OVID](https://oviddb.org) into [ARM (Automatic Ripping Machine)](https://github.com/automatic-ripping-machine/automatic-ripping-machine) using the Docker shim (`arm/identify.py` + `arm/identify_ovid.py` + `docker-compose.arm.yml`). OVID provides a deterministic disc-pressing lookup (title, edition, track layout, region) with a hard 5-second non-blocking fallback to ARM's existing TMDB/OMDb pipeline.
 
 ---
 
-## Configuration
+## How the Shim Works
 
-Add the following environment variables to your ARM configuration (typically `arm.yaml` or your environment file):
+1. **Fingerprint the disc:** `arm/identify_ovid.py` uses `Disc.from_path()` for DVDs (`dvdread1-*` primary when `libdvdread` is available, `dvd1-*` alias/fallback) and `BDDisc.from_path()` for Blu-ray / 4K UHD (`bd2-*`/`uhd2-*` primary with `bd1-aacs-*`/`uhd1-aacs-*` AACS alias).
+2. **Look up (`GET /v1/disc/{fingerprint}`):** Queries the OVID API with a hard **5-second timeout** in `arm/identify_ovid.py` (never raises on network/API errors).
+3. **Auto-register misses (`POST /v1/disc/register`):** When `OVID_API_TOKEN` is set and a disc is not yet in OVID, registers the fingerprint as `pending_identification`.
+4. **Fallback:** On miss, low confidence, or timeout, `arm/identify.py` delegates cleanly to ARM's original `identify_original.py`.
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `OVID_ENABLED` | Yes | `false` | Set to `true` to enable OVID lookups |
-| `OVID_API_URL` | No | `https://api.oviddb.org` | OVID API endpoint for disc lookups |
-| `OVID_MIRROR_URL` | No | *(none)* | If set, used instead of `OVID_API_URL` — for local mirror setups |
-
-### Minimal configuration (public API)
-
-```yaml
-# arm.yaml
-OVID_ENABLED: true
-```
-
-This uses the public OVID API at `https://api.oviddb.org`. No API key is required — disc lookups are free and unauthenticated.
-
-### Local mirror configuration
-
-```yaml
-# arm.yaml
-OVID_ENABLED: true
-OVID_API_URL: http://192.168.1.50:8000
-```
-
-Replace `192.168.1.50` with the IP address of your OVID mirror server. See the [Self-Hosting Guide](self-hosting.md) to set up a local mirror.
-
----
-
-## Integration Code Sample
-
-ARM's `identify.py` module can be extended with an OVID provider. The following code shows how OVID fits into ARM's metadata lookup chain:
-
-```python
-# In ARM's metadata lookup chain (identify.py):
-def identify_disc(drive_path, settings):
-    # 1. Try OVID first (disc-level fingerprint)
-    if settings.get("OVID_ENABLED"):
-        from ovid import Disc, OVIDClient
-
-        # Use mirror URL if configured, otherwise the public API
-        base_url = settings.get(
-            "OVID_MIRROR_URL",
-            settings.get("OVID_API_URL", "https://api.oviddb.org"),
-        )
-
-        disc = Disc.from_path(drive_path)
-        client = OVIDClient(base_url=base_url)
-        result = client.lookup(disc.fingerprint)
-
-        if result and result.confidence in ("high", "medium"):
-            return build_arm_job_from_ovid(result)
-
-    # 2. Fall back to existing TMDB/OMDb lookup
-    return identify_via_tmdb(drive_path, settings)
-```
-
-### How it works
-
-1. **Fingerprint the disc** — `Disc.from_path()` reads the disc structure (IFO files for DVD, AACS certificate hash for Blu-ray) and computes a unique fingerprint.
-2. **Look up the fingerprint** — `OVIDClient.lookup()` sends a `GET /v1/disc/{fingerprint}` request to the OVID API (public or local mirror).
-3. **Check confidence** — OVID returns a confidence level based on how many independent contributors have verified the disc. High/medium confidence means at least one verification.
-4. **Build the ARM job** — If OVID returns a match, use the disc metadata (title, edition, tracks) to build the ARM ripping job.
-5. **Fall back** — If OVID doesn't have the disc or confidence is low, ARM falls back to its existing TMDB/OMDb lookup chain.
-
-### Installing ovid-client
-
-The `ovid` Python library provides `Disc` and `OVIDClient`:
-
-```bash
-pip install ovid-client
-```
-
-Or install from source:
-
-```bash
-git clone https://github.com/The-Artificer-of-Ciphers-LLC/OVID.git
-cd OVID/ovid-client
-pip install -e .
-```
-
-**System dependencies:** `ovid-client` prefers `libdvdread` when it is available, and falls back to the OVID-DVD-1 structural hash when it is not. In the current migration phase, `Disc.from_path(...).fingerprint` still returns the `dvd1-*` OVID-DVD-1 fingerprint so lookups and submissions remain compatible. `libaacs` is optional for Blu-ray.
+See [README](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/blob/main/README.md) for why OVID complements TMDB/OMDb, and [How to submit discs to OVID](submitting-discs.md) for contributing full metadata.
 
 ---
 
@@ -189,7 +97,7 @@ beside the Compose file, or export them:
 | `OVID_ENABLED` | `true` | Set `false` to bypass OVID entirely |
 | `ARM_OVID_DIR` | `/home/arm/ovid` | Where the staged integration files live |
 | `ARM_HOME`, `ARM_MUSIC_DIR`, `ARM_LOGS_DIR`, `ARM_MEDIA_DIR`, `ARM_CONFIG_DIR` | under `/home/arm` | ARM's standard data paths |
-| `OVID_CLIENT_WHEEL` | `ovid_client-0.1.0-py3-none-any.whl` | Wheel filename to install |
+| `OVID_CLIENT_WHEEL` | `ovid_client-0.3.0-py3-none-any.whl` | Wheel filename to install |
 | `ARM_OPTICAL_DEVICE` | `/dev/sr0` | Optical drive to pass through |
 | `ARM_CPUSET` | `2-7` | CPU pinning for transcode load |
 | `ARM_UI_PORT` | `8080` | Host port for ARM's web UI |
@@ -229,7 +137,7 @@ OVID is designed to be non-blocking — if it's unavailable, ARM continues norma
 | Scenario | Behavior |
 |----------|----------|
 | `libdvdread` unavailable | DVD fingerprinting falls back to OVID-DVD-1. ARM does not need to branch on this condition. |
-| OVID API unreachable | `OVIDClient.lookup()` times out (default: 5 seconds) and returns `None`. ARM falls back to TMDB/OMDb. |
+| OVID API unreachable | `arm/identify_ovid.py` enforces a 5-second timeout and returns `None`. ARM falls back to TMDB/OMDb. |
 | Disc not in OVID database | API returns `404`. ARM falls back to TMDB/OMDb. |
 | Low confidence match | ARM ignores the result and falls back to TMDB/OMDb. |
 | OVID returns a match | ARM uses OVID metadata. No TMDB/OMDb call needed for disc identification. |
@@ -266,16 +174,7 @@ This is the recommended setup for dedicated ripping stations or air-gapped envir
 
 ## Contributing Disc Data Back
 
-When ARM rips a disc that isn't in the OVID database, you can submit it to help the community:
-
-```bash
-# Interactive submission wizard
-ovid submit /path/to/VIDEO_TS --api-url https://api.oviddb.org --token YOUR_JWT
-```
-
-The wizard walks you through: fingerprint → search TMDB for the title → pick the release → confirm edition and disc number → submit.
-
-New submissions require verification by a second contributor before they're considered confirmed. See the [Contributing Guide](contributing.md) for details.
+When ARM rips a disc that isn't in the OVID database, you can submit full release metadata using the CLI or Web UI — see [How to submit discs to OVID](submitting-discs.md).
 
 ---
 
@@ -284,8 +183,7 @@ New submissions require verification by a second contributor before they're cons
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
 | `GET` | `/v1/disc/{fingerprint}` | No | Look up disc metadata by fingerprint |
-| `GET` | `/v1/search?q=` | No | Search releases by title (used by submit wizard) |
-| `GET` | `/health` | No | Check if the OVID API is reachable |
+| `POST` | `/v1/disc/register` | Yes | Auto-register unknown disc as `pending_identification` (when `OVID_API_TOKEN` is set) |
 
 Full API documentation: [API Reference](api-reference.md)
 
