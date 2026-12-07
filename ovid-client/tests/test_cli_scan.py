@@ -1,0 +1,186 @@
+"""End-to-end tests for Phase 5 CLI scanner, config, mount, login, batch, and G-07-2."""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+import time
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+from click.testing import CliRunner
+
+from conftest import make_test_iso
+from ovid.cli import _detect_and_fingerprint, main
+from ovid.client import OVIDClient
+from ovid.config import (
+    clear_server_token,
+    expiry_warning,
+    resolve_server_url,
+    resolve_token,
+    set_server_token,
+)
+from ovid.errors import EXIT_BATCH_HAD_FAILURES, EXIT_UNPARSEABLE_BD
+
+
+def _fake_jwt(exp: int) -> str:
+    import base64
+
+    hdr = base64.urlsafe_b64encode(b'{"alg":"HS384"}').decode().rstrip("=")
+    body = base64.urlsafe_b64encode(json.dumps({"sub": "u1", "exp": exp}).encode()).decode().rstrip("=")
+    return f"{hdr}.{body}.sig"
+
+
+def test_scan_generated_iso_dry_run(tmp_path: Path) -> None:
+    iso_path = make_test_iso(tmp_path)
+    runner = CliRunner()
+    mock_client = MagicMock()
+    mock_client.token = "tok"
+    mock_client.lookup.return_value = None
+
+    with patch("ovid.client.OVIDClient", return_value=mock_client):
+        res = runner.invoke(main, ["scan", iso_path, "--json", "--dry-run"])
+
+    assert res.exit_code == 0, res.output
+    data = json.loads(res.output)
+    assert data["status"] == "dry_run"
+    assert "payload" in data
+    mock_client.submit.assert_not_called()
+
+
+def test_scan_generated_iso_submits_on_miss_and_known_is_idempotent(tmp_path: Path) -> None:
+    iso_path = make_test_iso(tmp_path)
+    runner = CliRunner()
+    mock_client = MagicMock()
+    mock_client.token = "tok"
+    mock_client.lookup.return_value = None
+    mock_client.submit.return_value = {"status": "unverified", "fingerprint": "dvd1-x"}
+
+    with patch("ovid.client.OVIDClient", return_value=mock_client):
+        res1 = runner.invoke(main, ["scan", iso_path, "--json"])
+
+    assert res1.exit_code == 0, res1.output
+    out1 = json.loads(res1.output)
+    assert out1["status"] == "miss_submitted"
+    submitted_payload = mock_client.submit.call_args[0][0]
+    assert submitted_payload["release"]["title"] == ""
+    assert submitted_payload["release"].get("tmdb_id") is None
+    assert len(submitted_payload["titles"]) >= 1
+
+    # Second scan when known submits nothing
+    mock_client.submit.reset_mock()
+    mock_client.lookup.return_value = {"fingerprint": out1["fingerprint"], "status": "verified"}
+    with patch("ovid.client.OVIDClient", return_value=mock_client):
+        res2 = runner.invoke(main, ["scan", iso_path, "--json"])
+    assert res2.exit_code == 0
+    assert json.loads(res2.output)["status"] == "known"
+    mock_client.submit.assert_not_called()
+
+
+def test_scan_pending_login_exits_0(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.delenv("OVID_TOKEN", raising=False)
+    iso_path = make_test_iso(tmp_path)
+    runner = CliRunner()
+    mock_client = MagicMock()
+    mock_client.token = None
+    mock_client.lookup.return_value = None
+
+    with patch("ovid.client.OVIDClient", return_value=mock_client):
+        res = runner.invoke(main, ["scan", iso_path, "--json"])
+
+    assert res.exit_code == 0, res.output
+    data = json.loads(res.output)
+    assert data["status"] == "pending_login"
+    assert "payload" in data
+
+
+def test_fingerprint_json_emits_normalized_titles_for_dvd_g_07_2(tmp_path: Path) -> None:
+    iso_path = make_test_iso(tmp_path)
+    fp_json = _detect_and_fingerprint(iso_path)
+    assert "structure" in fp_json and "vts" in fp_json["structure"]
+    assert "titles" in fp_json and len(fp_json["titles"]) == 1
+    assert fp_json["titles"][0]["chapter_count"] == 10
+    assert fp_json["titles"][0]["duration_secs"] == 5400
+
+
+def test_unparseable_bd_iso_exits_16(tmp_path: Path) -> None:
+    bad_iso = tmp_path / "uhd_udf.iso"
+    bad_iso.write_bytes(b"not-an-iso9660-pvd")
+    runner = CliRunner()
+    mock_client = MagicMock()
+    mock_client.token = "tok"
+
+    with (
+        patch("ovid.client.OVIDClient", return_value=mock_client),
+        patch("ovid.cli._open_disc", side_effect=ValueError("No ISO9660 Primary Volume Descriptor (pure UDF)")),
+    ):
+        res = runner.invoke(main, ["scan", str(bad_iso), "--json"])
+
+    assert res.exit_code == EXIT_UNPARSEABLE_BD
+    err = json.loads(res.output)
+    assert err["ok"] is False
+    assert err["error"]["class"] == "unparseable_bd"
+
+
+def test_config_0600_precedence_and_expiry_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = tmp_path / "ovid" / "config.toml"
+    tok_soon = _fake_jwt(int(time.time()) + 2 * 86400)
+    set_server_token("https://api.oviddb.org/", tok_soon, username="alice", path=cfg)
+
+    mode = stat.S_IMODE(os.stat(cfg).st_mode)
+    assert mode == 0o600
+    assert resolve_server_url(path=cfg) == "https://api.oviddb.org"
+    assert resolve_token("https://api.oviddb.org", path=cfg) == tok_soon
+    assert "expires" in (expiry_warning(tok_soon) or "").lower()
+
+    monkeypatch.setenv("OVID_API_URL", "https://staging-api.oviddb.org")
+    assert resolve_server_url(path=cfg) == "https://staging-api.oviddb.org"
+    assert resolve_server_url("http://override:8000", path=cfg) == "http://override:8000"
+
+    assert clear_server_token("https://api.oviddb.org", path=cfg) is True
+    assert resolve_token("https://api.oviddb.org", path=cfg) is None
+
+
+def test_client_submit_accepts_200_and_retries_429() -> None:
+    client = OVIDClient(base_url="https://api.oviddb.org", token="tok")
+    resp_429 = MagicMock(status_code=429, headers={"Retry-After": "1"})
+    resp_200 = MagicMock(status_code=200)
+    resp_200.json.return_value = {"status": "verified"}
+
+    with (
+        patch.object(client._session, "post", side_effect=[resp_429, resp_200]) as mock_post,
+        patch("ovid.client.time.sleep") as mock_sleep,
+    ):
+        out = client.submit({"fingerprint": "dvd1-abc"})
+
+    assert out["status"] == "verified"
+    assert mock_post.call_count == 2
+    mock_sleep.assert_called_once_with(1.0)
+
+
+def test_batch_always_finishes_dedupes_and_exits_20_on_failure(tmp_path: Path) -> None:
+    d1 = tmp_path / "a.iso"
+    d2 = tmp_path / "b.iso"
+    bad = tmp_path / "c_bad.iso"
+    make_test_iso(tmp_path, "a.iso")
+    make_test_iso(tmp_path, "b.iso")
+    bad.write_bytes(b"corrupt")
+
+    runner = CliRunner()
+    mock_client = MagicMock()
+    mock_client.token = "tok"
+    mock_client.lookup.return_value = None
+    mock_client.submit.return_value = {"status": "unverified"}
+
+    with patch("ovid.client.OVIDClient", return_value=mock_client):
+        res = runner.invoke(main, ["scan", "--batch", str(tmp_path), "--json"])
+
+    assert res.exit_code == EXIT_BATCH_HAD_FAILURES
+    data = json.loads(res.output)
+    assert data["total"] == 3
+    assert data["submitted"] == 1
+    assert data["deduped"] == 1
+    assert data["failed"] == 1

@@ -72,9 +72,12 @@ def _mock_response(status_code: int, json_data: dict | None = None, text: str = 
 # ---------------------------------------------------------------------------
 
 class TestOVIDClientInit:
-    def test_defaults(self) -> None:
+    def test_defaults(self, monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+        monkeypatch.delenv("OVID_API_URL", raising=False)
+        monkeypatch.delenv("OVID_TOKEN", raising=False)
         client = OVIDClient()
-        assert client.base_url == "http://localhost:8000"
+        assert client.base_url == "https://api.oviddb.org"
         assert client.token is None
 
     def test_constructor_args(self) -> None:

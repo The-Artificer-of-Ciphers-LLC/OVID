@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import os
+import time
 
 import click
 import requests
+
+from ovid.config import resolve_server_url, resolve_token
 
 
 class OVIDClient:
@@ -19,11 +22,8 @@ class OVIDClient:
         base_url: str | None = None,
         token: str | None = None,
     ) -> None:
-        self.base_url = (
-            base_url
-            or os.environ.get("OVID_API_URL", "http://localhost:8000")
-        ).rstrip("/")
-        self.token = token or os.environ.get("OVID_TOKEN")
+        self.base_url = resolve_server_url(base_url)
+        self.token = resolve_token(self.base_url, token)
         self._session = requests.Session()
 
     # ------------------------------------------------------------------
@@ -50,10 +50,42 @@ class OVIDClient:
     # Write
     # ------------------------------------------------------------------
 
+    def me(self) -> dict:
+        """GET /v1/auth/me with Bearer token header."""
+        headers: dict[str, str] = {}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        resp = self._session.get(f"{self.base_url}/v1/auth/me", headers=headers)
+        if resp.status_code == 200:
+            return resp.json()
+        self._raise_for_status(resp, "auth/me")
+
+    def exchange_auth_code(self, code: str) -> dict:
+        """POST /v1/auth/exchange to trade a one-time code for a JWT + user."""
+        resp = self._session.post(f"{self.base_url}/v1/auth/exchange", json={"code": code})
+        if resp.status_code == 200:
+            return resp.json()
+        self._raise_for_status(resp, "auth/exchange")
+
+    def _post_with_retry(self, url: str, payload: dict, headers: dict[str, str]) -> requests.Response:
+        """POST with bounded Retry-After backoff on HTTP 429 (max 5 attempts, 300s cap)."""
+        max_attempts = 5
+        for attempt in range(max_attempts):
+            resp = self._session.post(url, json=payload, headers=headers)
+            if resp.status_code != 429 or attempt == max_attempts - 1:
+                return resp
+            raw_after = resp.headers.get("Retry-After", "5")
+            try:
+                delay = min(300.0, max(1.0, float(raw_after)))
+            except ValueError:
+                delay = 5.0
+            time.sleep(delay)
+        return resp  # pragma: no cover
+
     def submit(self, payload: dict) -> dict:
         """POST /v1/disc with Bearer token header.
 
-        Returns response JSON on 201.
+        Returns response JSON on 200 (verify/dispute/identify) or 201 (create).
         Raises ``click.ClickException`` on auth/conflict/server errors.
         """
         headers: dict[str, str] = {}
@@ -61,9 +93,9 @@ class OVIDClient:
             headers["Authorization"] = f"Bearer {self.token}"
 
         url = f"{self.base_url}/v1/disc"
-        resp = self._session.post(url, json=payload, headers=headers)
+        resp = self._post_with_retry(url, payload, headers)
 
-        if resp.status_code == 201:
+        if resp.status_code in (200, 201):
             return resp.json()
 
         self._raise_for_status(resp, "submit")
