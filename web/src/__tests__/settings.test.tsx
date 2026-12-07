@@ -245,4 +245,37 @@ describe("SettingsPage — enumeration-safe merge banner (D-05, ME-02)", () => {
     expect(reauthLink.getAttribute("href")).not.toContain("existing_user_id");
     expect(reauthLink.getAttribute("href")).not.toMatch(/token=/);
   });
+
+  it("transitions cleanly from loading: true to authenticated without a React Hooks order error", async () => {
+    mockUseAuth.mockReturnValue({
+      user: null,
+      token: null,
+      loading: true,
+      logout: vi.fn(),
+    });
+
+    const { rerender } = render(<SettingsPage />);
+    expect(screen.getByText("Loading…")).toBeTruthy();
+
+    mockUseAuth.mockReturnValue({
+      user: {
+        id: "u1",
+        username: "testuser",
+        display_name: "Test User",
+        role: "user",
+        email: "test@example.com",
+        email_verified: true,
+      },
+      token: "test-token",
+      loading: false,
+      logout: vi.fn(),
+    });
+
+    rerender(<SettingsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("profile-username").textContent).toBe("testuser");
+      expect(screen.getByTestId("provider-github")).toBeTruthy();
+    });
+  });
 });
