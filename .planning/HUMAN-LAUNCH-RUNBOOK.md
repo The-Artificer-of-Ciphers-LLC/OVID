@@ -67,17 +67,14 @@ Open `https://oviddb.org` in a browser and verify each item (see `.planning/phas
 
 ## Step 4: Secondary Domain Redirects (`OPS-03`: `oviddb.com` & `oviddb.net`)
 
-`oviddb.org` (and `www.oviddb.org` → `oviddb.org`, `api.oviddb.org`, `snapshots.oviddb.org`) is already live on Cloudflare. However, `oviddb.com` and `oviddb.net` are **not** currently in your Cloudflare account.
+- `oviddb.org` (`www.oviddb.org` → `oviddb.org`, `api.oviddb.org`, `snapshots.oviddb.org`) is live on Cloudflare.
+- `oviddb.net` is active on Cloudflare and verified (`HTTP/2 301` → `https://oviddb.org`, preserving path and query string).
+- `oviddb.com` is configured identically in Cloudflare (`AAAA 100::` proxied for `@` and `www`, `min_tls_version: "1.2"`, `always_use_https: "on"`, `301` → `https://oviddb.org`), awaiting DNS propagation after the registrar nameserver switch.
 
-Choose one of:
-
-- **Option A — Manage them in Cloudflare:** Add `oviddb.com` and `oviddb.net` as zones in Cloudflare and update their nameservers at your registrar. Once active in Cloudflare, we can configure the `301` redirect rules (`https://oviddb.org/$1`) via the Cloudflare MCP.
-- **Option B — Redirect at your registrar:** Configure `301` permanent URL forwarding for `oviddb.com`, `www.oviddb.com`, `oviddb.net`, and `www.oviddb.net` → `https://oviddb.org/` directly in your domain registrar's DNS/forwarding panel (or mark N/A if those domains are not owned).
-
-Verify once configured:
+Verify `oviddb.com` once DNS finishes propagating:
 ```bash
-curl -I -s https://oviddb.com | head -n 5
-curl -I -s https://oviddb.net | head -n 5
+curl -I -s "https://oviddb.com/" | head -n 6
+curl -I -s "https://www.oviddb.com/" | head -n 6
 ```
 
 ---
