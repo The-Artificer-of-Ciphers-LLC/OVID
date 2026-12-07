@@ -45,6 +45,27 @@ function SettingsPageInner() {
     }
   }, [user, fetchProviders]);
 
+  // D-05 enumeration-safe merge banner: reads the D-04 redirect
+  // (?error=email_conflict&pending_link_id=) forwarded here by
+  // /auth/callback. Names ONLY the current account's own linked providers
+  // (ME-02) — never the matched/different account, its email, or its id.
+  const mergeError = searchParams.get("error");
+  const pendingLinkId = searchParams.get("pending_link_id");
+
+  useEffect(() => {
+    if (!user || mergeError !== "email_conflict" || !pendingLinkId) {
+      setPendingLinkValid(false);
+      return;
+    }
+    let cancelled = false;
+    validatePendingLink(pendingLinkId).then((valid) => {
+      if (!cancelled) setPendingLinkValid(valid);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, mergeError, pendingLinkId]);
+
   // Unlink a provider
   async function handleUnlink(provider: string) {
     if (!user) return;
@@ -97,27 +118,6 @@ function SettingsPageInner() {
   // Hide placeholder emails
   const showEmail =
     user.email && !user.email.endsWith("@noemail.placeholder");
-
-  // D-05 enumeration-safe merge banner: reads the D-04 redirect
-  // (?error=email_conflict&pending_link_id=) forwarded here by
-  // /auth/callback. Names ONLY the current account's own linked providers
-  // (ME-02) — never the matched/different account, its email, or its id.
-  const mergeError = searchParams.get("error");
-  const pendingLinkId = searchParams.get("pending_link_id");
-
-  useEffect(() => {
-    if (mergeError !== "email_conflict" || !pendingLinkId) {
-      setPendingLinkValid(false);
-      return;
-    }
-    let cancelled = false;
-    validatePendingLink(pendingLinkId).then((valid) => {
-      if (!cancelled) setPendingLinkValid(valid);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [mergeError, pendingLinkId]);
 
   const showMergeBanner =
     mergeError === "email_conflict" && pendingLinkValid && !providersLoading && providers.length > 0;
