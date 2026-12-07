@@ -53,10 +53,10 @@ services:
     # Expose on 8100 to avoid conflict with dev stack on 8000
     ports: !override
       - "8100:8000"
+    # Gunicorn --forwarded-allow-ips requires exact IPs or "*" (no CIDR).
     command: >-
       gunicorn -w "${OVID_WORKERS:-4}" -k uvicorn.workers.UvicornWorker
       main:app --bind 0.0.0.0:8000
-      # Gunicorn --forwarded-allow-ips requires exact IPs or "*" (no CIDR).
       --forwarded-allow-ips "${OVID_FORWARDED_ALLOW_IPS:-127.0.0.1}"
     environment:
       DATABASE_URL:          postgresql://${OVID_DB_USER:-ovid}:${OVID_DB_PASSWORD:-ovidlocal}@db:5432/${OVID_DB_NAME:-ovid}
