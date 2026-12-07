@@ -4,6 +4,18 @@ All notable changes to OVID are documented in this file.
 
 This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILESTONE.PATCH` during pre-release development. See the [product spec](docs/OVID-product-spec.md) for the versioning scheme.
 
+## [0.3.0] — Unreleased
+
+### Added
+- **CLI Scanner (`ovid-client` 0.3.0):** `ovid scan` (auto mode, `--wizard`, `--batch`, `--wait`, `--drive`, `--eject`, `--json`, `--dry-run`, `unparseable_bd` exit 16), `ovid login`/`logout`/`whoami`, 0600 TOML config (`~/.config/ovid/config.toml`), and 429 `Retry-After` backoff.
+- **Web UI Completeness:** Multi-provider login menu (GitHub, Google, Apple, Mastodon), clickable `DiscCard` links, direct fingerprint & UPC lookup, inline disc metadata editing (`PATCH /v1/disc/{fp}`), dispute flagging (`POST /v1/disc/{fp}/dispute`), `/sets` & `/set/[id]` pages, and actor display in Edit History.
+- **Chapter Names & `bdmt`:** `disc_chapters` table, MPLS chapter timestamps, `bdmt_*.xml` title extraction, and additive normalized `titles` in `ovid fingerprint --json`.
+- **Sync & Mirror Hardening:** Normative Sync Protocol v1 (`docs/sync-spec.md`), atomic 3-gate `sync.py --bootstrap`, weekly NDJSON snapshots + monthly `pg_dump`, and `snapshots.oviddb.org` Caddy origin.
+- **Security & Tier-1 PQC (`ADR-0002`):** One-time auth-code exchange (`POST /v1/auth/exchange`, `HttpOnly` `ovid_session` cookie), Apple `form_post` + DB `OAuthState`, startup key/PEM validation, Mastodon domain-scoped placeholder email + race retry + encrypted `client_secret` (AES-256-GCM), `HS384` JWTs, `python:3.12-slim-trixie` (OpenSSL 3.5+ `X25519MLKEM768`), and `deploy/backup_db.sh` (`age` hybrid ML-KEM-768).
+
+### Removed
+- Retired legacy `POST /v1/disc/{fingerprint}/verify` endpoint in favor of two-contributor proof-of-possession re-submission to `POST /v1/disc`.
+
 ## [0.1.1] — 2026-04-02
 
 ### Fixed

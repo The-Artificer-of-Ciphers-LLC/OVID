@@ -22,11 +22,12 @@ mirror, and redistribute.
   [API Reference →](api-reference.md)
 
 - **Mirror Sync** — run your own OVID mirror for offline or low-latency
-  lookups, with incremental sync via the `/v1/sync/changes` endpoint.
+  lookups, with incremental sync via the `/v1/sync/diff` endpoint and
+  weekly snapshots at `https://snapshots.oviddb.org/`.
   [Self-Hosting Guide →](self-hosting.md)
 
-- **CC0 Data Dumps** — full database snapshots published monthly as
-  compressed NDJSON, ready for bulk import or offline use.
+- **CC0 Data Dumps** — weekly NDJSON snapshots and monthly PostgreSQL dumps
+  published under CC0 1.0, ready for bulk import or offline use.
 
 - **CLI Client** — `ovid-client` command-line tool for submitting and
   querying discs directly from your ripping pipeline.
