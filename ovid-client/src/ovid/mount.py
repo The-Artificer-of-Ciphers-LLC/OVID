@@ -1,0 +1,164 @@
+"""Optical drive discovery, mounting, unmounting, and eject seam (Phase 5 Wave 2)."""
+
+from __future__ import annotations
+
+import os
+import platform
+import stat
+import subprocess
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from ovid.errors import (
+    AmbiguousDriveError,
+    DriveBusyError,
+    MountRefusedError,
+    NoDiscError,
+    UnreadableDiscError,
+)
+
+
+@dataclass(frozen=True)
+class MountHandle:
+    """Represents a disc source ready for reading, plus optional cleanup target."""
+
+    read_path: str
+    mounted_by_us: bool = False
+    mount_point: str | None = None
+    device: str | None = None
+
+
+def is_block_device(path: str) -> bool:
+    try:
+        return stat.S_ISBLK(os.stat(path).st_mode)
+    except OSError:
+        return False
+
+
+def discover_drives() -> list[str]:
+    """Return candidate optical drive device paths on Linux or macOS."""
+    system = platform.system()
+    if system == "Linux":
+        drives = sorted(str(p) for p in Path("/dev").glob("sr[0-9]*"))
+        if drives:
+            return drives
+        cdrom = Path("/dev/cdrom")
+        return [str(cdrom)] if cdrom.exists() else []
+    if system == "Darwin":
+        proc = subprocess.run(
+            ["diskutil", "list", "-plist"],
+            capture_output=True,
+            text=False,
+        )
+        if proc.returncode != 0:
+            return []
+        import plistlib
+
+        try:
+            plist = plistlib.loads(proc.stdout)
+        except Exception:
+            return []
+        found: list[str] = []
+        for disk in plist.get("AllDisksAndPartitions", []):
+            dev = disk.get("DeviceIdentifier")
+            if dev and ("Optical" in str(disk.get("Content", "")) or _darwin_is_optical(dev)):
+                found.append(f"/dev/{dev}")
+        return found
+    return []
+
+
+def _darwin_is_optical(dev_id: str) -> bool:
+    proc = subprocess.run(["diskutil", "info", dev_id], capture_output=True, text=True)
+    return "Optical" in proc.stdout or "DVD" in proc.stdout or "BD" in proc.stdout
+
+
+def select_drive(explicit_drive: str | None = None, wait: bool = False, poll_secs: float = 1.0, max_wait: float = 60.0) -> str:
+    """Resolve a single optical drive path, optionally waiting for disc insertion."""
+    if explicit_drive:
+        if not os.path.exists(explicit_drive):
+            raise NoDiscError(f"Drive {explicit_drive} not found.")
+        return explicit_drive
+
+    deadline = time.monotonic() + (max_wait if wait else 0.0)
+    while True:
+        drives = discover_drives()
+        if len(drives) == 1:
+            return drives[0]
+        if len(drives) > 1:
+            raise AmbiguousDriveError(
+                f"Multiple optical drives detected: {', '.join(drives)}",
+            )
+        if time.monotonic() >= deadline:
+            raise NoDiscError("No optical drive with media detected.")
+        time.sleep(poll_secs)
+
+
+def mount_device(device: str) -> MountHandle:
+    """Mount an optical block device cleanly (list-argv only, no sudo mount)."""
+    system = platform.system()
+    if system == "Linux":
+        proc = subprocess.run(
+            ["udisksctl", "mount", "-b", device, "--no-user-interaction"],
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout).strip()
+            if "busy" in err.lower() or "already mounted" in err.lower():
+                raise DriveBusyError(f"Drive {device} is busy: {err}")
+            if "no medium" in err.lower():
+                raise NoDiscError(f"No disc in {device}.")
+            raise MountRefusedError(
+                f"Failed to mount {device}: {err}",
+                fix="Install udisks2 or mount manually (`sudo mount -t udf -o ro ...`) and pass the mount path.",
+            )
+        # udisksctl outputs: "Mounted /dev/sr0 at /media/user/DISC."
+        for token in proc.stdout.split():
+            if token.startswith("/"):
+                candidate = token.rstrip(".")
+                if os.path.isdir(candidate):
+                    return MountHandle(read_path=candidate, mounted_by_us=True, mount_point=candidate, device=device)
+        raise UnreadableDiscError(f"Mounted {device} but could not parse mount point from udisksctl output.")
+
+    if system == "Darwin":
+        proc = subprocess.run(
+            ["diskutil", "mount", "readOnly", device],
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout).strip()
+            raise MountRefusedError(
+                f"macOS could not mount {device}: {err}",
+                fix=(
+                    "macOS lacks built-in UDF 2.50 mounting for Blu-ray/UHD discs (R-D5). "
+                    "Scan on Linux/ARM or pass an extracted BDMV/ folder."
+                ),
+            )
+        # Check diskutil info for MountPoint
+        info = subprocess.run(["diskutil", "info", device], capture_output=True, text=True)
+        for line in info.stdout.splitlines():
+            if "Mount Point:" in line:
+                mp = line.split("Mount Point:", 1)[1].strip()
+                if mp:
+                    return MountHandle(read_path=mp, mounted_by_us=True, mount_point=mp, device=device)
+        raise UnreadableDiscError(f"Mounted {device} on macOS but could not determine Mount Point.")
+
+    raise MountRefusedError(f"Automatic mounting is not supported on {system}.")
+
+
+def unmount_and_eject(handle: MountHandle, eject: bool = False) -> None:
+    """Unmount (if mounted by us) and optionally eject the drive."""
+    system = platform.system()
+    if handle.mounted_by_us and handle.device:
+        if system == "Linux":
+            subprocess.run(["udisksctl", "unmount", "-b", handle.device, "--no-user-interaction"], capture_output=True)
+        elif system == "Darwin":
+            subprocess.run(["diskutil", "unmount", handle.device], capture_output=True)
+
+    if eject and handle.device:
+        if system == "Linux":
+            subprocess.run(["eject", handle.device], capture_output=True)
+        elif system == "Darwin":
+            subprocess.run(["diskutil", "eject", handle.device], capture_output=True)

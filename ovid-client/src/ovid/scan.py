@@ -1,0 +1,359 @@
+"""Scan, wizard, and batch orchestration for `ovid scan` and `ovid submit` (Phase 5)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+import click
+
+from ovid.client import OVIDClient
+from ovid.config import DEFAULT_WEB_URL
+from ovid.disc_identity import DiscIdentitySet
+from ovid.disc_structure import normalize_disc_structure
+from ovid.errors import (
+    EXIT_BATCH_HAD_FAILURES,
+    EXIT_OK,
+    DataDiscError,
+    ScanError,
+    UnparseableBDError,
+    UnreadableDiscError,
+    error_envelope,
+)
+from ovid.mount import MountHandle, is_block_device, mount_device, select_drive, unmount_and_eject
+from ovid.submission import ContributorMetadata, build_submit_payload
+
+
+@dataclass
+class ScanOutcome:
+    status: str  # "known" | "miss_submitted" | "dry_run" | "pending_login"
+    fingerprint: str
+    format: str
+    disc: dict[str, Any] | None = None
+    payload: dict[str, Any] | None = None
+    submitted: dict[str, Any] | None = None
+    url: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "ok": True,
+            "status": self.status,
+            "fingerprint": self.fingerprint,
+            "format": self.format,
+        }
+        if self.url:
+            out["url"] = self.url
+        if self.disc is not None:
+            out["disc"] = self.disc
+        if self.payload is not None:
+            out["payload"] = self.payload
+        if self.submitted is not None:
+            out["submitted"] = self.submitted
+        return out
+
+
+def _open_disc_for_scan(source_path: str) -> Any:
+    """Open a folder or ISO, classifying pure-UDF Blu-ray ISOs as UnparseableBDError."""
+    from ovid.cli import _open_disc
+
+    try:
+        return _open_disc(source_path)
+    except FileNotFoundError as exc:
+        raise UnreadableDiscError(str(exc)) from exc
+    except ValueError as exc:
+        msg = str(exc)
+        low = msg.lower()
+        if os.path.isfile(source_path) and source_path.lower().endswith(".iso") and (
+            "udf" in low or "pvd" in low or "primary volume descriptor" in low or "bdmv" in low
+        ):
+            raise UnparseableBDError(msg) from exc
+        if "video_ts" in low or "bdmv" in low or "not a video" in low:
+            raise DataDiscError(msg) from exc
+        raise UnreadableDiscError(msg) from exc
+    except OSError as exc:
+        raise UnreadableDiscError(str(exc)) from exc
+
+
+def run_wizard(
+    disc: Any,
+    client: OVIDClient,
+    *,
+    region: str | None = None,
+    console: Any | None = None,
+) -> dict[str, Any]:
+    """Interactive TMDB + edition + disc-set submission wizard shared by `submit` and `scan --wizard`."""
+    from rich.console import Console
+    from rich.prompt import IntPrompt, Prompt
+
+    from ovid.cli import _disc_identity_set, _tmdb_search_flow
+    from ovid.tmdb import get_movie, search_movies
+
+    con = console or Console()
+    from ovid.bd_disc import BDDisc as _BDDisc
+
+    is_bd = isinstance(disc, _BDDisc)
+    con.print(f"\n[bold]Disc fingerprint:[/bold] {disc.fingerprint}")
+    if is_bd:
+        fmt_label = "UHD" if disc.format_type == "uhd" else "Blu-ray"
+        con.print(f"  Format: {fmt_label}  ·  Tier: {disc.tier}  ·  Playlists: {len(disc.playlists)}")
+    else:
+        con.print(f"  VTS count: {disc.vts_count}  ·  Title count: {disc.title_count}")
+
+    tmdb_id: int | None = None
+    imdb_id = ""
+    title = ""
+    year = ""
+
+    results = _tmdb_search_flow(con, search_movies)
+    if results is not None:
+        tmdb_id = results["id"]
+        title = results["title"]
+        year = results["year"]
+        details = get_movie(tmdb_id)
+        if details:
+            imdb_id = details.get("imdb_id", "")
+    else:
+        title = Prompt.ask("\nMovie title")
+        year = Prompt.ask("Release year")
+
+    edition_name = Prompt.ask("Edition name (blank for standard)", default="")
+    disc_number = IntPrompt.ask("Disc number", default=1)
+    total_discs = IntPrompt.ask("Total discs", default=1)
+
+    disc_set_id = None
+    if click.confirm("Part of a multi-disc set?", default=False):
+        search_query = click.prompt("Search for existing set (release title or edition)", default="", show_default=False)
+        set_results = None
+        if search_query.strip():
+            set_results = client.search_sets(search_query)
+            if set_results and set_results.get("results"):
+                con.print("[bold]Matching sets:[/bold]")
+                for i, s in enumerate(set_results["results"], 1):
+                    edition = s.get("edition_name") or "No edition"
+                    disc_count = len(s.get("discs", []))
+                    total = s.get("total_discs", 0)
+                    con.print(f"  {i}. {edition} ({disc_count}/{total} discs linked)")
+                choice = click.prompt("Select set number (or 0 to create new)", type=int, default=0)
+                if 1 <= choice <= len(set_results["results"]):
+                    selected = set_results["results"][choice - 1]
+                    disc_set_id = selected["id"]
+            else:
+                con.print("[dim]No matching sets found.[/dim]")
+
+        if disc_set_id is None and click.confirm("Create a new set?", default=True):
+            _release_id: str | None = None
+            if search_query.strip() and set_results and set_results.get("results"):
+                _release_id = set_results["results"][0].get("release_id")
+            if _release_id is None:
+                con.print("[yellow]No release found — submit the disc first, then link it to a set.[/yellow]")
+            else:
+                new_edition = click.prompt("Edition name (optional)", default="", show_default=False)
+                new_total = click.prompt("Total discs in set", type=int, default=2)
+                try:
+                    new_set = client.create_set(
+                        release_id=_release_id,
+                        edition_name=new_edition.strip() or None,
+                        total_discs=new_total,
+                    )
+                    disc_set_id = new_set["id"]
+                except click.ClickException as exc:
+                    con.print(f"[yellow]Could not create set: {exc.message}[/yellow]")
+
+    year_int: int | None = None
+    if year:
+        try:
+            year_int = int(year)
+        except ValueError:
+            year_int = None
+
+    identity_set = _disc_identity_set(disc)
+    payload = build_submit_payload(
+        normalize_disc_structure(disc, region_code=region),
+        ContributorMetadata(
+            title=title,
+            year=year_int,
+            tmdb_id=tmdb_id,
+            imdb_id=imdb_id,
+            edition_name=edition_name or None,
+            disc_number=disc_number,
+            total_discs=total_discs,
+        ),
+        identity_set,
+    )
+    if disc_set_id:
+        payload["disc_set_id"] = disc_set_id
+
+    return client.submit(payload)
+
+
+def run_scan(
+    source: str | None,
+    client: OVIDClient,
+    *,
+    dry_run: bool = False,
+    region: str | None = None,
+    wait: bool = False,
+    drive: str | None = None,
+    eject: bool = False,
+    wizard: bool = False,
+) -> ScanOutcome:
+    """Scan a disc source (folder, ISO, or optical drive), lookup, and submit on miss."""
+    handle: MountHandle | None = None
+    if source is None or drive is not None or is_block_device(source):
+        target_dev = select_drive(explicit_drive=drive or source, wait=wait)
+        handle = mount_device(target_dev)
+        read_path = handle.read_path
+    else:
+        read_path = source
+
+    success = False
+    try:
+        disc = _open_disc_for_scan(read_path)
+        structure = normalize_disc_structure(disc, region_code=region)
+        identity_set: DiscIdentitySet | None = getattr(disc, "_identity_set", None)
+        primary_fp = identity_set.primary.fingerprint if identity_set is not None else structure.fingerprint
+        web_base = os.environ.get("OVID_WEB_URL", DEFAULT_WEB_URL).rstrip("/")
+
+        existing = client.lookup(primary_fp)
+        if existing is not None:
+            success = True
+            return ScanOutcome(
+                status="known",
+                fingerprint=primary_fp,
+                format=structure.format,
+                disc=existing,
+                url=f"{web_base}/disc/{primary_fp}",
+            )
+
+        # Auto-mode payload has empty movie identity (D-29)
+        payload = build_submit_payload(
+            structure,
+            ContributorMetadata(
+                title="",
+                year=None,
+                tmdb_id=None,
+                imdb_id="",
+                edition_name=None,
+                disc_number=1,
+                total_discs=1,
+            ),
+            identity_set,
+        )
+
+        if dry_run:
+            success = True
+            return ScanOutcome(
+                status="dry_run",
+                fingerprint=primary_fp,
+                format=structure.format,
+                payload=payload,
+            )
+
+        if not client.token:
+            success = True
+            return ScanOutcome(
+                status="pending_login",
+                fingerprint=primary_fp,
+                format=structure.format,
+                payload=payload,
+            )
+
+        if wizard:
+            submitted = run_wizard(disc, client, region=region)
+        else:
+            submitted = client.submit(payload)
+
+        success = True
+        return ScanOutcome(
+            status="miss_submitted",
+            fingerprint=primary_fp,
+            format=structure.format,
+            payload=payload,
+            submitted=submitted,
+            url=f"{web_base}/disc/{primary_fp}",
+        )
+    finally:
+        # D-10 cleanup policy: unmount/eject only on success; leave mount on failure for debugging
+        if handle is not None and success:
+            unmount_and_eject(handle, eject=eject)
+
+
+def walk_sources(root: str, *, recursive: bool = True) -> list[str]:
+    """Return sorted ISO files and disc folder roots (VIDEO_TS/BDMV) under *root*."""
+    sources: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dirnames.sort()
+        filenames.sort()
+        upper_dirs = {d.upper(): d for d in dirnames}
+        if "VIDEO_TS" in upper_dirs or "BDMV" in upper_dirs:
+            sources.append(dirpath)
+            dirnames[:] = []  # don't descend inside a disc root
+            continue
+        for fname in filenames:
+            if fname.lower().endswith(".iso"):
+                sources.append(os.path.join(dirpath, fname))
+        if not recursive:
+            dirnames[:] = []
+    return sorted(sources)
+
+
+@dataclass
+class BatchSummary:
+    total: int = 0
+    known: int = 0
+    submitted: int = 0
+    pending_login: int = 0
+    dry_run: int = 0
+    deduped: int = 0
+    failed: int = 0
+    results: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def exit_code(self) -> int:
+        return EXIT_BATCH_HAD_FAILURES if self.failed > 0 else EXIT_OK
+
+
+def run_batch(
+    root: str,
+    client: OVIDClient,
+    *,
+    recursive: bool = True,
+    dry_run: bool = False,
+    region: str | None = None,
+    progress_cb: Callable[[str, dict[str, Any]], None] | None = None,
+) -> BatchSummary:
+    """Sequentially scan all sources under *root*, deduping in-run and never aborting on single errors."""
+    sources = walk_sources(root, recursive=recursive)
+    summary = BatchSummary(total=len(sources))
+    seen_fps: set[str] = set()
+
+    for src in sources:
+        try:
+            outcome = run_scan(src, client, dry_run=dry_run, region=region)
+            if outcome.fingerprint in seen_fps:
+                summary.deduped += 1
+                item = {"source": src, "ok": True, "status": "deduped", "fingerprint": outcome.fingerprint}
+            else:
+                seen_fps.add(outcome.fingerprint)
+                if outcome.status == "known":
+                    summary.known += 1
+                elif outcome.status == "miss_submitted":
+                    summary.submitted += 1
+                elif outcome.status == "pending_login":
+                    summary.pending_login += 1
+                elif outcome.status == "dry_run":
+                    summary.dry_run += 1
+                item = {"source": src, **outcome.to_dict()}
+        except ScanError as exc:
+            summary.failed += 1
+            item = {"source": src, **error_envelope(exc.error_class, exc.message, exc.fix), "exit_code": exc.exit_code}
+        except click.ClickException as exc:
+            summary.failed += 1
+            item = {"source": src, **error_envelope("api_error", exc.message, ""), "exit_code": 1}
+
+        summary.results.append(item)
+        if progress_cb is not None:
+            progress_cb(src, item)
+
+    return summary

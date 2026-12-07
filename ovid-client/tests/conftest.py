@@ -149,3 +149,44 @@ def make_vts_ifo(
         buf[pgc_abs + 0x04: pgc_abs + 0x08] = bcd
 
     return bytes(buf)
+
+
+def make_test_iso(
+    tmp_path,
+    filename: str = "test_dvd.iso",
+    *,
+    vts_pgcs: list[tuple[int, int, int, int]] | None = None,
+) -> str:
+    """Master a minimal pycdlib ISO9660+UDF bridge DVD ISO with VIDEO_TS IFOs."""
+    import io
+    import pycdlib
+
+    pgcs = vts_pgcs or [(1, 30, 0, 10)]
+    vmg = make_vmg_ifo(vts_count=1, title_entries=len(pgcs))
+    vts = make_vts_ifo(
+        pgcs=pgcs,
+        audio_streams=[(0, "en", 6)],
+        subtitle_streams=["en"],
+    )
+
+    iso = pycdlib.PyCdlib()
+    iso.new(interchange_level=3, udf="2.60", joliet=3)
+    iso.add_directory("/VIDEO_TS", udf_path="/VIDEO_TS", joliet_path="/VIDEO_TS")
+    iso.add_fp(
+        io.BytesIO(vmg),
+        len(vmg),
+        "/VIDEO_TS/VIDEO_TS.IFO;1",
+        udf_path="/VIDEO_TS/VIDEO_TS.IFO",
+        joliet_path="/VIDEO_TS/VIDEO_TS.IFO",
+    )
+    iso.add_fp(
+        io.BytesIO(vts),
+        len(vts),
+        "/VIDEO_TS/VTS_01_0.IFO;1",
+        udf_path="/VIDEO_TS/VTS_01_0.IFO",
+        joliet_path="/VIDEO_TS/VTS_01_0.IFO",
+    )
+    out = tmp_path / filename
+    iso.write(str(out))
+    iso.close()
+    return str(out)

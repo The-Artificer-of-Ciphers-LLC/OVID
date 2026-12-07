@@ -146,6 +146,12 @@ def _validate_web_redirect_uri(uri: str) -> None:
         for origin in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",")
         if origin.strip() and origin.strip() != "*"
     }
+    # R-D2: Allow loopback callbacks for the CLI `ovid login` local listener
+    # (127.0.0.1 with an explicit ephemeral port, http only — keeps localhost:3000
+    # governed strictly by CORS_ORIGINS).
+    if parsed.scheme == "http" and parsed.hostname == "127.0.0.1" and parsed.port is not None:
+        return
+
     if parsed.netloc not in allowed_hosts:
         raise HTTPException(
             status_code=400,

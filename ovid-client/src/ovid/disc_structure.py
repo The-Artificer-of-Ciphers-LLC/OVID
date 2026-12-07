@@ -283,7 +283,49 @@ def to_fingerprint_json(
         "format": structure.format,
         "source_type": structure.source_type,
         "structure": structure.legacy_structure,
+        "titles": [
+            {
+                "title_index": title.title_index,
+                "duration_secs": title.duration_secs,
+                "chapter_count": title.chapter_count,
+                "is_main_feature": title.is_main_feature,
+                "title_type": title.title_type,
+                "display_name": title.display_name,
+                "audio_tracks": [
+                    {
+                        "track_index": t.track_index,
+                        "language_code": t.language_code,
+                        "codec": t.codec,
+                        "channels": t.channels,
+                        "is_default": t.is_default,
+                    }
+                    for t in title.audio_tracks
+                ],
+                "subtitle_tracks": [
+                    {
+                        "track_index": t.track_index,
+                        "language_code": t.language_code,
+                        "codec": t.codec,
+                        "is_default": t.is_default,
+                    }
+                    for t in title.subtitle_tracks
+                ],
+                "chapters": [
+                    {
+                        "chapter_index": c.chapter_index,
+                        "name": c.name,
+                        "start_time_secs": c.start_time_secs,
+                    }
+                    for c in title.chapters
+                ],
+            }
+            for title in structure.titles
+        ],
     }
+    if structure.disc_label is not None:
+        result["disc_label"] = structure.disc_label
+    if structure.region_code is not None:
+        result["region_code"] = structure.region_code
     if fingerprint_aliases:
         result["fingerprint_aliases"] = fingerprint_aliases
     if structure.tier is not None:

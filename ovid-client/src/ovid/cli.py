@@ -85,172 +85,21 @@ def submit(
     Steps: fingerprint → TMDB search → pick release → edition/disc# → submit.
     """
     from rich.console import Console
-    from rich.prompt import IntPrompt, Prompt
 
     from ovid.client import OVIDClient
-    from ovid.tmdb import get_movie, search_movies
+    from ovid.scan import run_wizard
 
     console = Console()
     client = OVIDClient(base_url=api_url, token=token)
 
-    # ── Step 1: Parse disc ──────────────────────────────────────────
     try:
         disc: Union[Disc, "BDDisc"] = _open_disc(path)
     except (FileNotFoundError, ValueError, OSError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
 
-    from ovid.bd_disc import BDDisc as _BDDisc
-    is_bd = isinstance(disc, _BDDisc)
-
-    console.print(f"\n[bold]Disc fingerprint:[/bold] {disc.fingerprint}")
-    if is_bd:
-        fmt_label = "UHD" if disc.format_type == "uhd" else "Blu-ray"
-        console.print(
-            f"  Format: {fmt_label}  ·  "
-            f"Tier: {disc.tier}  ·  "
-            f"Playlists: {len(disc.playlists)}"
-        )
-    else:
-        console.print(
-            f"  VTS count: {disc.vts_count}  ·  "
-            f"Title count: {disc.title_count}"
-        )
-
-    # ── Step 2: TMDB search (or manual fallback) ────────────────────
-    tmdb_id: int | None = None
-    imdb_id: str = ""
-    title: str = ""
-    year: str = ""
-
-    results = _tmdb_search_flow(console, search_movies)
-
-    if results is not None:
-        # User picked a TMDB result
-        tmdb_id = results["id"]
-        title = results["title"]
-        year = results["year"]
-
-        # Fetch full details for imdb_id
-        details = get_movie(tmdb_id)
-        if details:
-            imdb_id = details.get("imdb_id", "")
-    else:
-        # Manual entry fallback
-        title = Prompt.ask("\nMovie title")
-        year = Prompt.ask("Release year")
-
-    # ── Step 3: Edition / disc numbering ────────────────────────────
-    edition_name = Prompt.ask(
-        "Edition name (blank for standard)", default=""
-    )
-    disc_number = IntPrompt.ask("Disc number", default=1)
-    total_discs = IntPrompt.ask("Total discs", default=1)
-
-    # ── Step 3b: Set membership (D-12) ───────────────────────────────
-    disc_set_id = None
-    if click.confirm("Part of a multi-disc set?", default=False):
-        # Search for existing sets
-        search_query = click.prompt(
-            "Search for existing set (release title or edition)",
-            default="",
-            show_default=False,
-        )
-        if search_query.strip():
-            results = client.search_sets(search_query)
-            if results and results.get("results"):
-                console.print("[bold]Matching sets:[/bold]")
-                for i, s in enumerate(results["results"], 1):
-                    edition = s.get("edition_name") or "No edition"
-                    disc_count = len(s.get("discs", []))
-                    total = s.get("total_discs", 0)
-                    console.print(
-                        f"  {i}. {edition} ({disc_count}/{total} discs linked)"
-                    )
-                choice = click.prompt(
-                    "Select set number (or 0 to create new)",
-                    type=int,
-                    default=0,
-                )
-                if 1 <= choice <= len(results["results"]):
-                    selected = results["results"][choice - 1]
-                    disc_set_id = selected["id"]
-                    console.print(
-                        f"[green]Selected set: "
-                        f"{selected.get('edition_name', 'Unnamed')}[/green]"
-                    )
-            else:
-                console.print("[dim]No matching sets found.[/dim]")
-
-        if disc_set_id is None and click.confirm("Create a new set?", default=True):
-            # Derive release_id from search results when available
-            _release_id: str | None = None
-            if (
-                search_query.strip()
-                and results
-                and results.get("results")
-            ):
-                _release_id = results["results"][0].get("release_id")
-            if _release_id is None:
-                console.print(
-                    "[yellow]No release found — submit the disc first, "
-                    "then link it to a set.[/yellow]"
-                )
-            else:
-                new_edition = click.prompt(
-                    "Edition name (optional)",
-                    default="",
-                    show_default=False,
-                )
-                new_total = click.prompt(
-                    "Total discs in set", type=int, default=2
-                )
-                try:
-                    new_set = client.create_set(
-                        release_id=_release_id,
-                        edition_name=new_edition.strip() or None,
-                        total_discs=new_total,
-                    )
-                    disc_set_id = new_set["id"]
-                    console.print(
-                        f"[green]Created new set: "
-                        f"{new_edition or 'Unnamed'} "
-                        f"({new_total} discs)[/green]"
-                    )
-                except click.ClickException as exc:
-                    console.print(
-                        f"[yellow]Could not create set: "
-                        f"{exc.message}[/yellow]"
-                    )
-
-    # ── Step 4: Build payload from Disc structure ───────────────────
-    year_int: int | None = None
-    if year:
-        try:
-            year_int = int(year)
-        except ValueError:
-            year_int = None
-
-    identity_set = _disc_identity_set(disc)
-    payload = build_submit_payload(
-        normalize_disc_structure(disc, region_code=region),
-        ContributorMetadata(
-            title=title,
-            year=year_int,
-            tmdb_id=tmdb_id,
-            imdb_id=imdb_id,
-            edition_name=edition_name or None,
-            disc_number=disc_number,
-            total_discs=total_discs,
-        ),
-        identity_set,
-    )
-    if disc_set_id:
-        payload["disc_set_id"] = disc_set_id
-
-    # ── Step 5: Submit ──────────────────────────────────────────────
     try:
-        result = client.submit(payload)
+        result = run_wizard(disc, client, region=region, console=console)
         console.print(
             f"\n[green]✓[/green] Disc submitted — "
             f"status: {result.get('status', 'unknown')}"
@@ -260,6 +109,186 @@ def submit(
     except Exception as exc:
         click.echo(f"Error submitting disc: {exc}", err=True)
         sys.exit(1)
+
+
+@main.command()
+@click.argument("path", required=False, default=None)
+@click.option("--api-url", default=None, help="OVID API base URL.")
+@click.option("--token", default=None, help="Bearer token for API auth.")
+@click.option("--json", "-j", "output_json", is_flag=True, default=False, help="Output structured JSON.")
+@click.option("--dry-run", is_flag=True, default=False, help="Fingerprint and lookup without submitting.")
+@click.option("--wizard", is_flag=True, default=False, help="Run interactive TMDB/set wizard on miss.")
+@click.option("--batch", is_flag=True, default=False, help="Scan all ISOs/disc folders under PATH.")
+@click.option("--no-recursive", is_flag=True, default=False, help="Only scan top-level entries in --batch mode.")
+@click.option("--wait", is_flag=True, default=False, help="Wait for an optical disc to be inserted.")
+@click.option("--drive", default=None, help="Explicit optical drive device path.")
+@click.option("--eject", is_flag=True, default=False, help="Eject the optical drive after a successful scan.")
+@click.option(
+    "--region",
+    type=click.Choice(["A", "B", "C"], case_sensitive=False),
+    default=None,
+    help="Disc region code; selects the bdmt language variant for Blu-rays.",
+)
+def scan(
+    path: str | None,
+    api_url: str | None,
+    token: str | None,
+    output_json: bool,
+    dry_run: bool,
+    wizard: bool,
+    batch: bool,
+    no_recursive: bool,
+    wait: bool,
+    drive: str | None,
+    eject: bool,
+    region: str | None,
+) -> None:
+    """Scan a disc, ISO, or folder, check OVID, and submit if unknown."""
+    from rich.console import Console
+    from rich.panel import Panel
+
+    from ovid.client import OVIDClient
+    from ovid.config import expiry_warning
+    from ovid.errors import ScanError, error_envelope
+    from ovid.scan import run_batch, run_scan
+
+    console = Console()
+    client = OVIDClient(base_url=api_url, token=token)
+    if client.token and not output_json:
+        warn = expiry_warning(client.token)
+        if warn:
+            console.print(f"[yellow]Warning:[/yellow] {warn}")
+
+    if batch:
+        if not path:
+            click.echo("Error: --batch requires a directory PATH.", err=True)
+            sys.exit(2)
+        summary = run_batch(
+            path,
+            client,
+            recursive=not no_recursive,
+            dry_run=dry_run,
+            region=region,
+        )
+        if output_json:
+            click.echo(json.dumps({
+                "ok": summary.failed == 0,
+                "status": "batch_complete",
+                "total": summary.total,
+                "known": summary.known,
+                "submitted": summary.submitted,
+                "pending_login": summary.pending_login,
+                "dry_run": summary.dry_run,
+                "deduped": summary.deduped,
+                "failed": summary.failed,
+                "results": summary.results,
+            }, indent=2))
+        else:
+            console.print(
+                f"Batch complete: total={summary.total} known={summary.known} "
+                f"submitted={summary.submitted} deduped={summary.deduped} failed={summary.failed}"
+            )
+        sys.exit(summary.exit_code)
+
+    try:
+        outcome = run_scan(
+            path,
+            client,
+            dry_run=dry_run,
+            region=region,
+            wait=wait,
+            drive=drive,
+            eject=eject,
+            wizard=wizard,
+        )
+    except ScanError as exc:
+        if output_json:
+            click.echo(json.dumps(error_envelope(exc.error_class, exc.message, exc.fix), indent=2))
+        else:
+            body = exc.message + (f"\nFix: {exc.fix}" if exc.fix else "")
+            console.print(Panel(body, title=f"Scan Error ({exc.error_class})", border_style="red"))
+        sys.exit(exc.exit_code)
+
+    if output_json:
+        click.echo(json.dumps(outcome.to_dict(), indent=2))
+        return
+
+    if outcome.status == "known" and outcome.disc is not None:
+        _render_lookup(outcome.disc)
+        if outcome.url:
+            console.print(f"Entry: {outcome.url}")
+    elif outcome.status == "miss_submitted":
+        console.print(f"[green]✓[/green] Submitted {outcome.fingerprint} ({outcome.format})")
+        if outcome.url:
+            console.print(f"Entry: {outcome.url}")
+    elif outcome.status == "pending_login":
+        console.print(f"[yellow]Not logged in.[/yellow] Run `ovid login` to submit {outcome.fingerprint}.")
+        console.print(json.dumps(outcome.payload, indent=2))
+    elif outcome.status == "dry_run":
+        console.print(f"[cyan]Dry run:[/cyan] {outcome.fingerprint} ({outcome.format})")
+        console.print(json.dumps(outcome.payload, indent=2))
+
+
+@main.command()
+@click.option("--api-url", default=None, help="OVID API base URL.")
+@click.option(
+    "--provider",
+    type=click.Choice(["github", "google", "apple", "mastodon"], case_sensitive=False),
+    default="github",
+    help="OAuth provider to authenticate with.",
+)
+@click.option("--domain", default=None, help="Mastodon instance domain (required for mastodon).")
+@click.option("--no-browser", is_flag=True, default=False, help="Print URL without opening browser.")
+def login(api_url: str | None, provider: str, domain: str | None, no_browser: bool) -> None:
+    """Authenticate with an OVID server via browser OAuth and store the token."""
+    from ovid.login import run_login
+
+    try:
+        res = run_login(
+            api_url=api_url,
+            provider=provider.lower(),
+            domain=domain,
+            open_browser=not no_browser,
+            echo_fn=click.echo,
+        )
+    except Exception as exc:
+        click.echo(f"Login failed: {exc}", err=True)
+        sys.exit(1)
+
+    username = (res.get("user") or {}).get("username") or "user"
+    click.echo(f"Logged in as {username} on {res['server']} (saved to {res['config_path']})")
+
+
+@main.command()
+@click.option("--api-url", default=None, help="OVID API base URL.")
+def logout(api_url: str | None) -> None:
+    """Remove stored credentials for an OVID server from local config."""
+    from ovid.config import clear_server_token, resolve_server_url
+
+    server = resolve_server_url(api_url)
+    if clear_server_token(server):
+        click.echo(f"Logged out from {server}.")
+    else:
+        click.echo(f"No stored credentials for {server}.")
+
+
+@main.command()
+@click.option("--api-url", default=None, help="OVID API base URL.")
+@click.option("--token", default=None, help="Bearer token for API auth.")
+def whoami(api_url: str | None, token: str | None) -> None:
+    """Show the currently authenticated OVID user."""
+    from ovid.client import OVIDClient
+    from ovid.config import expiry_warning
+
+    client = OVIDClient(base_url=api_url, token=token)
+    if not client.token:
+        click.echo("Not logged in. Run `ovid login`.", err=True)
+        sys.exit(1)
+    warn = expiry_warning(client.token)
+    if warn:
+        click.echo(f"Warning: {warn}", err=True)
+    user = client.me()
+    click.echo(f"{user.get('username', 'unknown')} ({client.base_url})")
 
 
 # ------------------------------------------------------------------

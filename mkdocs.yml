@@ -34,6 +34,7 @@ nav:
     - Quick Start: docker-quickstart.md
     - Development Setup: getting-started-dev.md
   - User Guide:
+    - Installing ovid-client: installation.md
     - CLI Reference: cli-reference.md
     - Self-Hosting Guide: self-hosting.md
   - Technical:
