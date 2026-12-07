@@ -11,12 +11,13 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.auth.deps import get_current_user
 from app.deps import get_db
-from app.disc_identity import redact_sibling_summary
-from app.models import Disc, DiscSet, DiscTitle, Release, User
+from app.disc_identity import redact_sibling_summary, resolve_disc_identity
+from app.models import Disc, DiscEdit, DiscSet, DiscTitle, Release, User
 from app.rate_limit import AUTH_WRITE_LIMIT, _dynamic_limit, limiter
 from app.schemas import (
     DiscSetCreate,
     DiscSetDetailResponse,
+    DiscSetPatchRequest,
     DiscSetResponse,
     DiscSetSearchResponse,
 )
@@ -198,4 +199,89 @@ def search_sets(
         page=page,
         total_pages=total_pages,
         total_results=total_results,
+    ).model_dump()
+
+
+# ---------------------------------------------------------------------------
+# PATCH /v1/set/{set_id}
+# ---------------------------------------------------------------------------
+@router.patch("/set/{set_id}")
+@limiter.shared_limit(AUTH_WRITE_LIMIT, scope="set_write:patch")
+@limiter.limit(_dynamic_limit)
+def patch_set(
+    set_id: str,
+    body: DiscSetPatchRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Any:
+    """Update set metadata or link an existing disc to the set (WEB-05)."""
+    request_id: str = request.state.request_id
+
+    try:
+        set_uuid = uuid.UUID(set_id)
+    except ValueError:
+        return _error_response(request_id, "validation_error", "Invalid set_id format", 422)
+
+    disc_set = db.query(DiscSet).filter(DiscSet.id == set_uuid).first()
+    if disc_set is None:
+        return _error_response(request_id, "not_found", "Disc set not found", 404)
+
+    changed = False
+    if body.edition_name is not None and body.edition_name != disc_set.edition_name:
+        disc_set.edition_name = body.edition_name.strip() or None
+        changed = True
+    if body.total_discs is not None and body.total_discs != disc_set.total_discs:
+        disc_set.total_discs = body.total_discs
+        changed = True
+
+    if body.add_disc_fingerprint:
+        resolution = resolve_disc_identity(db, body.add_disc_fingerprint)
+        if resolution is None:
+            return _error_response(request_id, "not_found", "Disc not found", 404)
+        disc = resolution.disc
+        disc_num = body.disc_number if body.disc_number is not None else disc.disc_number
+        if disc_num > disc_set.total_discs:
+            return _error_response(
+                request_id, "validation_error", "disc_number cannot exceed set total_discs", 422
+            )
+        disc.disc_set_id = disc_set.id
+        disc.disc_number = disc_num
+        disc.total_discs = disc_set.total_discs
+        disc.seq_num = next_seq(db)
+        db.add(
+            DiscEdit(
+                disc_id=disc.id,
+                user_id=current_user.id,
+                edit_type="edit",
+                field_changed="disc_set_id",
+                old_value=None,
+                new_value=str(disc_set.id),
+                edit_note=f"Linked to set via /v1/set/{set_id}",
+            )
+        )
+        changed = True
+
+    if changed:
+        disc_set.seq_num = next_seq(db)
+        db.commit()
+
+    refreshed = (
+        db.query(DiscSet)
+        .options(
+            selectinload(DiscSet.discs)
+            .joinedload(Disc.titles)
+            .joinedload(DiscTitle.tracks),
+        )
+        .filter(DiscSet.id == set_uuid)
+        .first()
+    )
+    assert refreshed is not None
+    return DiscSetDetailResponse(
+        request_id=request_id,
+        id=str(refreshed.id),
+        release_id=str(refreshed.release_id),
+        edition_name=refreshed.edition_name,
+        total_discs=refreshed.total_discs,
+        discs=[redact_sibling_summary(d) for d in refreshed.discs],
     ).model_dump()

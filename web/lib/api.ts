@@ -179,6 +179,7 @@ export interface DiscLookupResponse {
   titles: TitleResponse[];
   fingerprint_aliases?: FingerprintAlias[];
   disc_set: DiscSetNested | null;
+  conflict_data?: { reason?: string | null; flagged_at?: string | null } | null;
 }
 
 // Request types
@@ -248,6 +249,8 @@ export interface DiscEditResponse {
   edit_note: string | null;
   created_at: string;
   user_id: string | null;
+  username?: string | null;
+  display_name?: string | null;
 }
 
 export interface DiscEditsListResponse {
@@ -257,6 +260,14 @@ export interface DiscEditsListResponse {
 }
 
 // Search
+export interface SearchDiscSummary {
+  fingerprint: string;
+  format: string;
+  edition_name?: string | null;
+  disc_number: number;
+  status: string;
+}
+
 export interface SearchResultRelease {
   id: string;
   title: string;
@@ -264,6 +275,7 @@ export interface SearchResultRelease {
   content_type: string;
   tmdb_id: number | null;
   disc_count: number;
+  discs?: SearchDiscSummary[];
 }
 
 export interface SearchResponse {
@@ -449,11 +461,45 @@ export function resolveDispute(
   fingerprint: string,
   action: "verify" | "reject",
   token?: string | null,
+  reason?: string,
 ): Promise<ResolveDisputeResponse> {
   return apiFetch<ResolveDisputeResponse>(`/v1/disc/${encodeURIComponent(fingerprint)}/resolve`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders(token) },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify(reason ? { action, reason } : { action }),
+  });
+}
+
+export function patchDisc(
+  fingerprint: string,
+  data: {
+    edition_name?: string | null;
+    region_code?: string | null;
+    upc?: string | null;
+    disc_label?: string | null;
+    disc_number?: number;
+    total_discs?: number;
+    disc_set_id?: string | null;
+    edit_note?: string | null;
+  },
+  token?: string | null,
+): Promise<DiscLookupResponse> {
+  return apiFetch<DiscLookupResponse>(`/v1/disc/${encodeURIComponent(fingerprint)}`, {
+    method: "PATCH",
+    headers: authHeaders(token),
+    body: JSON.stringify(data),
+  });
+}
+
+export function flagDispute(
+  fingerprint: string,
+  reason: string,
+  token?: string | null,
+): Promise<{ request_id: string; fingerprint: string; status: string }> {
+  return apiFetch(`/v1/disc/${encodeURIComponent(fingerprint)}/dispute`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ reason }),
   });
 }
 
@@ -462,7 +508,7 @@ export function lookupByUpc(upc: string): Promise<UpcLookupResponse> {
 }
 
 // ---------------------------------------------------------------------------
-// Disc Set functions (Phase 2)
+// Disc Set functions (Phase 2 & Phase 6)
 // ---------------------------------------------------------------------------
 
 export function searchSets(q: string, page?: number): Promise<DiscSetSearchResponse> {
@@ -471,6 +517,34 @@ export function searchSets(q: string, page?: number): Promise<DiscSetSearchRespo
   return apiFetch<DiscSetSearchResponse>(`/v1/set?${params.toString()}`);
 }
 
-export function createSet(data: { release_id: string; edition_name?: string | null; total_discs: number }): Promise<{ request_id: string; id: string; release_id: string; edition_name: string | null; total_discs: number; created_at: string }> {
-  return apiFetch(`/v1/set`, { method: "POST", body: JSON.stringify(data) });
+export function getSet(setId: string): Promise<DiscSetSearchResult> {
+  return apiFetch<DiscSetSearchResult>(`/v1/set/${encodeURIComponent(setId)}`);
+}
+
+export function createSet(
+  data: { release_id: string; edition_name?: string | null; total_discs: number },
+  token?: string | null,
+): Promise<{ request_id: string; id: string; release_id: string; edition_name: string | null; total_discs: number; created_at: string }> {
+  return apiFetch(`/v1/set`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify(data),
+  });
+}
+
+export function patchSet(
+  setId: string,
+  data: {
+    edition_name?: string | null;
+    total_discs?: number;
+    add_disc_fingerprint?: string;
+    disc_number?: number;
+  },
+  token?: string | null,
+): Promise<DiscSetSearchResult> {
+  return apiFetch<DiscSetSearchResult>(`/v1/set/${encodeURIComponent(setId)}`, {
+    method: "PATCH",
+    headers: authHeaders(token),
+    body: JSON.stringify(data),
+  });
 }

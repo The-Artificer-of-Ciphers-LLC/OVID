@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -97,6 +97,7 @@ class DiscLookupResponse(BaseModel):
     titles: list[TitleResponse] = Field(default_factory=list)
     fingerprint_aliases: list[FingerprintAliasResponse] = Field(default_factory=list)
     disc_set: "DiscSetNested | None" = None  # Phase 2: null when not in a set
+    conflict_data: dict[str, Any] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -144,6 +145,29 @@ class UpcLookupResponse(BaseModel):
 
 class DisputeResolveRequest(BaseModel):
     action: Literal["verify", "reject"]
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class DisputeFlagRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+class DiscPatchRequest(BaseModel):
+    edition_name: str | None = None
+    region_code: str | None = None
+    upc: str | None = None
+    disc_label: str | None = None
+    disc_number: int | None = Field(default=None, ge=1)
+    total_discs: int | None = Field(default=None, ge=1)
+    disc_set_id: str | None = None
+    edit_note: str | None = Field(default=None, max_length=500)
+
+
+class DiscSetPatchRequest(BaseModel):
+    edition_name: str | None = None
+    total_discs: int | None = Field(default=None, ge=1)
+    add_disc_fingerprint: str | None = None
+    disc_number: int | None = Field(default=None, ge=1)
 
 
 class DisputedDiscsResponse(BaseModel):
@@ -200,6 +224,8 @@ class DiscEditResponse(BaseModel):
     edit_note: str | None = None
     created_at: str
     user_id: str | None = None
+    username: str | None = None
+    display_name: str | None = None
 
 
 class DiscEditsListResponse(BaseModel):
@@ -211,6 +237,14 @@ class DiscEditsListResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Search schemas
 # ---------------------------------------------------------------------------
+class SearchDiscSummary(BaseModel):
+    fingerprint: str
+    format: str
+    edition_name: str | None = None
+    disc_number: int = 1
+    status: str
+
+
 class SearchResultRelease(BaseModel):
     id: str
     title: str
@@ -218,6 +252,7 @@ class SearchResultRelease(BaseModel):
     content_type: str
     tmdb_id: int | None = None
     disc_count: int = 0
+    discs: list[SearchDiscSummary] = Field(default_factory=list)
 
 
 class SearchResponse(BaseModel):

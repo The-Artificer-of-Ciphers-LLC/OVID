@@ -50,6 +50,11 @@ export default function EditHistory({ edits }: { edits: DiscEditResponse[] }) {
                   {edit.field_changed}
                 </span>
               )}
+              {(edit.display_name || edit.username) && (
+                <span className="text-xs text-neutral-500" data-testid="edit-actor">
+                  by {edit.display_name ?? edit.username}
+                </span>
+              )}
               <span className="ml-auto text-xs text-neutral-400">
                 {formatDate(edit.created_at)}
               </span>

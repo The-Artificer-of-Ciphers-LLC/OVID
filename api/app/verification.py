@@ -76,13 +76,21 @@ def identify(db: Session, disc: Disc, actor: User) -> None:
     disc.status = "unverified"
 
 
-def flag_dispute(db: Session, disc: Disc, actor: User, reason: str) -> bool:
+def flag_dispute(
+    db: Session,
+    disc: Disc,
+    actor: User,
+    reason: str,
+    *,
+    allow_verified: bool = False,
+) -> bool:
     """Flag ``disc`` as disputed — the ONLY function that writes this status.
 
-    Refuses to touch an already-``verified`` disc: returns ``False`` with
-    no write, closing the silent-flip bug (VERIFY-02 crit #4).
+    Auto-dispute (2nd-contributor mismatch) keeps ``allow_verified=False`` so
+    an already-verified disc cannot be silently flipped. Explicit user dispute
+    flagging (``POST /v1/disc/{fp}/dispute``) passes ``allow_verified=True``.
     """
-    if disc.status == "verified":
+    if disc.status == "verified" and not allow_verified:
         return False
 
     disc.status = "disputed"

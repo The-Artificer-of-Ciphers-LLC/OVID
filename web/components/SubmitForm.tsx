@@ -16,17 +16,31 @@ import ChapterEditor from "@/components/ChapterEditor";
 
 interface FingerprintJson {
   fingerprint: string;
+  fingerprint_aliases?: string[];
   format: string;
+  disc_label?: string | null;
+  region_code?: string | null;
+  titles?: { title_index?: number; chapters?: ChapterCreate[] }[];
   structure?: {
     titles?: unknown[];
     playlists?: unknown[];
   };
 }
 
+function getSourceTitles(data: FingerprintJson | null): { title_index?: number; chapters?: ChapterCreate[] }[] {
+  if (!data) return [];
+  if (Array.isArray(data.titles) && data.titles.length > 0) return data.titles;
+  if (Array.isArray(data.structure?.titles) && data.structure.titles.length > 0) {
+    return data.structure.titles as { title_index?: number; chapters?: ChapterCreate[] }[];
+  }
+  if (Array.isArray(data.structure?.playlists)) {
+    return data.structure.playlists as { title_index?: number; chapters?: ChapterCreate[] }[];
+  }
+  return [];
+}
+
 function parseTitleCount(data: FingerprintJson): number {
-  if (data.structure?.titles) return data.structure.titles.length;
-  if (data.structure?.playlists) return data.structure.playlists.length;
-  return 0;
+  return getSourceTitles(data).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -48,6 +62,11 @@ export default function SubmitForm() {
   const [releaseTitle, setReleaseTitle] = useState("");
   const [releaseYear, setReleaseYear] = useState<number | "">("");
   const [contentType, setContentType] = useState("movie");
+  const [regionCode, setRegionCode] = useState("");
+  const [upc, setUpc] = useState("");
+  const [discLabel, setDiscLabel] = useState("");
+  const [tmdbId, setTmdbId] = useState<number | "">("");
+  const [imdbId, setImdbId] = useState("");
 
   // Set state
   const [isPartOfSet, setIsPartOfSet] = useState(false);
@@ -72,6 +91,7 @@ export default function SubmitForm() {
     setSubmitError(null);
     setSubmitSuccess(null);
     setFpData(null);
+    setTitleChapters({});
 
     const file = e.target.files?.[0];
     if (!file) return;
@@ -86,7 +106,18 @@ export default function SubmitForm() {
           );
           return;
         }
-        setFpData(json as FingerprintJson);
+        const parsed = json as FingerprintJson;
+        setFpData(parsed);
+        if (parsed.disc_label) setDiscLabel(parsed.disc_label);
+        if (parsed.region_code) setRegionCode(parsed.region_code);
+        const initChapters: Record<number, ChapterCreate[]> = {};
+        getSourceTitles(parsed).forEach((t, i) => {
+          const tIdx = t.title_index ?? i + 1;
+          if (Array.isArray(t.chapters) && t.chapters.length > 0) {
+            initChapters[tIdx] = t.chapters;
+          }
+        });
+        setTitleChapters(initChapters);
       } catch {
         setParseError("Failed to parse JSON. Ensure the file is valid JSON.");
       }
@@ -115,6 +146,9 @@ export default function SubmitForm() {
     const payload: DiscSubmitRequest = {
       fingerprint: fpData.fingerprint,
       format: fpData.format,
+      region_code: regionCode.trim() || undefined,
+      upc: upc.trim() || undefined,
+      disc_label: discLabel.trim() || undefined,
       edition_name: editionName.trim() || undefined,
       disc_number: discNumber,
       total_discs: totalDiscs,
@@ -123,8 +157,10 @@ export default function SubmitForm() {
         title: trimmedTitle,
         year: releaseYear === "" ? null : releaseYear,
         content_type: contentType,
+        tmdb_id: tmdbId === "" ? undefined : tmdbId,
+        imdb_id: imdbId.trim() || undefined,
       },
-      titles: ((fpData.structure?.titles ?? fpData.structure?.playlists ?? []) as { title_index?: number }[]).map((t: { title_index?: number }, i: number) => {
+      titles: getSourceTitles(fpData).map((t, i) => {
         const tIdx = t.title_index ?? i + 1;
         const chs = titleChapters[tIdx] || [];
         return {
@@ -284,6 +320,57 @@ export default function SubmitForm() {
                 placeholder="e.g. Director's Cut, Criterion Collection"
               />
             </Field>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Field id="region-code" label="Region Code">
+                <Input
+                  id="region-code"
+                  type="text"
+                  value={regionCode}
+                  onChange={(e) => setRegionCode(e.target.value)}
+                  placeholder="e.g. A, 1, FREE"
+                />
+              </Field>
+              <Field id="upc" label="UPC Barcode">
+                <Input
+                  id="upc"
+                  type="text"
+                  value={upc}
+                  onChange={(e) => setUpc(e.target.value)}
+                  placeholder="e.g. 012345678905"
+                />
+              </Field>
+              <Field id="disc-label" label="Disc Label">
+                <Input
+                  id="disc-label"
+                  type="text"
+                  value={discLabel}
+                  onChange={(e) => setDiscLabel(e.target.value)}
+                  placeholder="From disc / bdmt"
+                />
+              </Field>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field id="tmdb-id" label="TMDB ID (optional)">
+                <Input
+                  id="tmdb-id"
+                  type="number"
+                  value={tmdbId}
+                  onChange={(e) => setTmdbId(e.target.value ? Number(e.target.value) : "")}
+                  placeholder="e.g. 603"
+                />
+              </Field>
+              <Field id="imdb-id" label="IMDb ID (optional)">
+                <Input
+                  id="imdb-id"
+                  type="text"
+                  value={imdbId}
+                  onChange={(e) => setImdbId(e.target.value)}
+                  placeholder="e.g. tt0133093"
+                />
+              </Field>
+            </div>
           </fieldset>
 
           {/* Set toggle */}
@@ -370,10 +457,10 @@ export default function SubmitForm() {
           )}
 
           {/* Chapter editors per title */}
-          {fpData?.structure && (fpData.structure.titles || fpData.structure.playlists) && (
+          {getSourceTitles(fpData).length > 0 && (
             <fieldset className="mb-6 space-y-4">
               <legend className="text-sm font-semibold mb-2">Chapters</legend>
-              {((fpData.structure.titles ?? fpData.structure.playlists ?? []) as { title_index?: number }[]).map((title: { title_index?: number }, i: number) => {
+              {getSourceTitles(fpData).map((title, i) => {
                 const tIdx = title.title_index ?? i + 1;
                 return (
                   <div key={tIdx} className="mb-4">

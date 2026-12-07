@@ -4,6 +4,7 @@ import { getDisc, getDiscEdits, ApiError } from "@/lib/api";
 import DiscStructure from "@/components/DiscStructure";
 import EditHistory from "@/components/EditHistory";
 import DisputeResolver from "@/components/DisputeResolver";
+import DiscActions from "@/components/DiscActions";
 import SiblingDiscs from "@/components/SiblingDiscs";
 
 type Props = {
@@ -200,6 +201,9 @@ export default async function DiscDetailPage({ params }: Props) {
         )}
       </section>
 
+      {/* Authenticated actions: Edit Metadata & Flag Dispute (WEB-03, WEB-04) */}
+      <DiscActions disc={disc} />
+
       {/* Edit history */}
       <section>
         <h2 className="text-lg font-semibold mb-3">Edit History</h2>
@@ -208,7 +212,7 @@ export default async function DiscDetailPage({ params }: Props) {
 
       {/* Dispute resolver (client component, renders only for trusted+ users) */}
       {disc.status === "disputed" && (
-        <DisputeResolver fingerprint={fingerprint} conflictData={null} />
+        <DisputeResolver fingerprint={fingerprint} conflictData={disc.conflict_data ?? null} />
       )}
     </div>
   );
