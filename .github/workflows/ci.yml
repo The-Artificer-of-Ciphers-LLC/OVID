@@ -5,6 +5,16 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
+  merge_group:
+    types: [checks_requested]
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
   ovid-client-tests:
@@ -131,3 +141,44 @@ jobs:
 
       - name: Build documentation (strict)
         run: mkdocs build --strict
+
+  ci-gate:
+    name: CI Gate
+    needs: [ovid-client-tests, api-tests, e2e-tests, arm-tests, web-tests, docs-build]
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      OVID_CLIENT_RESULT: ${{ needs.ovid-client-tests.result }}
+      API_RESULT: ${{ needs.api-tests.result }}
+      E2E_RESULT: ${{ needs.e2e-tests.result }}
+      ARM_RESULT: ${{ needs.arm-tests.result }}
+      WEB_RESULT: ${{ needs.web-tests.result }}
+      DOCS_RESULT: ${{ needs.docs-build.result }}
+    steps:
+      - name: Evaluate CI gate results
+        run: |
+          echo "| Job | Result |"
+          echo "| --- | --- |"
+          echo "| ovid-client-tests | ${OVID_CLIENT_RESULT} |"
+          echo "| api-tests | ${API_RESULT} |"
+          echo "| e2e-tests | ${E2E_RESULT} |"
+          echo "| arm-tests | ${ARM_RESULT} |"
+          echo "| web-tests | ${WEB_RESULT} |"
+          echo "| docs-build | ${DOCS_RESULT} |"
+
+          for name_val in \
+            "ovid-client-tests:${OVID_CLIENT_RESULT}" \
+            "api-tests:${API_RESULT}" \
+            "e2e-tests:${E2E_RESULT}" \
+            "arm-tests:${ARM_RESULT}" \
+            "web-tests:${WEB_RESULT}" \
+            "docs-build:${DOCS_RESULT}"; do
+            job="${name_val%%:*}"
+            res="${name_val#*:}"
+            if [ "$res" != "success" ]; then
+              echo "CI Gate failed: ${job} result was '${res}'" >&2
+              exit 1
+            fi
+          done
+
+          echo "CI Gate passed."
