@@ -36,12 +36,17 @@ on:
     # Weekly, off-peak: Mondays 04:17 UTC (D-12 / RESEARCH A6 — weekly cadence).
     - cron: "17 4 * * 1"
 
+permissions:
+  contents: read
+
 jobs:
   load-test:
     name: p95 load test (honest stack)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       SEED_COUNT: "3000"
+      OVID_ENV: development
       OVID_SECRET_KEY: loadtest-ci-secret-key-not-a-real-credential-32b
       DATABASE_URL: postgresql://ovid:ovidlocal@localhost:5432/ovid
       REDIS_URL: redis://localhost:6379/0
@@ -201,7 +206,7 @@ jobs:
 
       - name: Upload Locust results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: loadtest-results
           path: loadtest/results_stats.csv
