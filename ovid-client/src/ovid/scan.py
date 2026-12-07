@@ -226,11 +226,13 @@ def run_scan(
                 url=f"{web_base}/disc/{primary_fp}",
             )
 
-        # Auto-mode payload has empty movie identity (D-29)
+        # Auto-mode payload: use disc_label as provisional title when present;
+        # otherwise register fingerprint-only via POST /v1/disc/register (D-29).
+        label = (structure.disc_label or "").strip()
         payload = build_submit_payload(
             structure,
             ContributorMetadata(
-                title="",
+                title=label,
                 year=None,
                 tmdb_id=None,
                 imdb_id="",
@@ -261,8 +263,18 @@ def run_scan(
 
         if wizard:
             submitted = run_wizard(disc, client, region=region)
-        else:
+        elif label:
             submitted = client.submit(payload)
+        else:
+            register_payload: dict[str, Any] = {
+                "fingerprint": payload["fingerprint"],
+                "format": payload["format"],
+            }
+            if payload.get("fingerprint_aliases"):
+                register_payload["fingerprint_aliases"] = payload["fingerprint_aliases"]
+            if payload.get("disc_label"):
+                register_payload["disc_label"] = payload["disc_label"]
+            submitted = client.register(register_payload)
 
         success = True
         return ScanOutcome(

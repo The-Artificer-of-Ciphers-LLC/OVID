@@ -19,6 +19,7 @@ def _require_env(name: str) -> str:
 
 _WEAK_SECRET_DEFAULTS = {
     "dev-secret-change-in-production",
+    "dev-secret-change-in-production-32b",
     "changeme",
     "secret",
     "test-secret-key-for-unit-tests-32b",

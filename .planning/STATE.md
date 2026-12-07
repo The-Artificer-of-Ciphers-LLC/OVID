@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.3.0
 milestone_name: Beta to Public Launch
-current_phase: 05
-current_phase_name: CLI Scanner Tool
-status: executing
-stopped_at: Phase 5 context gathered
-last_updated: "2026-11-30T19:06:04.637Z"
-last_activity: 2026-11-30
-last_activity_desc: Port merged to main; planning reconciled to post-merge state
-state_head: b04f9597ba07f0801e4236725530f8704c5f961a
+current_phase: 08
+current_phase_name: Load Testing & Launch (Human Gates Remaining)
+status: awaiting_human_uat
+stopped_at: Live ops, PQC TLS, and Load Test (p95=420ms) complete; awaiting hardware UAT & >=500-disc seeding
+last_updated: "2026-12-07T19:10:00.000Z"
+last_activity: 2026-12-07
+last_activity_desc: Phases 4.1-8 code/live-ops/loadtest complete; v0.2.0 promoted; awaiting hardware UAT & disc seeding
+state_head: 4b87012
 progress:
-  total_phases: 8
-  completed_phases: 4
-  total_plans: 25
-  completed_plans: 18
-  percent: 50
+  total_phases: 9
+  completed_phases: 8
+  total_plans: 26
+  completed_plans: 24
+  percent: 92
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-04)
 
 **Core value:** When a disc is inserted, OVID identifies it by structure and returns the full disc layout so ripping tools know what's on the disc.
-**Current focus:** Phase 05 — CLI Scanner Tool (unblocked by the port)
+**Current focus:** Phase 08 — Human Launch Gates (Hardware UAT → `ovid-client-v0.3.0`, ≥500-disc seeding, `.com`/`.net` redirects, upstream ARM PR, `v0.3.0` tag)
 
 ## Current Position
 
-Phase: 05 (CLI Scanner Tool) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-11-30 — v0.3.0 port landed on `v0.3.0-port`; Phase 5 unblocked
+Phase: 08 (Load Testing & Launch) — HUMAN GATES REMAINING
+Plan: 24/26 complete (92%)
+Status: Code & live production stack (`holodeck` + `redshirt` PQC TLS + `snapshots.oviddb.org` + Locust `p95=420ms`) verified; awaiting hardware UAT & >=500-disc seeding
+Last activity: 2026-12-07 — Merged PRs #5–#15, deployed prod, verified PQC TLS & load test (`p95=420ms`), promoted `v0.2.0` release
 
-Progress: [█████░░░░░] 50%
+Progress: [█████████░] 92%
 
 ## Two-Line Reconciliation (2026-11-30)
 
