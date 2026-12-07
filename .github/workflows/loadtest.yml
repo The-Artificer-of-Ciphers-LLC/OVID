@@ -22,6 +22,16 @@ name: Load Test (p95)
 
 on:
   workflow_dispatch:
+    inputs:
+      profile:
+        description: "Locust profile (smoke | load | stress)"
+        required: false
+        default: "load"
+        type: choice
+        options:
+          - load
+          - smoke
+          - stress
   schedule:
     # Weekly, off-peak: Mondays 04:17 UTC (D-12 / RESEARCH A6 — weekly cadence).
     - cron: "17 4 * * 1"
@@ -147,9 +157,15 @@ jobs:
       - name: Run Locust p95 gate
         env:
           OVID_LOADTEST_SEED_COUNT: ${{ env.SEED_COUNT }}
+          OVID_LOADTEST_PROFILE: ${{ inputs.profile || 'load' }}
         run: |
+          case "$OVID_LOADTEST_PROFILE" in
+            smoke)  USERS=10;  RATE=2;  TIME=30s ;;
+            stress) USERS=250; RATE=25; TIME=3m  ;;
+            *)      USERS=100; RATE=10; TIME=3m  ;;
+          esac
           locust -f loadtest/locustfile.py --headless \
-            -u 100 -r 10 -t 3m \
+            -u "$USERS" -r "$RATE" -t "$TIME" \
             --host http://localhost:8000 \
             --csv loadtest/results
 

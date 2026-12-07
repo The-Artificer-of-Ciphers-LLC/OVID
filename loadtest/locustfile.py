@@ -57,13 +57,20 @@ import uuid
 
 from locust import HttpUser, between, events, task
 
-# --- Budgets (INFRA-03) ---------------------------------------------------
-P95_BUDGET_MS = 500
+# --- Profiles & Budgets (PERF-01 / PERF-02 / INFRA-03) -------------------
+PROFILE = os.environ.get("OVID_LOADTEST_PROFILE", "load").strip().lower()
+_PROFILE_DEFAULTS = {
+    "smoke": (500, 20),
+    "load": (500, 100),
+    "stress": (1000, 100),
+}
+_default_p95, _default_min_reqs = _PROFILE_DEFAULTS.get(PROFILE, (500, 100))
+P95_BUDGET_MS = int(os.environ.get("OVID_LOADTEST_P95_MS", str(_default_p95)))
 ERROR_RATIO_BUDGET = 0.01  # 1%
 # Minimum request count for the run to be considered meaningful (WR-03). Below
 # this, p95/fail_ratio are statistically meaningless (or undefined on zero
 # requests) and must not be allowed to report a silent PASS.
-MIN_EXPECTED_REQUESTS = int(os.environ.get("OVID_LOADTEST_MIN_REQUESTS", "100"))
+MIN_EXPECTED_REQUESTS = int(os.environ.get("OVID_LOADTEST_MIN_REQUESTS", str(_default_min_reqs)))
 
 # --- Dataset coupling (must match api/scripts/seed.py) --------------------
 BULK_FINGERPRINT_PREFIX = "dvd1-seed-"
