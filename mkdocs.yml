@@ -54,6 +54,7 @@ nav:
     - ARM Integration: arm-integration.md
     - Privacy Policy: privacy.md
   - Deployment: deployment.md
+  - Release Checklist: release-checklist.md
 
 markdown_extensions:
   - admonition
