@@ -17,7 +17,11 @@ You already copied `/home/trekkie/.config/ovid/backup-pq-identity.txt` off `holo
    ```
 3. Verify daily encrypted backup still succeeds without the private key on host:
    ```bash
-   ssh trekkie@holodeck.nomorestars.com '/home/trekkie/OVID/deploy/backup_db.sh'
+   ssh trekkie@holodeck.nomorestars.com 'PATH="$HOME/.local/bin:$PATH" /home/trekkie/OVID/deploy/backup_db.sh'
+   ```
+   Or trigger the systemd service directly (which already sets `PATH=/home/trekkie/.local/bin:...`):
+   ```bash
+   ssh trekkie@holodeck.nomorestars.com 'systemctl --user start ovid-backup-daily.service && tail -n 5 ~/.local/state/ovid-dump/cron-backup.log'
    ```
 
 ---
