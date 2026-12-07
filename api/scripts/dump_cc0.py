@@ -170,10 +170,22 @@ def _default_compose_project_dir() -> str:
     return os.path.dirname(_api_root)
 
 
+_PRIVATE_PGDUMP_TABLES = (
+    "users",
+    "user_oauth_links",
+    "pending_account_links",
+    "auth_codes",
+    "oauth_states",
+    "mastodon_oauth_clients",
+    "disc_edits",
+)
+
+
 def _pg_dump_command() -> list[str]:
     """Compose invocation running pg_dump inside the postgres:16-alpine db
     container (client >= server rule; T-04-SC: no new image surface)."""
     project_dir = os.environ.get("OVID_COMPOSE_PROJECT_DIR") or _default_compose_project_dir()
+    exclude_flags = [f"--exclude-table={tbl}" for tbl in _PRIVATE_PGDUMP_TABLES]
     return [
         "docker", "compose",
         "--project-directory", project_dir,
@@ -183,6 +195,7 @@ def _pg_dump_command() -> list[str]:
         "pg_dump",
         "-U", os.environ.get("OVID_DB_USER", "ovid"),
         "-Fc",
+        *exclude_flags,
         os.environ.get("OVID_DB_NAME", "ovid"),
     ]
 

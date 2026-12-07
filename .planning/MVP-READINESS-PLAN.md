@@ -24,17 +24,17 @@
 
 ## Human-Only Operational Launch Checklist (Post-PR Merge)
 
-- [ ] **Phase 4 / 4.1 Live Ops (`holodeck` + `redshirt`):**
-  - Rotate `DATABASE_URL` password & delete GitHub Actions secret from retired `cc0-dump.yml` (`T-04-04`).
-  - Upgrade `redshirt` nginx to OpenSSL 3.5+, deploy updated `docs/nginx-oviddb-vhosts.conf`, re-issue ECDSA P-384 SAN cert including `snapshots.oviddb.org` (and staging SAN), start `snapshots` Caddy service (`SYNC-07`), and run `./scripts/verify-pqc-tls.sh`.
-  - Install weekly/monthly `deploy/run_dump.sh` cron, `deploy/backup_db.sh` (`age -r age1pq1...`) daily cron, and Healthchecks.io monitors.
-  - Run live Postgres `python scripts/sync.py --bootstrap` rehearsal on a fresh scratch DB (`04-HUMAN-UAT.md` Gap 3).
-  - Confirm `python scripts/promote_dvdread1.py` has run on canonical DB (`ADR-0001`).
-  - Run live browser OAuth UAT (GitHub, Google, Apple, Mastodon + link/unlink/merge + light/dark WCAG AA a11y pass).
+- [x] **Phase 4 / 4.1 Live Ops (`holodeck` + `redshirt`):**
+  - [x] Rotate `DATABASE_URL` password & verify no GitHub Actions secret from retired `cc0-dump.yml` (`T-04-04`).
+  - [x] Deploy updated `redshirt` OpenSSL 3.5.9 nginx (`X25519MLKEM768`) + ECDSA P-384 6-SAN cert (`snapshots.oviddb.org` + staging SANs), start `snapshots` Caddy service (`SYNC-07`), and pass `./scripts/verify-pqc-tls.sh`.
+  - [x] Install weekly/monthly `deploy/run_dump.sh` & daily `deploy/backup_db.sh` (`age -r age1pq1...`) systemd timers on `holodeck` (note: copy `/home/trekkie/.config/ovid/backup-pq-identity.txt` offline and remove on-host private key; optionally wire Healthchecks.io URLs).
+  - [x] Run live Postgres `sync.py` `bootstrap` + `sync_once` rehearsal on a fresh scratch DB (`04-HUMAN-UAT.md` Gap 3).
+  - [x] Confirm Alembic `900000000006` (`promote_dvdread1`) & `900000000010` applied on canonical DB (`ADR-0001`).
+  - [ ] Run live browser OAuth UAT (GitHub, Google, optional Apple once creds provisioned, Mastodon + link/unlink/merge + light/dark WCAG AA a11y pass).
 - [ ] **Phase 5 Hardware UAT & PyPI Publish (`05-07`, D3=A):**
-  - Run macOS/Linux optical drive scan UAT + `ovid-client/tests/test_bd_real_disc.py -m real_disc` across >=2 drives.
+  - Run macOS/Linux optical drive scan UAT + `OVID_TEST_DISC_PATH=... pytest ovid-client/tests/test_bd_real_disc.py -m real_disc` across >=2 drives.
   - Push `ovid-client-v0.3.0` tag and verify PyPI + GitHub Release.
 - [ ] **Phase 8 Apex Cutover, Seeding & Launch:**
-  - Cut over `oviddb.org` / `www.oviddb.org` / `api.oviddb.org` with `Full (strict)` TLS and verify `oviddb.com` / `oviddb.net` redirects (`OPS-03`).
-  - Run Locust 100-user load profile against prod-equivalent `gunicorn -w 4` + Redis + Postgres (`PERF-02`, p95 <= 500ms).
-  - Seed >=500 real disc entries (`LAUNCH-01`), open upstream ARM PR (`ARM-01`), tag `v0.3.0`, and post announcements (`LAUNCH-03`).
+  - [x] Verify `oviddb.org` / `www.oviddb.org` / `api.oviddb.org` / `snapshots.oviddb.org` with `Full (strict)` TLS; [ ] configure `oviddb.com` / `oviddb.net` registrar redirects (`OPS-03`).
+  - [x] Run Locust 100-user `load` profile against prod-equivalent `gunicorn -w 4` + Redis + Postgres (`PERF-02`, passed at `p95=420ms`, `0%` failures).
+  - [ ] Seed >=500 real disc entries (`LAUNCH-01`, currently `0` on `ovid-prod-db`), open upstream ARM PR (`ARM-01`), tag `v0.3.0`, and post announcements (`LAUNCH-03`).

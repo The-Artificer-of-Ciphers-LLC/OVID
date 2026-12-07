@@ -100,6 +100,23 @@ class OVIDClient:
 
         self._raise_for_status(resp, "submit")
 
+    def register(self, payload: dict) -> dict:
+        """POST /v1/disc/register with Bearer token header.
+
+        Registers an untitled disc fingerprint as ``pending_identification``.
+        """
+        headers: dict[str, str] = {}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+
+        url = f"{self.base_url}/v1/disc/register"
+        resp = self._post_with_retry(url, payload, headers)
+
+        if resp.status_code in (200, 201):
+            return resp.json()
+
+        self._raise_for_status(resp, "register")
+
     # ------------------------------------------------------------------
     # Sets
     # ------------------------------------------------------------------

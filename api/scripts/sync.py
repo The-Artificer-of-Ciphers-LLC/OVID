@@ -64,7 +64,7 @@ SUPPORTED_PROTOCOL_VERSION = 1
 
 # Daemon version reported in the D-23 User-Agent convention (mirrors the
 # FastAPI app version line in main.py).
-__version__ = "0.1.0"
+__version__ = "0.3.0"
 
 # Dead-man switch env vars (D-22).  Ping URLs are bearer secrets: env-only,
 # never committed, never logged — _ping logs the env var NAME only (T-04-14).

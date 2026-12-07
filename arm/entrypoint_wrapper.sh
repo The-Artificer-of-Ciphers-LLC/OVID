@@ -4,7 +4,7 @@
 # ──────────────────────────────────────────────────────────────────
 # This script runs *before* ARM's normal /sbin/my_init entrypoint.  It:
 #   1. Installs the ovid-client package from a local wheel
-#      (mounted at /home/arm/ovid/ovid_client-0.1.0-py3-none-any.whl).
+#      (mounted at /home/arm/ovid/ovid_client-0.3.0-py3-none-any.whl).
 #   2. Backs up the original identify.py so the OVID shim can
 #      delegate to it via identify_original.py.
 #   3. Hands off to the original CMD/entrypoint via exec "$@".

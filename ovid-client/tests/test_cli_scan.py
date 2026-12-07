@@ -56,7 +56,7 @@ def test_scan_generated_iso_submits_on_miss_and_known_is_idempotent(tmp_path: Pa
     mock_client = MagicMock()
     mock_client.token = "tok"
     mock_client.lookup.return_value = None
-    mock_client.submit.return_value = {"status": "unverified", "fingerprint": "dvd1-x"}
+    mock_client.register.return_value = {"status": "pending_identification", "fingerprint": "dvd1-x"}
 
     with patch("ovid.client.OVIDClient", return_value=mock_client):
         res1 = runner.invoke(main, ["scan", iso_path, "--json"])
@@ -64,18 +64,20 @@ def test_scan_generated_iso_submits_on_miss_and_known_is_idempotent(tmp_path: Pa
     assert res1.exit_code == 0, res1.output
     out1 = json.loads(res1.output)
     assert out1["status"] == "miss_submitted"
-    submitted_payload = mock_client.submit.call_args[0][0]
-    assert submitted_payload["release"]["title"] == ""
-    assert submitted_payload["release"].get("tmdb_id") is None
-    assert len(submitted_payload["titles"]) >= 1
+    registered_payload = mock_client.register.call_args[0][0]
+    assert registered_payload["fingerprint"] == out1["fingerprint"]
+    assert registered_payload["format"] == "DVD"
+    mock_client.submit.assert_not_called()
 
     # Second scan when known submits nothing
+    mock_client.register.reset_mock()
     mock_client.submit.reset_mock()
     mock_client.lookup.return_value = {"fingerprint": out1["fingerprint"], "status": "verified"}
     with patch("ovid.client.OVIDClient", return_value=mock_client):
         res2 = runner.invoke(main, ["scan", iso_path, "--json"])
     assert res2.exit_code == 0
     assert json.loads(res2.output)["status"] == "known"
+    mock_client.register.assert_not_called()
     mock_client.submit.assert_not_called()
 
 
@@ -174,6 +176,7 @@ def test_batch_always_finishes_dedupes_and_exits_20_on_failure(tmp_path: Path) -
     mock_client.token = "tok"
     mock_client.lookup.return_value = None
     mock_client.submit.return_value = {"status": "unverified"}
+    mock_client.register.return_value = {"status": "pending_identification"}
 
     with patch("ovid.client.OVIDClient", return_value=mock_client):
         res = runner.invoke(main, ["scan", "--batch", str(tmp_path), "--json"])

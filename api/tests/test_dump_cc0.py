@@ -389,6 +389,16 @@ class TestMonthly:
         i = cmd.index("exec")
         assert cmd[i : i + 4] == ["exec", "-T", "db", "pg_dump"]
         assert "-Fc" in cmd
+        for private_tbl in (
+            "users",
+            "user_oauth_links",
+            "pending_account_links",
+            "auth_codes",
+            "oauth_states",
+            "mastodon_oauth_clients",
+            "disc_edits",
+        ):
+            assert f"--exclude-table={private_tbl}" in cmd
 
     def test_monthly_pgdump_failure_aborts_before_key_write(self, tmp_path, monkeypatch):
         """Non-zero pg_dump -> no sync_state keys, no latest symlink move,

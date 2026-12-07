@@ -3,6 +3,7 @@
 # See docs/adr/0002-post-quantum-cryptography-posture.md (PQC-05).
 set -euo pipefail
 umask 077
+export PATH="${HOME}/.local/bin:${PATH}"
 
 REPO_ROOT="${OVID_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 cd "$REPO_ROOT"

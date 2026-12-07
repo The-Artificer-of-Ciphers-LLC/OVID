@@ -42,10 +42,8 @@ HOST_SNAPSHOTS_ROOT="${OVID_SNAPSHOTS_ROOT:-${REPO_ROOT}/snapshots}"
 LOG_DIR="${OVID_DUMP_LOG_DIR:-${HOME}/.local/state/ovid-dump}"
 mkdir -p "$LOG_DIR" "$HOST_SNAPSHOTS_ROOT"
 
-ARGS=(python scripts/dump_cc0.py --snapshots-root "$CONTAINER_SNAPSHOTS_ROOT")
 case "$MODE" in
-  weekly) ;;
-  monthly) ARGS+=(--retain) ;;
+  weekly|monthly) ;;
   *) echo "usage: $0 [weekly|monthly]" >&2; exit 2 ;;
 esac
 
@@ -54,15 +52,27 @@ esac
 # monthly mode pg_dump runs host-side directly against the db container.
 echo "[$(date -u +%FT%TZ)] run_dump mode=$MODE root=$REPO_ROOT snapshots=$HOST_SNAPSHOTS_ROOT"
 docker compose "${COMPOSE_ARGS[@]}" -f docker-compose.yml -f docker-compose.prod.yml \
-  run --rm api "${ARGS[@]}" 2>&1 | tee -a "$LOG_DIR/${MODE}.log"
+  run --rm api python scripts/dump_cc0.py --snapshots-root "$CONTAINER_SNAPSHOTS_ROOT" \
+  2>&1 | tee -a "$LOG_DIR/${MODE}.log"
 
 if [ "$MODE" = "monthly" ]; then
   YEAR_DIR="${HOST_SNAPSHOTS_ROOT}/$(date -u +%Y)"
   DUMP_PATH="${YEAR_DIR}/ovid-pgdump-$(date -u +%Y%m).dump"
   mkdir -p "$YEAR_DIR"
   docker compose "${COMPOSE_ARGS[@]}" -f docker-compose.yml -f docker-compose.prod.yml \
-    exec -T db pg_dump -U "${OVID_DB_USER:-ovid}" -Fc "${OVID_DB_NAME:-ovid}" > "${DUMP_PATH}.tmp"
+    exec -T db pg_dump -U "${OVID_DB_USER:-ovid}" -Fc \
+    --exclude-table=users \
+    --exclude-table=user_oauth_links \
+    --exclude-table=pending_account_links \
+    --exclude-table=auth_codes \
+    --exclude-table=oauth_states \
+    --exclude-table=mastodon_oauth_clients \
+    --exclude-table=disc_edits \
+    "${OVID_DB_NAME:-ovid}" > "${DUMP_PATH}.tmp"
   mv -f "${DUMP_PATH}.tmp" "$DUMP_PATH"
   (cd "$YEAR_DIR" && (sha256sum "$(basename "$DUMP_PATH")" || shasum -a 256 "$(basename "$DUMP_PATH")") > "$(basename "$DUMP_PATH").sha256")
   echo "[$(date -u +%FT%TZ)] monthly_pgdump_complete path=$DUMP_PATH" | tee -a "$LOG_DIR/${MODE}.log"
+  docker compose "${COMPOSE_ARGS[@]}" -f docker-compose.yml -f docker-compose.prod.yml \
+    run --rm api python scripts/dump_cc0.py --snapshots-root "$CONTAINER_SNAPSHOTS_ROOT" --retain \
+    2>&1 | tee -a "$LOG_DIR/${MODE}.log"
 fi

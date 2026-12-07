@@ -16,11 +16,11 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Multi-Disc Set Support** - API and data model for box sets and multi-disc releases (completed 2026-11-29)
 - [x] **Phase 3: Chapter Name Data** - Chapter metadata table, API surface, and Blu-ray extraction (completed 2026-11-29)
 - [x] **Phase 4: Sync Protocol & Mirror Hardening** - Snapshot generation, integrity verification, and mirror bootstrap (completed 2026-11-30)
-- [ ] **Phase 4.1: Security, Port-Gap Closure & Tier-1 PQC (INSERTED)** - Re-land dropped Phase 1 fixes (`SEC-01/03/04/06`, `BUG-01/03/05`), auth rate limits, prod compose fixes, and Tier-1 PQC (`ADR-0002`)
-- [ ] **Phase 5: CLI Scanner Tool** - Three-mode scanner for database seeding and PyPI publication
-- [ ] **Phase 6: Web UI Completeness** - Surface all v0.3.0 features on www.oviddb.org
-- [ ] **Phase 7: Documentation** - Self-hosting guide, sync spec, governance, and moderation docs
-- [ ] **Phase 8: Load Testing & Launch** - Validate performance under load, seed database, announce publicly
+- [x] **Phase 4.1: Security, Port-Gap Closure & Tier-1 PQC (INSERTED)** - Re-land dropped Phase 1 fixes (`SEC-01/03/04/06`, `BUG-01/03/05`), auth rate limits, prod compose fixes, and Tier-1 PQC (`ADR-0002`) (completed 2026-12-07)
+- [x] **Phase 5: CLI Scanner Tool** - Three-mode scanner for database seeding and PyPI publication (Waves 1–5 merged 2026-12-07; `05-07` PyPI tag held for hardware UAT)
+- [x] **Phase 6: Web UI Completeness** - Surface all v0.3.0 features on www.oviddb.org (completed 2026-12-07)
+- [x] **Phase 7: Documentation** - Self-hosting guide, sync spec, governance, moderation, and Diátaxis overhaul (completed 2026-12-07)
+- [ ] **Phase 8: Load Testing & Launch** - Load test passed (`p95=420ms`); ≥500-disc seeding & launch announcements remain
 
 ## Phase Details
 
@@ -203,7 +203,8 @@ Phases 4 and 5 can execute in parallel (sync and CLI have no mutual deps).
 | 2. Multi-Disc Set Support | 3/3 | Complete    | 2026-11-29 |
 | 3. Chapter Name Data | 4/4 | Complete    | 2026-11-29 |
 | 4. Sync Protocol & Mirror Hardening | 8/8 | Complete    | 2026-11-30 |
-| 5. CLI Scanner Tool | 0/7 | Planned | - |
-| 6. Web UI Completeness | 0/3 | Not started | - |
-| 7. Documentation | 0/1 | Not started | - |
-| 8. Load Testing & Launch | 0/2 | Not started | - |
+| 4.1. Security, Port-Gap Closure & Tier-1 PQC | 1/1 | Complete    | 2026-12-07 |
+| 5. CLI Scanner Tool | 6/7 | Hardware UAT Gate | 2026-12-07 |
+| 6. Web UI Completeness | 3/3 | Complete    | 2026-12-07 |
+| 7. Documentation | 1/1 | Complete    | 2026-12-07 |
+| 8. Load Testing & Launch | 1/2 | Seeding/Launch Gate | - |
