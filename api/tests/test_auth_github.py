@@ -319,7 +319,8 @@ class TestWebRedirectUri:
         assert callback_resp.status_code == 302
         location = callback_resp.headers["location"]
         assert location.startswith("http://localhost:3000/auth/callback?")
-        assert "token=" in location
+        assert "code=" in location
+        assert "token=" not in location
 
     def test_login_rejects_invalid_scheme(self, client: TestClient):
         """web_redirect_uri with javascript: scheme → 400."""

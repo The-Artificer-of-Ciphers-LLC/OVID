@@ -47,6 +47,7 @@ async function apiFetch<T>(
 ): Promise<T> {
   const url = `${getBaseUrl()}${path}`;
   const res = await fetch(url, {
+    credentials: "include",
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -332,40 +333,68 @@ export function getDiscEdits(fingerprint: string): Promise<DiscEditsListResponse
   return apiFetch<DiscEditsListResponse>(`/v1/disc/${encodeURIComponent(fingerprint)}/edits`);
 }
 
+function authHeaders(token?: string | null): Record<string, string> {
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export function submitDisc(
   data: DiscSubmitRequest,
-  token: string,
+  token?: string | null,
 ): Promise<DiscSubmitResponse> {
   return apiFetch<DiscSubmitResponse>("/v1/disc", {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: authHeaders(token),
     body: JSON.stringify(data),
   });
 }
 
-export function getMe(token: string): Promise<UserResponse> {
+export function getMe(token?: string | null): Promise<UserResponse> {
   return apiFetch<UserResponse>("/v1/auth/me", {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: authHeaders(token),
   });
 }
 
-export function getProviders(token: string): Promise<ProvidersResponse> {
+export function exchangeAuthCode(
+  code: string,
+): Promise<{ token: string; user: UserResponse }> {
+  return apiFetch<{ token: string; user: UserResponse }>("/v1/auth/exchange", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
+
+export function logoutSession(): Promise<{ status: string }> {
+  return apiFetch<{ status: string }>("/v1/auth/logout", {
+    method: "POST",
+  });
+}
+
+export async function validatePendingLink(pendingLinkId: string): Promise<boolean> {
+  try {
+    const res = await apiFetch<{ valid: boolean }>(
+      `/v1/auth/pending-link/${encodeURIComponent(pendingLinkId)}`,
+    );
+    return Boolean(res.valid);
+  } catch {
+    return false;
+  }
+}
+
+export function getProviders(token?: string | null): Promise<ProvidersResponse> {
   return apiFetch<ProvidersResponse>("/v1/auth/providers", {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: authHeaders(token),
   });
 }
 
 export function unlinkProvider(
   provider: string,
-  token: string,
+  token?: string | null,
 ): Promise<{ status: string; provider: string }> {
   return apiFetch<{ status: string; provider: string }>(
     `/v1/auth/unlink/${encodeURIComponent(provider)}`,
     {
       method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
+      headers: authHeaders(token),
     },
   );
 }
@@ -385,32 +414,28 @@ export function unlinkProvider(
  * top-level navigation (which now carries the session-cookie-authenticated
  * OAuth round-trip).
  */
-export async function linkProvider(provider: string, token: string): Promise<string> {
+export async function linkProvider(provider: string, token?: string | null): Promise<string> {
   const base = getBaseUrl();
-  const res = await fetch(`${base}/v1/auth/link/${encodeURIComponent(provider)}`, {
+  const callbackUrl = `${window.location.origin}/auth/callback`;
+  const url = `${base}/v1/auth/link/${encodeURIComponent(provider)}?mode=json&web_redirect_uri=${encodeURIComponent(callbackUrl)}`;
+  const res = await fetch(url, {
     method: "POST",
     credentials: "include",
-    redirect: "manual",
-    headers: { Authorization: `Bearer ${token}` },
+    headers: authHeaders(token),
   });
 
-  // Under redirect: "manual", the endpoint's normal 302 becomes an opaque
-  // "opaqueredirect" response (status 0, headers unreadable) — but the
-  // browser still processes the Set-Cookie on that response before
-  // opacifying it, so the session-priming side effect this call exists for
-  // still happens. A genuine non-redirect failure (400 invalid_provider /
-  // link_requires_domain, 401 unauthenticated) IS a normal readable response
-  // and must surface as an ApiError.
-  if (res.type !== "opaqueredirect" && !res.ok) {
+  if (!res.ok) {
     const body = await res.json().catch(() => ({ error: "unknown", message: res.statusText }));
     const { error, message } = extractErrorDetail(body, res.statusText);
     throw new ApiError(res.status, error, message);
   }
 
-  // The redirect target is deterministic server-side
-  // (`RedirectResponse(url=f"/v1/auth/{provider}/login")`) — construct it
-  // directly rather than trying to read the opaque response's Location.
-  const callbackUrl = `${window.location.origin}/auth/callback`;
+  const data = (await res.json()) as { authorize_url?: string };
+  if (data.authorize_url) {
+    return data.authorize_url.startsWith("http")
+      ? data.authorize_url
+      : `${base}${data.authorize_url}`;
+  }
   return `${base}/v1/auth/${encodeURIComponent(provider)}/login?web_redirect_uri=${encodeURIComponent(callbackUrl)}`;
 }
 
@@ -423,11 +448,11 @@ export function getDisputedDiscs(limit = 50, offset = 0): Promise<DisputedDiscsR
 export function resolveDispute(
   fingerprint: string,
   action: "verify" | "reject",
-  token: string,
+  token?: string | null,
 ): Promise<ResolveDisputeResponse> {
   return apiFetch<ResolveDisputeResponse>(`/v1/disc/${encodeURIComponent(fingerprint)}/resolve`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    headers: { "Content-Type": "application/json", ...authHeaders(token) },
     body: JSON.stringify({ action }),
   });
 }

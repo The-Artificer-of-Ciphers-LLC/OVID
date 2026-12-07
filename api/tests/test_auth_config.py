@@ -74,7 +74,20 @@ def test_development_boot_enables_localhost_bypass():
 
 
 def test_production_boot_disables_localhost_bypass():
-    """OVID_ENV=production -> boots, ALLOW_LOCALHOST_BYPASS is False (AUTH-10)."""
-    result = _run_import("production", print_bypass=True)
+    """OVID_ENV=production -> boots with strong secret, ALLOW_LOCALHOST_BYPASS is False (AUTH-10)."""
+    env = {
+        "DATABASE_URL": "sqlite://",
+        "OVID_SECRET_KEY": "a-very-strong-production-secret-key-over-48-bytes-long-1234",
+        "OVID_ENV": "production",
+    }
+    if "PATH" in os.environ:
+        env["PATH"] = os.environ["PATH"]
+    result = subprocess.run(
+        [sys.executable, "-c", "import app.auth.config as c\nprint('BYPASS=' + str(c.ALLOW_LOCALHOST_BYPASS))"],
+        cwd=str(_API_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
     assert result.returncode == 0, result.stderr
     assert "BYPASS=False" in result.stdout

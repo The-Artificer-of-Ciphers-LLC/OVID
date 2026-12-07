@@ -526,7 +526,55 @@ class MastodonOAuthClient(Base):
     )
     domain: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     client_id: Mapped[str] = mapped_column(String(255), nullable=False)
-    client_secret: Mapped[str] = mapped_column(String(255), nullable=False)
+    client_secret: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow
+    )
+
+
+# ---------------------------------------------------------------------------
+# auth_codes — single-use short-lived OAuth exchange codes (SEC-01)
+# ---------------------------------------------------------------------------
+class AuthCode(Base):
+    __tablename__ = "auth_codes"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow
+    )
+
+
+# ---------------------------------------------------------------------------
+# oauth_states — DB-backed OAuth state for cross-site POST callbacks (G-07-3)
+# ---------------------------------------------------------------------------
+class OAuthState(Base):
+    __tablename__ = "oauth_states"
+
+    state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    web_redirect_uri: Mapped[str | None] = mapped_column(Text, nullable=True)
+    link_to_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pending_link_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow
     )

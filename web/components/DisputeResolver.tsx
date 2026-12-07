@@ -21,7 +21,7 @@ export default function DisputeResolver({ fingerprint, conflictData }: Props) {
   if (!user || !TRUSTED_ROLES.has(user.role ?? "")) return null;
 
   async function handleResolve(action: "verify" | "reject") {
-    if (!token) return;
+    if (!user) return;
     setLoading(true);
     setError(null);
     try {

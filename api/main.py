@@ -19,7 +19,7 @@ from app.routes.sync import router as sync_router
 app = FastAPI(
     title="OVID API",
     description="Open Video Disc Identification Database",
-    version="0.1.0",
+    version="0.3.0",
     docs_url="/docs",
     redoc_url="/redoc",
 )

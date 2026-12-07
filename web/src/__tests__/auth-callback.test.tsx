@@ -1,32 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 import AuthCallbackPage from "@/app/auth/callback/page";
-import { setToken } from "@/lib/auth";
+import { exchangeAuthCode } from "@/lib/api";
 
-// ---------------------------------------------------------------------------
-// Mocks
-// ---------------------------------------------------------------------------
-
-// Mutable per-test query-param bag driving the Suspense-wrapped useSearchParams
-// mock (mirrors the SearchForm.tsx idiom reused across web/src/__tests__).
 let mockSearchParamsData: Record<string, string> = {};
 
-const replaceMock = vi.fn();
-
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: replaceMock, prefetch: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   useSearchParams: () => ({
     get: (key: string) => mockSearchParamsData[key] ?? null,
   }),
 }));
 
-vi.mock("@/lib/auth", () => ({
-  setToken: vi.fn(),
+vi.mock("@/lib/api", () => ({
+  exchangeAuthCode: vi.fn(),
 }));
 
-// jsdom's window.location.assign is a real navigation trigger and isn't
-// implemented — stub it so the full-navigation regression is observable
-// without throwing (mirrors settings.test.tsx).
 const assignMock = vi.fn();
 
 beforeEach(() => {
@@ -40,46 +29,43 @@ beforeEach(() => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Success path — full navigation regression (fixes stale nav state bug)
-// ---------------------------------------------------------------------------
-
 describe("AuthCallbackPage — success", () => {
-  it("stores the token and performs a full navigation to / (not a client-side router.replace)", async () => {
-    mockSearchParamsData = { token: "jwt.abc.def" };
+  it("exchanges the auth code for an HttpOnly session cookie and navigates to /", async () => {
+    mockSearchParamsData = { code: "one-time-code-123" };
+    vi.mocked(exchangeAuthCode).mockResolvedValueOnce({
+      token: "jwt.abc.def",
+      user: {
+        id: "u1",
+        username: "testuser",
+        display_name: "Test User",
+        role: "contributor",
+        email: "test@example.com",
+        email_verified: false,
+      },
+    });
 
     render(<AuthCallbackPage />);
 
     await waitFor(() => {
-      expect(setToken).toHaveBeenCalledWith("jwt.abc.def");
+      expect(exchangeAuthCode).toHaveBeenCalledWith("one-time-code-123");
     });
     await waitFor(() => {
       expect(assignMock).toHaveBeenCalledWith("/");
     });
-
-    // Regression guard: this must be a full navigation, not client-side
-    // routing — otherwise the auth/nav state goes stale until manual refresh.
-    expect(replaceMock).not.toHaveBeenCalled();
   });
 });
 
-// ---------------------------------------------------------------------------
-// Error path
-// ---------------------------------------------------------------------------
-
 describe("AuthCallbackPage — error", () => {
-  it("redirects to /settings with the error forwarded when no token is present", async () => {
+  it("performs full navigation to /settings with email_conflict forwarded", async () => {
     mockSearchParamsData = { error: "email_conflict", pending_link_id: "plid-123" };
 
     render(<AuthCallbackPage />);
 
     await waitFor(() => {
-      expect(replaceMock).toHaveBeenCalledWith(
+      expect(assignMock).toHaveBeenCalledWith(
         "/settings?error=email_conflict&pending_link_id=plid-123",
       );
     });
-
-    expect(setToken).not.toHaveBeenCalled();
-    expect(assignMock).not.toHaveBeenCalled();
+    expect(exchangeAuthCode).not.toHaveBeenCalled();
   });
 });
