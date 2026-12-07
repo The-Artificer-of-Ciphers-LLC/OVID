@@ -22,18 +22,27 @@ MODE="${1:-weekly}"
 REPO_ROOT="${OVID_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 cd "$REPO_ROOT"
 
-if [ -f .env ]; then
-  set -a
-  # shellcheck disable=SC1091
-  source .env
-  set +a
+ENV_FILE="${OVID_ENV_FILE:-.env.production}"
+if [ ! -f "$ENV_FILE" ] && [ -f .env ]; then
+  ENV_FILE=".env"
 fi
 
-SNAPSHOTS_ROOT="${OVID_SNAPSHOTS_ROOT:-/srv/snapshots}"
-LOG_DIR="${OVID_DUMP_LOG_DIR:-/var/log/ovid-dump}"
-mkdir -p "$LOG_DIR" "$SNAPSHOTS_ROOT"
+COMPOSE_ARGS=()
+if [ -f "$ENV_FILE" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+  set +a
+  COMPOSE_ARGS+=(--env-file "$ENV_FILE")
+fi
 
-ARGS=(python scripts/dump_cc0.py --snapshots-root "$SNAPSHOTS_ROOT")
+# Container path mounted from ./snapshots (docker-compose.prod.yml)
+CONTAINER_SNAPSHOTS_ROOT="/srv/snapshots"
+HOST_SNAPSHOTS_ROOT="${OVID_SNAPSHOTS_ROOT:-${REPO_ROOT}/snapshots}"
+LOG_DIR="${OVID_DUMP_LOG_DIR:-${HOME}/.local/state/ovid-dump}"
+mkdir -p "$LOG_DIR" "$HOST_SNAPSHOTS_ROOT"
+
+ARGS=(python scripts/dump_cc0.py --snapshots-root "$CONTAINER_SNAPSHOTS_ROOT")
 case "$MODE" in
   weekly) ;;
   monthly) ARGS+=(--retain) ;;
@@ -43,15 +52,15 @@ esac
 # Prod compose file pair (holodeck style, docs/deployment.md). The api container
 # mounts ./snapshots:/srv/snapshots and never needs Docker socket access; in
 # monthly mode pg_dump runs host-side directly against the db container.
-echo "[$(date -u +%FT%TZ)] run_dump mode=$MODE root=$REPO_ROOT snapshots=$SNAPSHOTS_ROOT"
-docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+echo "[$(date -u +%FT%TZ)] run_dump mode=$MODE root=$REPO_ROOT snapshots=$HOST_SNAPSHOTS_ROOT"
+docker compose "${COMPOSE_ARGS[@]}" -f docker-compose.yml -f docker-compose.prod.yml \
   run --rm api "${ARGS[@]}" 2>&1 | tee -a "$LOG_DIR/${MODE}.log"
 
 if [ "$MODE" = "monthly" ]; then
-  YEAR_DIR="${SNAPSHOTS_ROOT}/$(date -u +%Y)"
+  YEAR_DIR="${HOST_SNAPSHOTS_ROOT}/$(date -u +%Y)"
   DUMP_PATH="${YEAR_DIR}/ovid-pgdump-$(date -u +%Y%m).dump"
   mkdir -p "$YEAR_DIR"
-  docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  docker compose "${COMPOSE_ARGS[@]}" -f docker-compose.yml -f docker-compose.prod.yml \
     exec -T db pg_dump -U "${OVID_DB_USER:-ovid}" -Fc "${OVID_DB_NAME:-ovid}" > "${DUMP_PATH}.tmp"
   mv -f "${DUMP_PATH}.tmp" "$DUMP_PATH"
   (cd "$YEAR_DIR" && (sha256sum "$(basename "$DUMP_PATH")" || shasum -a 256 "$(basename "$DUMP_PATH")") > "$(basename "$DUMP_PATH").sha256")
