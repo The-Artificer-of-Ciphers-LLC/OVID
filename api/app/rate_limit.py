@@ -57,8 +57,13 @@ def _auth_aware_key(request: Request) -> str:
     Unauthenticated requests fall back to the client IP address.
     """
     auth_header = request.headers.get("authorization", "")
+    token = ""
     if auth_header.startswith("Bearer "):
-        token = auth_header[7:]
+        token = auth_header[7:].strip()
+    elif "ovid_session" in request.cookies:
+        token = request.cookies.get("ovid_session", "").strip()
+
+    if token:
         try:
             payload = decode_access_token(token)
             user_id = payload.get("sub")

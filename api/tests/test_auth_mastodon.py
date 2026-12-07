@@ -144,11 +144,15 @@ class TestMastodonLogin:
         assert "response_type=code" in redirect_url
         assert "scope=read" in redirect_url
 
-        # Check DB was updated
+        # Check DB was updated with encrypted secret (PQC-04) and TTL (BUG-05)
+        from app.auth.crypto import decrypt_secret
+
         db_client = db_session.query(MastodonOAuthClient).filter_by(domain="mastodon.example.com").first()
         assert db_client is not None
         assert db_client.client_id == "test_client_id"
-        assert db_client.client_secret == "test_client_secret"
+        assert db_client.client_secret.startswith("enc:v1:")
+        assert decrypt_secret(db_client.client_secret) == "test_client_secret"
+        assert db_client.expires_at is not None
 
     @patch("app.auth.mastodon.socket.getaddrinfo")
     def test_login_uses_cached_client(self, mock_dns, client, db_session):

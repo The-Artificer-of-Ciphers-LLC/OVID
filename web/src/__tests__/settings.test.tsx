@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import SettingsPage from "@/app/settings/page";
-import { getProviders, unlinkProvider, linkProvider, ApiError } from "@/lib/api";
+import { getProviders, unlinkProvider, linkProvider, validatePendingLink, ApiError } from "@/lib/api";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -27,6 +27,7 @@ vi.mock("@/lib/api", () => ({
   getProviders: vi.fn(),
   unlinkProvider: vi.fn(),
   linkProvider: vi.fn(),
+  validatePendingLink: vi.fn(),
   getBaseUrl: () => "http://localhost:8000",
   ApiError: class ApiError extends Error {
     status: number;
@@ -62,6 +63,7 @@ beforeEach(() => {
   });
 
   vi.mocked(getProviders).mockResolvedValue({ providers: ["github"] });
+  vi.mocked(validatePendingLink).mockResolvedValue(true);
 
   Object.defineProperty(window, "location", {
     value: { ...window.location, assign: assignMock },
@@ -77,6 +79,7 @@ beforeEach(() => {
 describe("SettingsPage — unlink + min-one guard", () => {
   it("disables the last remaining unlink control", async () => {
     vi.mocked(getProviders).mockResolvedValue({ providers: ["github"] });
+  vi.mocked(validatePendingLink).mockResolvedValue(true);
 
     render(<SettingsPage />);
 
@@ -138,6 +141,7 @@ describe("SettingsPage — unlink + min-one guard", () => {
 describe("SettingsPage — add-provider CTA", () => {
   it("renders a 'Link a provider' CTA for each not-yet-linked provider, and none for github", async () => {
     vi.mocked(getProviders).mockResolvedValue({ providers: ["github"] });
+  vi.mocked(validatePendingLink).mockResolvedValue(true);
 
     render(<SettingsPage />);
 
@@ -153,6 +157,7 @@ describe("SettingsPage — add-provider CTA", () => {
 
   it("initiates the add-flow via the linkProvider helper and navigates to the returned URL", async () => {
     vi.mocked(getProviders).mockResolvedValue({ providers: ["github"] });
+  vi.mocked(validatePendingLink).mockResolvedValue(true);
     vi.mocked(linkProvider).mockResolvedValueOnce(
       "http://localhost:8000/v1/auth/google/login?web_redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fauth%2Fcallback",
     );
@@ -177,6 +182,7 @@ describe("SettingsPage — add-provider CTA", () => {
 
   it("surfaces an error and re-enables the CTA when linkProvider rejects", async () => {
     vi.mocked(getProviders).mockResolvedValue({ providers: ["github"] });
+  vi.mocked(validatePendingLink).mockResolvedValue(true);
     vi.mocked(linkProvider).mockRejectedValueOnce(
       new ApiError(401, "unauthorized", "Failed to start linking provider."),
     );
@@ -203,6 +209,7 @@ describe("SettingsPage — add-provider CTA", () => {
 describe("SettingsPage — enumeration-safe merge banner (D-05, ME-02)", () => {
   it("renders no banner when there is no ?error param", async () => {
     vi.mocked(getProviders).mockResolvedValue({ providers: ["github"] });
+  vi.mocked(validatePendingLink).mockResolvedValue(true);
 
     render(<SettingsPage />);
 

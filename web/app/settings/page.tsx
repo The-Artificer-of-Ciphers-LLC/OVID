@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
-import { getProviders, unlinkProvider, linkProvider, getBaseUrl, ApiError } from "@/lib/api";
+import { getProviders, unlinkProvider, linkProvider, validatePendingLink, getBaseUrl, ApiError } from "@/lib/api";
 import ProviderList, { providerLabel } from "@/components/ProviderList";
 
 function SettingsPageInner() {
@@ -16,6 +16,7 @@ function SettingsPageInner() {
   const [unlinking, setUnlinking] = useState<string | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pendingLinkValid, setPendingLinkValid] = useState(false);
 
   // Redirect unauthenticated users
   useEffect(() => {
@@ -26,7 +27,7 @@ function SettingsPageInner() {
 
   // Fetch linked providers
   const fetchProviders = useCallback(async () => {
-    if (!token) return;
+    if (!user) return;
     setProvidersLoading(true);
     try {
       const res = await getProviders(token);
@@ -36,17 +37,17 @@ function SettingsPageInner() {
     } finally {
       setProvidersLoading(false);
     }
-  }, [token]);
+  }, [user, token]);
 
   useEffect(() => {
-    if (token) {
+    if (user) {
       fetchProviders();
     }
-  }, [token, fetchProviders]);
+  }, [user, fetchProviders]);
 
   // Unlink a provider
   async function handleUnlink(provider: string) {
-    if (!token) return;
+    if (!user) return;
     setUnlinking(provider);
     setError(null);
     try {
@@ -69,7 +70,7 @@ function SettingsPageInner() {
 
   // Link a provider (WEBUI-04 add path — 07-07 decision: option-b, frontend-only)
   async function handleLink(provider: string) {
-    if (!token) return;
+    if (!user) return;
     setLinking(provider);
     setError(null);
     try {
@@ -103,8 +104,23 @@ function SettingsPageInner() {
   // (ME-02) — never the matched/different account, its email, or its id.
   const mergeError = searchParams.get("error");
   const pendingLinkId = searchParams.get("pending_link_id");
+
+  useEffect(() => {
+    if (mergeError !== "email_conflict" || !pendingLinkId) {
+      setPendingLinkValid(false);
+      return;
+    }
+    let cancelled = false;
+    validatePendingLink(pendingLinkId).then((valid) => {
+      if (!cancelled) setPendingLinkValid(valid);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mergeError, pendingLinkId]);
+
   const showMergeBanner =
-    mergeError === "email_conflict" && !providersLoading && providers.length > 0;
+    mergeError === "email_conflict" && pendingLinkValid && !providersLoading && providers.length > 0;
   const reAuthProvider = providers[0];
   const reAuthCallbackUrl =
     typeof window !== "undefined" ? `${window.location.origin}/auth/callback` : "";

@@ -1,35 +1,52 @@
 "use client";
 
-import { useEffect } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
-import { setToken } from "@/lib/auth";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { exchangeAuthCode } from "@/lib/api";
 
 function CallbackHandler() {
   const searchParams = useSearchParams();
-  const router = useRouter();
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = searchParams.get("token");
-    if (token) {
-      setToken(token);
-      // full nav so useAuth remounts and re-reads the stored token (client nav leaves nav state stale)
-      window.location.assign("/");
-      return;
+    const code = searchParams.get("code");
+    if (code) {
+      let cancelled = false;
+      (async () => {
+        try {
+          await exchangeAuthCode(code);
+          if (!cancelled) {
+            // Full nav so useAuth remounts with the new HttpOnly session cookie
+            window.location.assign("/");
+          }
+        } catch {
+          if (!cancelled) {
+            setErrorMsg("Login exchange failed. Please try signing in again.");
+          }
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
     }
 
-    // D-04/D-05: the merge-offer branch redirects here (the same
-    // web_redirect_uri every login/link flow uses) carrying
-    // error=email_conflict&pending_link_id= instead of a token. Forward it to
-    // settings, which hosts the enumeration-safe merge banner (A2).
+    // D-04/D-05 + G-07-4: full-nav to /settings on email_conflict so state is fresh
     const error = searchParams.get("error");
     if (error === "email_conflict") {
       const pendingLinkId = searchParams.get("pending_link_id") ?? "";
-      router.replace(
+      window.location.assign(
         `/settings?error=email_conflict&pending_link_id=${encodeURIComponent(pendingLinkId)}`,
       );
     }
-  }, [searchParams, router]);
+  }, [searchParams]);
+
+  if (errorMsg) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <p className="text-sm text-red-600 dark:text-red-400">{errorMsg}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-[50vh] items-center justify-center">

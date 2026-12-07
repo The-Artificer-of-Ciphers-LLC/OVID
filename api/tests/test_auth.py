@@ -26,7 +26,7 @@ class TestCreateAccessToken:
         uid = uuid.uuid4()
         token = create_access_token(uid)
 
-        payload = pyjwt.decode(token, _TEST_SECRET, algorithms=["HS256"], issuer="ovid")
+        payload = pyjwt.decode(token, _TEST_SECRET, algorithms=["HS384"], issuer="ovid")
         assert payload["sub"] == str(uid)
         assert payload["iss"] == "ovid"
         assert "exp" in payload
@@ -36,7 +36,7 @@ class TestCreateAccessToken:
         """Token expiry should be roughly 30 days from now."""
         uid = uuid.uuid4()
         token = create_access_token(uid)
-        payload = pyjwt.decode(token, _TEST_SECRET, algorithms=["HS256"], issuer="ovid")
+        payload = pyjwt.decode(token, _TEST_SECRET, algorithms=["HS384"], issuer="ovid")
 
         exp_dt = datetime.fromtimestamp(payload["exp"], tz=timezone.utc)
         iat_dt = datetime.fromtimestamp(payload["iat"], tz=timezone.utc)

@@ -36,15 +36,24 @@ mkdir -p "$LOG_DIR" "$SNAPSHOTS_ROOT"
 ARGS=(python scripts/dump_cc0.py --snapshots-root "$SNAPSHOTS_ROOT")
 case "$MODE" in
   weekly) ;;
-  monthly) ARGS+=(--monthly --retain) ;;
+  monthly) ARGS+=(--retain) ;;
   *) echo "usage: $0 [weekly|monthly]" >&2; exit 2 ;;
 esac
 
-# Prod compose file pair (holodeck style, docs/deployment.md).  The dump
-# job runs in a one-shot api container — no always-on service added (D-05).
-# The api container must see the snapshots volume and, for monthly mode,
-# the docker socket + CLI so dump_cc0.py can `docker compose exec -T db
-# pg_dump` (version-exact client, Pattern 1.8) — wired in plan 04-07.
+# Prod compose file pair (holodeck style, docs/deployment.md). The api container
+# mounts ./snapshots:/srv/snapshots and never needs Docker socket access; in
+# monthly mode pg_dump runs host-side directly against the db container.
 echo "[$(date -u +%FT%TZ)] run_dump mode=$MODE root=$REPO_ROOT snapshots=$SNAPSHOTS_ROOT"
 docker compose -f docker-compose.yml -f docker-compose.prod.yml \
   run --rm api "${ARGS[@]}" 2>&1 | tee -a "$LOG_DIR/${MODE}.log"
+
+if [ "$MODE" = "monthly" ]; then
+  YEAR_DIR="${SNAPSHOTS_ROOT}/$(date -u +%Y)"
+  DUMP_PATH="${YEAR_DIR}/ovid-pgdump-$(date -u +%Y%m).dump"
+  mkdir -p "$YEAR_DIR"
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+    exec -T db pg_dump -U "${OVID_DB_USER:-ovid}" -Fc "${OVID_DB_NAME:-ovid}" > "${DUMP_PATH}.tmp"
+  mv -f "${DUMP_PATH}.tmp" "$DUMP_PATH"
+  (cd "$YEAR_DIR" && (sha256sum "$(basename "$DUMP_PATH")" || shasum -a 256 "$(basename "$DUMP_PATH")") > "$(basename "$DUMP_PATH").sha256")
+  echo "[$(date -u +%FT%TZ)] monthly_pgdump_complete path=$DUMP_PATH" | tee -a "$LOG_DIR/${MODE}.log"
+fi

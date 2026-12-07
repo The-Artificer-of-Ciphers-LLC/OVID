@@ -59,7 +59,7 @@ services:
     # Docker Hub library image, approved in the 04-RESEARCH Package
     # Legitimacy Audit.  Default command runs caddy with the mounted config;
     # behind the redshirt edge the prod override publishes 8101:80 only.
-    image: caddy:2
+    image: caddy:2.10-alpine
     restart: unless-stopped
     volumes:
       - ./snapshots:/srv/snapshots:ro   # shared host dir: dump job + retention write, Caddy serves (T-04-17)

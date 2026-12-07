@@ -7,7 +7,8 @@ import jwt
 
 from app.auth.config import JWT_EXPIRY_DAYS, SECRET_KEY
 
-_ALGORITHM = "HS256"
+_ALGORITHM = "HS384"
+_ACCEPTED_ALGORITHMS = ["HS384", "HS256"]
 _ISSUER = "ovid"
 
 
@@ -29,6 +30,8 @@ def create_access_token(user_id: uuid.UUID) -> str:
 def decode_access_token(token: str) -> dict:
     """Decode and validate a JWT.
 
+    Accepts HS384 (current) and HS256 (transition window) per ADR-0002.
+
     Raises:
         jwt.ExpiredSignatureError: token has expired
         jwt.InvalidTokenError: token is malformed, wrong signature, etc.
@@ -36,6 +39,6 @@ def decode_access_token(token: str) -> dict:
     return jwt.decode(
         token,
         SECRET_KEY,
-        algorithms=[_ALGORITHM],
+        algorithms=_ACCEPTED_ALGORITHMS,
         issuer=_ISSUER,
     )

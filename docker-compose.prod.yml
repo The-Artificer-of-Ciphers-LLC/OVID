@@ -43,8 +43,9 @@ services:
 
   api:
     container_name: ovid-prod-api
-    # No source mount in production — use the baked-in image
-    volumes: !reset []
+    # No source mount in production — mount only snapshots for dump_cc0.py
+    volumes: !override
+      - ./snapshots:/srv/snapshots
     # Wait for redis (shared rate-limit store) as well as db.
     depends_on:
       redis:
@@ -55,7 +56,7 @@ services:
     command: >-
       gunicorn -w "${OVID_WORKERS:-4}" -k uvicorn.workers.UvicornWorker
       main:app --bind 0.0.0.0:8000
-      --forwarded-allow-ips "${OVID_FORWARDED_ALLOW_IPS:-127.0.0.1}"
+      --forwarded-allow-ips "${OVID_FORWARDED_ALLOW_IPS:-172.16.0.0/12}"
     environment:
       DATABASE_URL:          postgresql://${OVID_DB_USER:-ovid}:${OVID_DB_PASSWORD:-ovidlocal}@db:5432/${OVID_DB_NAME:-ovid}
       # Shared cross-worker rate-limit counters. OVID_WORKERS is the single
@@ -65,9 +66,12 @@ services:
       # boot (D-06).
       REDIS_URL:             redis://redis:6379/0
       OVID_WORKERS:          "${OVID_WORKERS:-4}"
-      SECRET_KEY:            ${OVID_SECRET_KEY}
+      OVID_SECRET_KEY:       ${OVID_SECRET_KEY}
+      OVID_ENCRYPTION_KEY:   ${OVID_ENCRYPTION_KEY:-}
+      SESSION_COOKIE_SECURE: "true"
       OVID_MODE:             canonical
       OVID_ENV:              production
+      OVID_FORWARDED_ALLOW_IPS: "${OVID_FORWARDED_ALLOW_IPS:-172.16.0.0/12}"
       LOG_LEVEL:             ${LOG_LEVEL:-info}
       CORS_ORIGINS:          ${CORS_ORIGINS:-https://oviddb.org}
       OVID_API_URL:          https://api.oviddb.org

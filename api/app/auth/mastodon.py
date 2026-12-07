@@ -2,15 +2,25 @@ import ipaddress
 import logging
 import os
 import socket
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 import httpx
 from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth.crypto import encrypt_secret
 from app.models import MastodonOAuthClient
 
 logger = logging.getLogger(__name__)
+
+_MASTODON_CLIENT_TTL_DAYS = 90
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    """Normalize naive SQLite datetimes to UTC for comparison."""
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 def validate_mastodon_domain(domain: str) -> tuple[str, str]:
     """Validate Mastodon domain to prevent SSRF.
@@ -71,9 +81,14 @@ async def get_or_register_client(
     the IP it just checked — the domain is never resolved twice without a
     private-range check in between.
     """
+    now = datetime.now(timezone.utc)
     client = db.query(MastodonOAuthClient).filter_by(domain=domain).first()
     if client:
-        return client
+        if client.expires_at is None or _ensure_utc(client.expires_at) > now:
+            return client
+        # BUG-05: expired cached registration — remove and re-register
+        db.delete(client)
+        db.commit()
         
     # Dynamic registration
     api_url = os.environ.get("OVID_API_URL", "http://localhost:8000")
@@ -131,10 +146,19 @@ async def get_or_register_client(
     new_client = MastodonOAuthClient(
         domain=domain,
         client_id=client_id,
-        client_secret=client_secret
+        client_secret=encrypt_secret(client_secret),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=_MASTODON_CLIENT_TTL_DAYS),
     )
     db.add(new_client)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # BUG-03: concurrent registration race — another worker won the insert
+        db.rollback()
+        existing = db.query(MastodonOAuthClient).filter_by(domain=domain).first()
+        if existing is not None:
+            return existing
+        raise
     db.refresh(new_client)
     logger.info("mastodon_registration success domain=%s", domain)
     return new_client
