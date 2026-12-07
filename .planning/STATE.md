@@ -113,7 +113,8 @@ None yet.
 - [Resolved]: Two-line divergence — port MERGED to main 2026-11-30 via PR #4 (merge `f558e85`; pytest-unblock PR #3 `e6bd658`). Trunk green post-merge: api 519 / client 276+16skip / web 99. Phase 5 work proceeds on main.
 - [Owner]: 4 deferred UAT checkpoints from Phase 4 (04-HUMAN-UAT.md § Gaps: edge cutover, crontab+healthchecks, live bootstrap rehearsal, DATABASE_URL rotation) — target the live v0.2.0 staging deployment, which the port branch now descends from
 - [Owner]: SYNC-07 remains open across the port (live edge proof)
-- [Research]: PyPI name `ovid-client` not yet registered — should happen before Phase 5 to prevent squatting
+- [Resolved]: PyPI name `ovid-client` is already registered (v0.2.0 live via OIDC trusted publisher in `.github/workflows/release.yml`)
+- [Phase 4.1]: Inserted Phase 4.1 (`04.1-PLAN.md`) to close 7 Phase 1 items dropped in `v0.3.0-port` + Tier-1 PQC (`ADR-0002`) before Phase 5 execution
 
 ## Session Continuity
 

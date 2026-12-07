@@ -39,7 +39,9 @@ nav:
   - Technical:
     - API Reference: api-reference.md
     - Fingerprint Spec: fingerprint-spec.md
+    - Sync Protocol Spec: sync-spec.md
     - Auth Setup: auth-setup.md
+    - Post-Quantum Security: post-quantum-security.md
   - Community:
     - Contributing: contributing.md
     - ARM Integration: arm-integration.md

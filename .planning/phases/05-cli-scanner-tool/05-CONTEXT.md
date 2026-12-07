@@ -168,5 +168,17 @@ membership and chapter prompts inherit Phase 2/3 decisions. New capabilities
 
 ---
 
+## Owner Resolutions (plan-phase, 2026-11-30)
+
+Owner decisions resolving RESEARCH.md open questions — locked, planner must honor:
+
+- **R-D1 (D-16 vs D-37):** D-37 wins. Pending-login exits **0**; non-zero exit codes stay strictly for failures. Update the exit-code table accordingly.
+- **R-D2 (login callback):** The production API's loopback-redirect `CORS_ORIGINS` allowlist change **lands in this phase** as its one required API change. Paste-a-token remains the documented fallback path.
+- **R-D3 (D-42 macOS binary):** GitHub Release ships a **universal2** macOS binary (Apple Silicon + Intel).
+- **R-D4 (release channel):** The 0.3.0 GitHub Release is a **full release** — drop `--prerelease` from the release flow for 0.3.0.
+- **R-D5 (macOS BD mount):** No hardware experiment gate. Plan the **no-mount fallback path as primary-on-macOS** for Blu-ray UDF 2.5; verify real-hardware behavior during execution/UAT.
+
+---
+
 *Phase: 5-CLI Scanner Tool*
 *Context gathered: 2026-11-30*

@@ -9,20 +9,29 @@ Requirements for the 0.3.0 milestone. Each maps to roadmap phases.
 
 ### Security Hardening
 
-- [x] **SEC-01**: Auth flow uses authorization code exchange or HttpOnly cookie instead of JWT in URL query params
+- [ ] **SEC-01**: Auth flow uses authorization code exchange or HttpOnly cookie instead of JWT in URL query params *(reopened for Phase 4.1 — dropped in v0.3.0-port)*
 - [x] **SEC-02**: Mastodon domain validation prevents DNS rebinding attacks (pin resolved IP)
-- [x] **SEC-03**: JWT secret key validated at startup (length >=32 bytes, entropy check)
-- [x] **SEC-04**: Apple Sign-In private key validated at startup with clear error on misconfiguration
+- [ ] **SEC-03**: JWT secret key validated at startup (length >=32 bytes, entropy check) *(reopened for Phase 4.1 — dropped in v0.3.0-port)*
+- [ ] **SEC-04**: Apple Sign-In private key validated at startup with clear error on misconfiguration *(reopened for Phase 4.1 — dropped in v0.3.0-port)*
 - [x] **SEC-05**: OAuth client secrets never included in API error responses
-- [x] **SEC-06**: Apple Sign-In works end-to-end in production (fix 501)
+- [ ] **SEC-06**: Apple Sign-In works end-to-end in production (`form_post` + DB state) *(reopened for Phase 4.1 — G-07-3)*
 
 ### Bug Fixes
 
-- [x] **BUG-01**: Mastodon placeholder email includes instance domain to prevent collision (format: `mastodon_{domain}_{account_id}@noemail.placeholder`)
+- [ ] **BUG-01**: Mastodon placeholder email includes instance domain to prevent collision (format: `mastodon_{domain}_{account_id}@noemail.placeholder`) *(reopened for Phase 4.1 — dropped in v0.3.0-port)*
 - [x] **BUG-02**: Disc status transitions validated against allowed state machine (unverified->verified, unverified->disputed, disputed->verified, disputed->unverified)
-- [x] **BUG-03**: Mastodon dynamic registration uses ON CONFLICT or advisory lock to prevent race condition
+- [ ] **BUG-03**: Mastodon dynamic registration uses ON CONFLICT or integrity retry to prevent race condition *(reopened for Phase 4.1 — dropped in v0.3.0-port)*
 - [x] **BUG-04**: Disc submission catches specific exceptions (IntegrityError, ValidationError) instead of bare Exception
-- [x] **BUG-05**: Mastodon OAuth client cache has expiry mechanism (expires_at + cleanup job)
+- [ ] **BUG-05**: Mastodon OAuth client cache has expiry mechanism (expires_at + refresh) *(reopened for Phase 4.1 — dropped in v0.3.0-port)*
+
+### Post-Quantum Cryptography (Tier 1 — `ADR-0002`)
+
+- [ ] **PQC-01**: API container uses Debian 13 (`python:3.12-slim-trixie`, OpenSSL 3.5+ LTS) and `snapshots` pins `caddy:2.10-alpine` for automatic `X25519MLKEM768`
+- [ ] **PQC-02**: Edge nginx vhosts (`docs/nginx-oviddb-vhosts.conf`) leave curves unpinned for `X25519MLKEM768`, enforce HSTS/security headers, and target ECDSA P-384 SAN certs
+- [ ] **PQC-03**: OVID JWTs signed with `HS384` (accepting `HS256` during transition)
+- [ ] **PQC-04**: `mastodon_oauth_clients.client_secret` encrypted at rest with AES-256-GCM (`enc:v1:`)
+- [ ] **PQC-05**: Off-site `pg_dump` backup script (`deploy/backup_db.sh`) encrypts with `age` hybrid `ML-KEM-768 + X25519`
+- [ ] **PQC-06**: `docs/adr/0002-post-quantum-cryptography-posture.md`, `docs/post-quantum-security.md`, and `scripts/verify-pqc-tls.sh` published
 
 ### Infrastructure
 
@@ -89,14 +98,14 @@ Requirements for the 0.3.0 milestone. Each maps to roadmap phases.
 
 ### Performance
 
-- [ ] **PERF-01**: k6 load test suite (smoke, load, stress scenarios) in repository
+- [ ] **PERF-01**: Locust load test suite (`loadtest/locustfile.py`) with smoke, load, and stress profiles in repository *(amended from k6 per Decision D2)*
 - [ ] **PERF-02**: API responds <=500ms at p95 under 100 concurrent users
 - [ ] **PERF-03**: Load test integrated into release checklist (manual or CI)
 
 ### Documentation
 
 - [ ] **DOC-01**: Self-hosted getting-started guide (`docs/self-hosting.md`)
-- [ ] **DOC-02**: Sync protocol specification (`docs/sync-spec.md`)
+- [x] **DOC-02**: Sync protocol specification (`docs/sync-spec.md`) *(completed in Phase 4)*
 - [ ] **DOC-03**: Moderation guide (`docs/moderation.md`)
 - [ ] **DOC-04**: Data dump format reference (`docs/dump-format.md`)
 - [ ] **DOC-05**: Governance model (`docs/governance.md`)

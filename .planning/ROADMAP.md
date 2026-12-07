@@ -16,6 +16,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Multi-Disc Set Support** - API and data model for box sets and multi-disc releases (completed 2026-11-29)
 - [x] **Phase 3: Chapter Name Data** - Chapter metadata table, API surface, and Blu-ray extraction (completed 2026-11-29)
 - [x] **Phase 4: Sync Protocol & Mirror Hardening** - Snapshot generation, integrity verification, and mirror bootstrap (completed 2026-11-30)
+- [ ] **Phase 4.1: Security, Port-Gap Closure & Tier-1 PQC (INSERTED)** - Re-land dropped Phase 1 fixes (`SEC-01/03/04/06`, `BUG-01/03/05`), auth rate limits, prod compose fixes, and Tier-1 PQC (`ADR-0002`)
 - [ ] **Phase 5: CLI Scanner Tool** - Three-mode scanner for database seeding and PyPI publication
 - [ ] **Phase 6: Web UI Completeness** - Surface all v0.3.0 features on www.oviddb.org
 - [ ] **Phase 7: Documentation** - Self-hosting guide, sync spec, governance, and moderation docs
