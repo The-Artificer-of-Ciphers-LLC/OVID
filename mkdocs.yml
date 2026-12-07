@@ -36,15 +36,21 @@ nav:
   - User Guide:
     - Installing ovid-client: installation.md
     - CLI Reference: cli-reference.md
+    - Web UI Guide: web-guide.md
+    - Submitting Discs: submitting-discs.md
     - Self-Hosting Guide: self-hosting.md
   - Technical:
     - API Reference: api-reference.md
     - Fingerprint Spec: fingerprint-spec.md
     - Sync Protocol Spec: sync-spec.md
+    - Data Dump Format: dump-format.md
     - Auth Setup: auth-setup.md
     - Post-Quantum Security: post-quantum-security.md
   - Community:
     - Contributing: contributing.md
+    - Moderation Guide: moderation.md
+    - Governance Model: governance.md
+    - Data Licensing (CC0): data-license.md
     - ARM Integration: arm-integration.md
     - Privacy Policy: privacy.md
   - Deployment: deployment.md

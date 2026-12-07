@@ -16,7 +16,8 @@ set -euo pipefail
 
 ARM_IDENTIFY="/opt/arm/arm/ripper/identify.py"
 ARM_IDENTIFY_BACKUP="/opt/arm/arm/ripper/identify_original.py"
-OVID_WHEEL="/home/arm/ovid/ovid_client-0.1.0-py3-none-any.whl"
+OVID_CLIENT_WHEEL="${OVID_CLIENT_WHEEL:-ovid_client-0.3.0-py3-none-any.whl}"
+OVID_WHEEL="/home/arm/ovid/${OVID_CLIENT_WHEEL}"
 
 # ── Step 1: Install ovid-client from local wheel if not already present ──
 # NOTE: Cannot use `python3 -c "import ovid"` here because /home/arm/ovid/
@@ -40,6 +41,8 @@ fi
 if [ ! -f "$ARM_IDENTIFY_BACKUP" ]; then
     echo "[ovid-entrypoint] WARNING: identify_original.py not found at $ARM_IDENTIFY_BACKUP"
     echo "[ovid-entrypoint] OVID shim will not be able to fall back to ARM's native identify."
+elif ! python3 -c "import ast, sys; tree = ast.parse(open(sys.argv[1]).read()); defs = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}; sys.exit(0 if 'identify' in defs or 'identify_dvd' in defs else 1)" "$ARM_IDENTIFY_BACKUP"; then
+    echo "[ovid-entrypoint] WARNING: identify_original.py contract check failed (missing identify/identify_dvd)"
 fi
 
 echo "[ovid-entrypoint] OVID integration ready — handing off to ARM"

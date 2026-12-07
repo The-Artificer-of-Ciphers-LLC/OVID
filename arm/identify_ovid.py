@@ -275,8 +275,13 @@ def submit_to_ovid(
         logger.info("OVID register skipped — no fingerprint")
         return False
 
-    # Map ARM's disctype to OVID format
-    fmt = "bluray" if disc_format and "blu" in disc_format.lower() else "dvd"
+    # Map ARM's disctype to OVID format (preserving backwards-compatible dvd/bluray)
+    if disc_format and "uhd" in disc_format.lower():
+        fmt = "UHD"
+    elif disc_format and "blu" in disc_format.lower():
+        fmt = "bluray"
+    else:
+        fmt = "dvd"
 
     payload = {
         "fingerprint": fingerprint,

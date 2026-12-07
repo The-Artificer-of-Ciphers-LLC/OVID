@@ -10,7 +10,7 @@ Part of the [OVID (Open Video Disc Identification Database)](https://github.com/
 pip install ovid-client
 ```
 
-Requires Python 3.9+.
+Requires Python 3.11+.
 
 ## CLI Quickstart
 
@@ -27,16 +27,25 @@ ovid fingerprint /path/to/BDMV
 ovid fingerprint /path/to/VIDEO_TS --json
 ```
 
+### Authenticate & Scan
+
+```bash
+ovid login
+ovid scan /dev/sr0
+ovid scan --wizard /path/to/disc
+ovid scan --batch /path/to/isos
+```
+
 ### Look up a disc in the OVID database
 
 ```bash
-ovid lookup <fingerprint> --api-url https://api.oviddb.org
+ovid lookup <fingerprint>
 ```
 
 ### Submit a disc
 
 ```bash
-ovid submit /path/to/VIDEO_TS --api-url https://api.oviddb.org --token YOUR_JWT
+ovid submit /path/to/VIDEO_TS
 ```
 
 The `submit` command runs an interactive wizard: fingerprint → TMDB search → pick release → edition/disc number → submit.
