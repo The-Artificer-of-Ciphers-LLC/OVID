@@ -156,6 +156,74 @@ def _releases_match(
     )
 
 
+def _get_or_create_release(db: Session, body: DiscSubmitRequest) -> Release:
+    """Reuse an existing Release by disc_set, tmdb_id, imdb_id, or (title, year) before creating one."""
+    existing: Release | None = None
+
+    if body.disc_set_id:
+        try:
+            set_uuid = uuid.UUID(body.disc_set_id)
+        except ValueError:
+            set_uuid = None
+        if set_uuid is not None:
+            existing_set = db.query(DiscSet).filter(DiscSet.id == set_uuid).first()
+            if existing_set is not None:
+                existing = db.query(Release).filter(Release.id == existing_set.release_id).first()
+
+    if existing is None and body.release.tmdb_id is not None:
+        existing = (
+            db.query(Release)
+            .filter(
+                Release.tmdb_id == body.release.tmdb_id,
+                Release.content_type == body.release.content_type,
+            )
+            .first()
+        )
+
+    if existing is None and body.release.imdb_id:
+        existing = (
+            db.query(Release)
+            .filter(
+                Release.imdb_id == body.release.imdb_id,
+                Release.content_type == body.release.content_type,
+            )
+            .first()
+        )
+
+    if existing is None:
+        existing = (
+            db.query(Release)
+            .filter(
+                func.lower(Release.title) == body.release.title.strip().lower(),
+                Release.year == body.release.year,
+                Release.content_type == body.release.content_type,
+            )
+            .first()
+        )
+
+    if existing is not None:
+        if not existing.imdb_id and body.release.imdb_id:
+            existing.imdb_id = body.release.imdb_id
+        if existing.year is None and body.release.year is not None:
+            existing.year = body.release.year
+        if not existing.original_language and body.release.original_language:
+            existing.original_language = body.release.original_language
+        db.flush()
+        return existing
+
+    release = Release(
+        title=body.release.title,
+        year=body.release.year,
+        content_type=body.release.content_type,
+        tmdb_id=body.release.tmdb_id,
+        imdb_id=body.release.imdb_id,
+        original_language=body.release.original_language,
+    )
+    db.add(release)
+    db.flush()
+    return release
+
+
 def _identify_existing_disc(
     db: Session,
     existing: Disc,
@@ -175,16 +243,7 @@ def _identify_existing_disc(
     there is no existing release to conflict against (WR-03).
     """
     try:
-        release = Release(
-            title=body.release.title,
-            year=body.release.year,
-            content_type=body.release.content_type,
-            tmdb_id=body.release.tmdb_id,
-            imdb_id=body.release.imdb_id,
-            original_language=body.release.original_language,
-        )
-        db.add(release)
-        db.flush()
+        release = _get_or_create_release(db, body)
 
         # Link disc ↔ release
         db.execute(
@@ -978,17 +1037,8 @@ def submit_disc(
         # below so a post-savepoint IntegrityError (e.g. a duplicate
         # title_index) is never misclassified as a fingerprint race.
         with db.begin_nested():
-            # Create release
-            release = Release(
-                title=body.release.title,
-                year=body.release.year,
-                content_type=body.release.content_type,
-                tmdb_id=body.release.tmdb_id,
-                imdb_id=body.release.imdb_id,
-                original_language=body.release.original_language,
-            )
-            db.add(release)
-            db.flush()
+            # Reuse existing Release or create a new one
+            release = _get_or_create_release(db, body)
 
             # D-03: the server — not the client — picks the primary among
             # the submitted identity strings, preferring dvdread1-* when
