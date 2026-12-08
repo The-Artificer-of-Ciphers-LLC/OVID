@@ -334,9 +334,139 @@ def test_macos_udf_mount_refused_keeps_bluray_hint(monkeypatch) -> None:
     )
 
     with pytest.raises(MountRefusedError) as exc_info:
-        mount.mount_device("/dev/disk20")
+        mount.mount_device("/dev/disk20", retry_timeout=0)
 
     assert "UDF 2.50" in exc_info.value.fix
+
+
+def test_macos_mount_uses_existing_mount_point_without_calling_mount(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from ovid import mount
+
+    monkeypatch.setattr(mount.platform, "system", lambda: "Darwin")
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, *args, **kwargs):
+        calls.append(list(cmd))
+        if cmd[:2] == ["diskutil", "info"]:
+            return SimpleNamespace(returncode=0, stdout="   Mount Point:               /Volumes/MY_DVD\n", stderr="")
+        raise AssertionError(f"Unexpected command: {cmd}")
+
+    monkeypatch.setattr(mount.subprocess, "run", fake_run)
+    handle = mount.mount_device("/dev/disk20")
+
+    assert handle == mount.MountHandle(
+        read_path="/Volumes/MY_DVD",
+        mounted_by_us=False,
+        mount_point="/Volumes/MY_DVD",
+        device="/dev/disk20",
+    )
+    assert calls == [["diskutil", "info", "/dev/disk20"]]
+
+
+def test_macos_mount_retries_transient_spinup_failure_then_succeeds(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from ovid import mount
+
+    monkeypatch.setattr(mount.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(mount.time, "sleep", lambda _secs: None)
+
+    mount_attempts = 0
+
+    def fake_run(cmd, *args, **kwargs):
+        nonlocal mount_attempts
+        if cmd[:2] == ["diskutil", "info"]:
+            if mount_attempts >= 3:
+                return SimpleNamespace(returncode=0, stdout="   Mount Point:               /Volumes/SPUN_UP\n", stderr="")
+            return SimpleNamespace(returncode=0, stdout="   Mount Point:\n", stderr="")
+        if cmd[:2] == ["diskutil", "mount"]:
+            mount_attempts += 1
+            if mount_attempts < 3:
+                return SimpleNamespace(returncode=1, stdout="", stderr="Volume on disk20 failed to mount")
+            return SimpleNamespace(returncode=0, stdout="Volume on disk20 mounted", stderr="")
+        raise AssertionError(f"Unexpected command: {cmd}")
+
+    monkeypatch.setattr(mount.subprocess, "run", fake_run)
+    handle = mount.mount_device("/dev/disk20", retry_timeout=5.0, retry_poll=0.01)
+
+    assert mount_attempts == 3
+    assert handle == mount.MountHandle(
+        read_path="/Volumes/SPUN_UP",
+        mounted_by_us=True,
+        mount_point="/Volumes/SPUN_UP",
+        device="/dev/disk20",
+    )
+
+
+def test_macos_mount_fails_fast_on_partitioning_scheme_without_retrying(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from ovid import mount
+    from ovid.errors import MountRefusedError
+
+    monkeypatch.setattr(mount.platform, "system", lambda: "Darwin")
+    sleeps: list[float] = []
+    monkeypatch.setattr(mount.time, "sleep", lambda s: sleeps.append(s))
+
+    mount_attempts = 0
+
+    def fake_run(cmd, *args, **kwargs):
+        nonlocal mount_attempts
+        if cmd[:2] == ["diskutil", "info"]:
+            return SimpleNamespace(returncode=0, stdout="   Mount Point:\n", stderr="")
+        if cmd[:2] == ["diskutil", "mount"]:
+            mount_attempts += 1
+            return SimpleNamespace(
+                returncode=1,
+                stdout="",
+                stderr='Volume on disk20 failed to mount\nIf it has a partitioning scheme, use "diskutil mountDisk"',
+            )
+        raise AssertionError(f"Unexpected command: {cmd}")
+
+    monkeypatch.setattr(mount.subprocess, "run", fake_run)
+    with pytest.raises(MountRefusedError) as exc_info:
+        mount.mount_device("/dev/disk20", retry_timeout=15.0, retry_poll=1.5)
+
+    assert mount_attempts == 1
+    assert sleeps == []
+    assert "hybrid/data disc" in exc_info.value.fix
+
+
+def test_select_drive_honors_wait_with_explicit_drive(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from ovid import mount
+    from ovid.errors import NoDiscError
+
+    monkeypatch.setattr(mount.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(mount.time, "sleep", lambda _secs: None)
+
+    checks = 0
+
+    def fake_exists(path: str) -> bool:
+        nonlocal checks
+        checks += 1
+        return checks >= 2
+
+    info_calls = 0
+
+    def fake_run(cmd, *args, **kwargs):
+        nonlocal info_calls
+        info_calls += 1
+        if info_calls == 1:
+            return SimpleNamespace(returncode=0, stdout="   Device / Media Name:     No Media\n", stderr="")
+        return SimpleNamespace(returncode=0, stdout="   Device / Media Name:     DVD-ROM\n", stderr="")
+
+    monkeypatch.setattr(mount.os.path, "exists", fake_exists)
+    monkeypatch.setattr(mount.subprocess, "run", fake_run)
+
+    selected = mount.select_drive(explicit_drive="/dev/disk20", wait=True, poll_secs=0.01, max_wait=5.0)
+    assert selected == "/dev/disk20"
+    assert checks == 3
+    assert info_calls == 2
+
+    # Timeout when drive never becomes ready
+    monkeypatch.setattr(mount.os.path, "exists", lambda _path: False)
+    with pytest.raises(NoDiscError, match="not found or no disc inserted"):
+        mount.select_drive(explicit_drive="/dev/disk20", wait=True, poll_secs=0.01, max_wait=0.0)
 
 
 def test_multidisc_wizard_followup_imports_second_disc(tmp_path: Path, monkeypatch) -> None:
