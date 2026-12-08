@@ -76,6 +76,12 @@ In auto mode (without `--wizard`), if the disc has a non-empty volume label it s
 
 When scanning an optical drive with `--wizard` and `Total discs > 1`, `ovid` automatically ejects after each disc, prompts to insert the next disc in sequence, and confirms `Is this Disc X? [y/n/# to change]` so multi-disc sets (including Blu-ray + DVD combo packs) can be imported in one session.
 
+**TMDB matching, DVD metadata & platform notes:**
+- `ovid scan --wizard` and `ovid submit` search TMDB via `/search/multi` (both movies and TV series) with progressive partial-title fallback, and also accept direct `movie:<id>`, `tv:<id>`, or full TMDB URLs. Set `TMDB_ACCESS_TOKEN` or `TMDB_API_KEY` to enable TMDB lookup.
+- DVD IFO parsing extracts `disc_side` (`1` = Side A, `2` = Side B, VMG `0x002A`) and `aspect_ratio` (`4:3`/`16:9`, VTS `0x0200`) automatically and submits them in the payload.
+- **Hybrid DVD-Audio discs** (containing both `AUDIO_TS` and `VIDEO_TS`) are automatically fingerprinted from `VIDEO_TS` using the standard DVD pipeline.
+- On macOS, `ovid scan` reuses existing `/Volumes/...` mounts, retries transient drive spin-up errors, honors `--wait` when `--drive` is specified, and auto-discovers Homebrew `libdvdread.dylib`. If macOS blocks drive access with `EPERM`, grant Removable Volumes permission or mount the disc in Finder first (see [How to install ovid-client](installation.md)).
+
 ### `ovid eject`
 
 Ejects the optical disc from the drive (uses `diskutil eject` / `drutil eject` on macOS, or `eject` on Linux).
@@ -90,7 +96,7 @@ Computes the deterministic fingerprint (`dvdread1-*` primary when `libdvdread` i
 
 | Option | Default | Description |
 |---|---|---|
-| `-j`, `--json` | `false` | Emit JSON including `fingerprint`, `fingerprint_aliases`, `structure`, and normalized `titles` |
+| `-j`, `--json` | `false` | Emit JSON including `fingerprint`, `fingerprint_aliases`, `disc_side`, `aspect_ratio`, `structure`, and normalized `titles` (with per-VTS `aspect_ratio`) |
 
 ### `ovid lookup FINGERPRINT`
 

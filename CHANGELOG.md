@@ -4,7 +4,7 @@ All notable changes to OVID are documented in this file.
 
 This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILESTONE.PATCH` during pre-release development. See the [product spec](docs/OVID-product-spec.md) for the versioning scheme.
 
-## [0.3.0] — Unreleased
+## [0.3.0] — 2026-12-08
 
 ### Added
 - **ADR-0001 `libdvdread` Identity Migration:** `dvdread1-*` primary DVD fingerprint when `libdvdread` is available with `dvd1-*` alias/fallback, `disc_identity_aliases` & `fingerprint_registry` tables, and `scripts/promote_dvdread1.py`.
@@ -18,6 +18,16 @@ This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILE
 - **CLI Scanner (`ovid-client` 0.3.0):** `ovid scan` (auto mode with `POST /v1/disc/register` fallback for untitled discs, `--wizard`, `--batch`, `--wait`, `--drive`, `--eject`, `--json`, `--dry-run`, `unparseable_bd` exit 16), `ovid login`/`logout`/`whoami`, 0600 TOML config (`~/.config/ovid/config.toml`), and 429 `Retry-After` backoff.
 - **Web UI Completeness (Phase 6):** Multi-provider login menu (GitHub, Google, Apple, Mastodon), clickable `DiscCard` links, direct fingerprint & UPC lookup, inline metadata editing (`PATCH /v1/disc/{fp}`), dispute flagging (`POST /v1/disc/{fp}/dispute`), `/sets` & `/set/[id]` pages, and actor display in Edit History.
 - **Load Testing & ARM Hardening:** Locust `smoke`/`load`/`stress` profiles (`loadtest/locustfile.py` + `.github/workflows/loadtest.yml`), `arm/entrypoint_wrapper.sh` `0.3.0` wheel + original-script contract guard, and UHD support in `arm/identify_ovid.py`.
+- **Catalog Statistics (`GET /v1/stats` & `/stats`):** Privacy-preserving aggregate catalog counts (distinct movies, TV shows, specials, discs, sets, titles, tracks, chapters, edits), format/status breakdowns, and lookup hit counters (`total_lookups`, `disc_lookups`, `disc_lookup_hits`, `upc_lookups`).
+- **Double-Sided DVD & Disc Label Support:** End-to-end `disc_side` (`1` = Side A, `2` = Side B), `aspect_ratio` (`4:3`/`16:9`), and `disc_label` fields across CLI IFO parsing, API (`POST`/`PATCH`/`GET /v1/disc`, `/v1/set/{id}`), Sync Protocol v1 (`sync.py`), and Web UI badges/editors, plus `release_title` & `release_year` on set detail responses.
+- **Sequential Multi-Disc Wizard & `ovid eject`:** `ovid scan --wizard` ejects after each disc in multi-disc sets (including BD+DVD combo packs) and prompts for the next disc in sequence; standalone `ovid eject` command (`--drive`) and `TMDB_ACCESS_TOKEN` Bearer auth support.
+- **Hybrid DVD-Audio Auto-Detection:** Discs containing both `AUDIO_TS` and `VIDEO_TS` are automatically fingerprinted from `VIDEO_TS` as standard DVDs without failing as data discs.
+- **TMDB `/search/multi` & OVID Fuzzy/Multi-Token Search:** CLI and Web UI support movie + TV series TMDB search (`movie:<id>`, `tv:<id>`, or TMDB URLs) and OVID multi-token + trigram/fuzzy search across `/v1/search` and `/v1/set`.
+- **Web UI Set Editor:** Inline Edit Set Details (`edition_name`, `total_discs`) on `/set/[id]` and `tv_series` TMDB `/tv/` links on `/disc/[fingerprint]`.
+
+### Fixed
+- **macOS & Linux Optical Drive Reliability:** Existing `/Volumes/...` mount reuse, spin-up retry polling, `--drive --wait` support, Homebrew `libdvdread.dylib` auto-discovery, TCC Removable Volumes guidance, and Linux `mount`/`blkid` media detection.
+- **Release & CI Hardening (PR #37):** Added `main()` entry point in `ovid/cli.py`; gated `pypi` workflow job to `ovid-client-v*` tags with `skip-existing: true`; fixed macOS `universal2` PyInstaller build (`--no-binary=charset-normalizer`, `--hidden-import ovid.readers.base`); fixed `web/Dockerfile` & `NEXT_PUBLIC_API_URL` empty-string fallback; added IndieAuth callback IP-pinning, `escape_like` search hardening, `PATCH /v1/set` & `PATCH /v1/disc` edge cases, and `AuthHardeningMiddleware` `204`/`no-store` + `303` browser redirect behavior.
 
 ### Breaking Changes
 - `OVID_ENV` is now a required environment variable (`development` or `production`) — the API refuses to boot if unset or invalid (`production` disables the localhost redirect bypass).
@@ -62,7 +72,7 @@ This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILE
 
 **Foundation & Core Pipeline** — Initial release proving the end-to-end OVID pipeline (`OVID-DVD-1` fingerprinting, FastAPI CRUD + search, GitHub/Apple/IndieAuth auth, CLI `fingerprint`/`lookup`/`submit`, PostgreSQL + Alembic schema, and initial docs/tests).
 
-[0.3.0]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.2.0...HEAD
+[0.3.0]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.1.0...v0.1.1

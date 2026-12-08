@@ -18,7 +18,10 @@ Installing `libdvdread` enables `dvdread1-*` primary DVD fingerprinting, and `ud
 brew install libdvdread
 ```
 
-> **Note:** macOS auto-detects `/dev/diskN` when running `ovid scan` without a path. macOS cannot natively mount UDF 2.50 Blu-ray/UHD discs — pass an extracted `BDMV/` folder on macOS, or scan physical Blu-ray/UHD discs on Linux.
+> **Notes for macOS:**
+> - `ovid` automatically discovers Homebrew's `libdvdread.dylib` in `/opt/homebrew/lib` and `/usr/local/lib`, and auto-detects `/dev/diskN` when running `ovid scan` without a path.
+> - macOS cannot natively mount UDF 2.50 Blu-ray/UHD discs — pass an extracted `BDMV/` folder on macOS, or scan physical Blu-ray/UHD discs on Linux.
+> - If macOS blocks optical drive access (`EPERM`), grant **System Settings → Privacy & Security → Files & Folders → Removable Volumes** to your terminal, or mount the disc in Finder first (for partitioned hybrid/data discs, Finder mounting lets `ovid scan` reuse `/Volumes/...` directly).
 
 ### Debian / Ubuntu
 

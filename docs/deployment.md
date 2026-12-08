@@ -231,7 +231,7 @@ Key details:
 - **TLS certs:** Let's Encrypt ECDSA P-384 (`secp384r1`) SAN certificate at `/etc/letsencrypt/live/oviddb.org/` covering `oviddb.org`, `www.oviddb.org`, `api.oviddb.org`, `snapshots.oviddb.org`, `staging.oviddb.org`, and `staging-api.oviddb.org`.
 - **ACME challenges:** Port-80 blocks serve `/.well-known/acme-challenge/` from `/var/www/certbot` for certbot renewal.
 - **Proxy targets:** holodeck at `192.168.0.28` (LAN IP) — web UI on port `3100`, API on port `8100`, snapshots Caddy on port `8101`.
-- **HTTP/2 & PQC TLS:** Enabled on port-443 blocks (`ssl_protocols TLSv1.2 TLSv1.3;`, `ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;`).
+- **HTTP/2 & PQC TLS:** Enabled on port-443 blocks (`ssl_protocols TLSv1.2 TLSv1.3;`, `ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;`), with `client_max_body_size 10m;` for multi-title disc submissions.
 
 **Trusted proxy IP (`OVID_FORWARDED_ALLOW_IPS`):** Gunicorn requires exact comma-separated IPs or `*` (CIDR notation is rejected). Set `OVID_FORWARDED_ALLOW_IPS` in `.env.production` to the exact Docker bridge gateway + `redshirt` IP observed by the `api` container (e.g., `172.18.0.1,192.168.0.26,127.0.0.1`) so rate limiting and anti-Sybil IP-diversity checks see real client IPs.
 
@@ -250,7 +250,7 @@ openssl s_client -connect api.oviddb.org:443 -servername api.oviddb.org \
   -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -E "Protocol|Negotiated TLS1.3 group"
 ```
 
-### 6. TLS Certificate Renewal
+### 7. TLS Certificate Renewal
 
 Certs are issued by Let's Encrypt via certbot running as a Docker service (`certbot_www`) on redshirt. A **weekly cron job** already handles automatic renewal:
 
