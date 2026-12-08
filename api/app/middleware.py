@@ -12,6 +12,39 @@ from starlette.responses import JSONResponse, Response
 logger = logging.getLogger(__name__)
 
 _WRITE_METHODS = {"POST", "PUT", "DELETE", "PATCH"}
+_AUTH_PATH_PREFIX = "/v1/auth/"
+_PREFETCH_TOKENS = ("prefetch", "preview", "prerender")
+_AUTH_NO_CACHE_HEADERS = {
+    "Cache-Control": "no-store, no-cache, max-age=0, must-revalidate",
+    "Pragma": "no-cache",
+    "X-Robots-Tag": "noindex, nofollow, noarchive",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+class AuthHardeningMiddleware(BaseHTTPMiddleware):
+    """Harden OAuth/auth endpoints against browser prefetching and caching."""
+
+    async def dispatch(
+        self, request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        if not request.url.path.startswith(_AUTH_PATH_PREFIX):
+            return await call_next(request)
+
+        purpose_headers = " ".join(
+            [
+                request.headers.get("sec-purpose", ""),
+                request.headers.get("purpose", ""),
+                request.headers.get("x-purpose", ""),
+            ]
+        ).lower()
+        if any(token in purpose_headers for token in _PREFETCH_TOKENS):
+            return Response(status_code=204, headers=dict(_AUTH_NO_CACHE_HEADERS))
+
+        response = await call_next(request)
+        for key, value in _AUTH_NO_CACHE_HEADERS.items():
+            response.headers[key] = value
+        return response
 
 
 class RequestIdMiddleware(BaseHTTPMiddleware):

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import AuthCallbackPage from "@/app/auth/callback/page";
 import { exchangeAuthCode } from "@/lib/api";
 
@@ -16,14 +16,14 @@ vi.mock("@/lib/api", () => ({
   exchangeAuthCode: vi.fn(),
 }));
 
-const assignMock = vi.fn();
+const replaceMock = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockSearchParamsData = {};
 
   Object.defineProperty(window, "location", {
-    value: { ...window.location, assign: assignMock },
+    value: { ...window.location, replace: replaceMock },
     writable: true,
     configurable: true,
   });
@@ -50,7 +50,7 @@ describe("AuthCallbackPage — success", () => {
       expect(exchangeAuthCode).toHaveBeenCalledWith("one-time-code-123");
     });
     await waitFor(() => {
-      expect(assignMock).toHaveBeenCalledWith("/");
+      expect(replaceMock).toHaveBeenCalledWith("/");
     });
   });
 });
@@ -62,7 +62,7 @@ describe("AuthCallbackPage — error", () => {
     render(<AuthCallbackPage />);
 
     await waitFor(() => {
-      expect(assignMock).toHaveBeenCalledWith(
+      expect(replaceMock).toHaveBeenCalledWith(
         "/settings?error=email_conflict&pending_link_id=plid-123",
       );
     });
@@ -75,8 +75,21 @@ describe("AuthCallbackPage — error", () => {
     render(<AuthCallbackPage />);
 
     await waitFor(() => {
-      expect(assignMock).toHaveBeenCalledWith("/settings?error=already_linked");
+      expect(replaceMock).toHaveBeenCalledWith("/settings?error=already_linked");
     });
+    expect(exchangeAuthCode).not.toHaveBeenCalled();
+  });
+
+  it("renders a friendly error message and Return home link on auth_failed", () => {
+    mockSearchParamsData = { error: "auth_failed" };
+
+    render(<AuthCallbackPage />);
+
+    expect(
+      screen.getByText("Sign-in session expired or was cancelled. Please try signing in again."),
+    ).toBeInTheDocument();
+    const homeLink = screen.getByRole("link", { name: "Return home" });
+    expect(homeLink).toHaveAttribute("href", "/");
     expect(exchangeAuthCode).not.toHaveBeenCalled();
   });
 });

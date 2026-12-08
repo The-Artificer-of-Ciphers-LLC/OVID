@@ -1,27 +1,60 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { exchangeAuthCode } from "@/lib/api";
 
+function getErrorMessage(error: string | null): string | null {
+  if (!error) return null;
+  switch (error) {
+    case "email_conflict":
+    case "already_linked":
+      return null;
+    case "auth_failed":
+      return "Sign-in session expired or was cancelled. Please try signing in again.";
+    case "provider_error":
+    case "gateway_timeout":
+    case "bad_gateway":
+    case "internal_error":
+      return "The sign-in provider did not respond in time. Please try again.";
+    case "invalid_token":
+      return "Sign-in token could not be verified. Please try signing in again.";
+    case "merge_reauth_required":
+      return "Please re-authenticate with your existing provider to finish linking accounts.";
+    case "pending_link_invalid":
+      return "That account link request has expired or was already used.";
+    default:
+      return "Sign-in failed. Please try signing in again.";
+  }
+}
+
 function CallbackHandler() {
   const searchParams = useSearchParams();
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [exchangeError, setExchangeError] = useState<string | null>(null);
+
+  const code = searchParams.get("code");
+  const error = searchParams.get("error");
+  const staticError = code
+    ? null
+    : error
+      ? getErrorMessage(error)
+      : "Invalid login callback. Please try signing in again.";
+  const displayError = exchangeError ?? staticError;
 
   useEffect(() => {
-    const code = searchParams.get("code");
     if (code) {
       let cancelled = false;
       (async () => {
         try {
           await exchangeAuthCode(code);
           if (!cancelled) {
-            // Full nav so useAuth remounts with the new HttpOnly session cookie
-            window.location.assign("/");
+            // Full nav via replace so Safari does not keep the one-time code URL in history
+            window.location.replace("/");
           }
         } catch {
           if (!cancelled) {
-            setErrorMsg("Login exchange failed. Please try signing in again.");
+            setExchangeError("Login exchange failed. Please try signing in again.");
           }
         }
       })();
@@ -31,22 +64,29 @@ function CallbackHandler() {
     }
 
     // D-04/D-05 + G-07-4: full-nav to /settings on email_conflict so state is fresh
-    const error = searchParams.get("error");
     if (error === "email_conflict") {
       const pendingLinkId = searchParams.get("pending_link_id") ?? "";
-      window.location.assign(
+      window.location.replace(
         `/settings?error=email_conflict&pending_link_id=${encodeURIComponent(pendingLinkId)}`,
       );
     }
     if (error === "already_linked") {
-      window.location.assign("/settings?error=already_linked");
+      window.location.replace("/settings?error=already_linked");
     }
-  }, [searchParams]);
+  }, [code, error, searchParams]);
 
-  if (errorMsg) {
+  if (displayError) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
-        <p className="text-sm text-red-600 dark:text-red-400">{errorMsg}</p>
+      <div className="flex min-h-[50vh] items-center justify-center px-4">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <p className="text-sm text-red-600 dark:text-red-400">{displayError}</p>
+          <Link
+            href="/"
+            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            Return home
+          </Link>
+        </div>
       </div>
     );
   }
