@@ -232,7 +232,19 @@ def patch_set(
         disc_set.edition_name = body.edition_name.strip() or None
         changed = True
     if body.total_discs is not None and body.total_discs != disc_set.total_discs:
+        member_discs = db.query(Disc).filter(Disc.disc_set_id == disc_set.id).all()
+        max_linked = max((d.disc_number for d in member_discs), default=0)
+        if body.total_discs < max_linked:
+            return _error_response(
+                request_id,
+                "validation_error",
+                f"total_discs ({body.total_discs}) cannot be less than highest linked disc number ({max_linked})",
+                422,
+            )
         disc_set.total_discs = body.total_discs
+        for member in member_discs:
+            member.total_discs = body.total_discs
+            member.seq_num = next_seq(db)
         changed = True
 
     if body.add_disc_fingerprint:

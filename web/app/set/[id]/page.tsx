@@ -18,6 +18,11 @@ export default function SetDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [editEdition, setEditEdition] = useState("");
+  const [editTotalDiscs, setEditTotalDiscs] = useState(1);
+  const [savingDetails, setSavingDetails] = useState(false);
+  const [detailsNotice, setDetailsNotice] = useState<string | null>(null);
+
   const [linkFp, setLinkFp] = useState("");
   const [linkDiscNum, setLinkDiscNum] = useState(1);
   const [saving, setSaving] = useState(false);
@@ -28,6 +33,8 @@ export default function SetDetailPage() {
     try {
       const data = await getSet(setId);
       setSetObj(data);
+      setEditEdition(data.edition_name ?? "");
+      setEditTotalDiscs(data.total_discs);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load set.");
     } finally {
@@ -38,6 +45,32 @@ export default function SetDetailPage() {
   useEffect(() => {
     void refresh();
   }, [setId]);
+
+  async function handleSaveDetails(e: FormEvent) {
+    e.preventDefault();
+    if (!setId) return;
+    setSavingDetails(true);
+    setError(null);
+    setDetailsNotice(null);
+    try {
+      const updated = await patchSet(
+        setId,
+        {
+          edition_name: editEdition.trim() || null,
+          total_discs: editTotalDiscs,
+        },
+        token,
+      );
+      setSetObj(updated);
+      setEditEdition(updated.edition_name ?? "");
+      setEditTotalDiscs(updated.total_discs);
+      setDetailsNotice("Set details saved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save set details.");
+    } finally {
+      setSavingDetails(false);
+    }
+  }
 
   async function handleLinkDisc(e: FormEvent) {
     e.preventDefault();
@@ -67,6 +100,8 @@ export default function SetDetailPage() {
     return <div className="mx-auto max-w-3xl px-4 py-12 text-sm text-red-600">{error ?? "Set not found."}</div>;
   }
 
+  const minTotalDiscs = Math.max(1, ...setObj.discs.map((d) => d.disc_number));
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="text-2xl font-bold tracking-tight mb-1">
@@ -77,6 +112,7 @@ export default function SetDetailPage() {
       </p>
 
       {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+      {detailsNotice && <p className="text-sm text-green-600 dark:text-green-400 mb-4">{detailsNotice}</p>}
 
       <section className="mb-8">
         <h2 className="text-lg font-semibold mb-3">Member Discs</h2>
@@ -103,34 +139,64 @@ export default function SetDetailPage() {
       </section>
 
       {user && (
-        <form
-          onSubmit={handleLinkDisc}
-          className="space-y-3 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800"
-        >
-          <h2 className="text-sm font-semibold">Link Existing Disc</h2>
-          <Field id="link-fp" label="Disc Fingerprint">
-            <Input
-              id="link-fp"
-              value={linkFp}
-              onChange={(e) => setLinkFp(e.target.value)}
-              placeholder="dvdread1-... or bd2-..."
-              required
-            />
-          </Field>
-          <Field id="link-num" label="Disc Number">
-            <Input
-              id="link-num"
-              type="number"
-              min={1}
-              max={setObj.total_discs}
-              value={linkDiscNum}
-              onChange={(e) => setLinkDiscNum(Number(e.target.value))}
-            />
-          </Field>
-          <Button type="submit" disabled={saving}>
-            {saving ? "Linking…" : "Link Disc"}
-          </Button>
-        </form>
+        <div className="space-y-6">
+          <form
+            onSubmit={handleSaveDetails}
+            className="space-y-3 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800"
+          >
+            <h2 className="text-sm font-semibold">Edit Set Details</h2>
+            <Field id="edit-edition" label="Edition Name">
+              <Input
+                id="edit-edition"
+                value={editEdition}
+                onChange={(e) => setEditEdition(e.target.value)}
+                placeholder="e.g. Collector's Edition"
+              />
+            </Field>
+            <Field id="edit-total-discs" label="Total Discs">
+              <Input
+                id="edit-total-discs"
+                type="number"
+                min={minTotalDiscs}
+                value={editTotalDiscs}
+                onChange={(e) => setEditTotalDiscs(Number(e.target.value))}
+                required
+              />
+            </Field>
+            <Button type="submit" disabled={savingDetails}>
+              {savingDetails ? "Saving…" : "Save Set Details"}
+            </Button>
+          </form>
+
+          <form
+            onSubmit={handleLinkDisc}
+            className="space-y-3 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800"
+          >
+            <h2 className="text-sm font-semibold">Link Existing Disc</h2>
+            <Field id="link-fp" label="Disc Fingerprint">
+              <Input
+                id="link-fp"
+                value={linkFp}
+                onChange={(e) => setLinkFp(e.target.value)}
+                placeholder="dvdread1-... or bd2-..."
+                required
+              />
+            </Field>
+            <Field id="link-num" label="Disc Number">
+              <Input
+                id="link-num"
+                type="number"
+                min={1}
+                max={setObj.total_discs}
+                value={linkDiscNum}
+                onChange={(e) => setLinkDiscNum(Number(e.target.value))}
+              />
+            </Field>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Linking…" : "Link Disc"}
+            </Button>
+          </form>
+        </div>
       )}
     </div>
   );

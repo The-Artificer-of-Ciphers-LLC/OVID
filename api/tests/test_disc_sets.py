@@ -182,3 +182,55 @@ def test_search_set_no_query(client, db_session):
     """GET /v1/set without q param returns 400."""
     resp = client.get("/v1/set")
     assert resp.status_code == 400
+
+
+def test_patch_set_updates_total_discs_and_validates_lower_bound(
+    client, db_session, auth_header, seeded_disc
+):
+    """PATCH /v1/set/{id} updates member discs' total_discs and rejects total_discs < max linked disc_number."""
+    from app.models import Disc
+
+    create_resp = client.post(
+        "/v1/set",
+        json={
+            "release_id": str(seeded_disc["release_id"]),
+            "edition_name": "Blu-Ray + DVD + Digital Copy",
+            "total_discs": 3,
+        },
+        headers=auth_header,
+    )
+    assert create_resp.status_code == 201
+    set_id = create_resp.json()["id"]
+
+    disc_obj = db_session.query(Disc).filter(Disc.id == seeded_disc["disc_id"]).first()
+    assert disc_obj is not None
+    fp = disc_obj.fingerprint
+
+    link_resp = client.patch(
+        f"/v1/set/{set_id}",
+        json={"add_disc_fingerprint": fp, "disc_number": 2},
+        headers=auth_header,
+    )
+    assert link_resp.status_code == 200
+
+    # Reducing total_discs below highest linked disc_number (2) -> 422
+    bad_resp = client.patch(
+        f"/v1/set/{set_id}",
+        json={"total_discs": 1},
+        headers=auth_header,
+    )
+    assert bad_resp.status_code == 422
+
+    # Reducing total_discs from 3 to 2 -> 200 and syncs member disc.total_discs
+    ok_resp = client.patch(
+        f"/v1/set/{set_id}",
+        json={"total_discs": 2},
+        headers=auth_header,
+    )
+    assert ok_resp.status_code == 200
+    assert ok_resp.json()["total_discs"] == 2
+
+    db_session.expire_all()
+    disc = db_session.query(Disc).filter(Disc.fingerprint == fp).first()
+    assert disc is not None
+    assert disc.total_discs == 2
