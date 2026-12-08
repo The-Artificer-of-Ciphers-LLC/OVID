@@ -200,7 +200,16 @@ def finalize_auth(
             pending_link_id=pending_link_id,
         )
     except ProviderAlreadyLinkedError:
-        raise HTTPException(status_code=400, detail={"error": "already_linked", "reason": "Provider is linked to another account"})
+        web_redirect_uri = request.session.pop("web_redirect_uri", "")
+        if web_redirect_uri:
+            from starlette.responses import RedirectResponse
+            separator = "&" if "?" in web_redirect_uri else "?"
+            redirect_url = f"{web_redirect_uri}{separator}{urlencode({'error': 'already_linked'})}"
+            return RedirectResponse(url=redirect_url, status_code=302)
+        raise HTTPException(
+            status_code=400,
+            detail={"error": "already_linked", "reason": "Provider is linked to another account"},
+        )
     except MergeReauthMismatchError:
         raise HTTPException(
             status_code=400,

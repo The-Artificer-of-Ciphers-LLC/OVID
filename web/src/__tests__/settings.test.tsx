@@ -278,4 +278,20 @@ describe("SettingsPage — enumeration-safe merge banner (D-05, ME-02)", () => {
       expect(screen.getByTestId("provider-github")).toBeTruthy();
     });
   });
+
+  it("renders an accessible enumeration-safe banner on ?error=already_linked", async () => {
+    mockSearchParamsData = { error: "already_linked" };
+    vi.mocked(getProviders).mockResolvedValue({ providers: ["github"] });
+
+    render(<SettingsPage />);
+
+    const banner = await screen.findByTestId("already-linked-banner");
+
+    expect(banner.getAttribute("role")).toBe("alert");
+    expect(banner.getAttribute("aria-live")).toBe("polite");
+    expect(banner.textContent).toContain("already linked to another OVID account");
+    expect(banner.textContent).not.toMatch(/@/);
+    expect(banner.textContent?.toLowerCase()).not.toContain("existing_user_id");
+    expect(screen.queryByTestId("merge-banner")).toBeNull();
+  });
 });

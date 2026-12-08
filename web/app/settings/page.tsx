@@ -121,6 +121,7 @@ function SettingsPageInner() {
 
   const showMergeBanner =
     mergeError === "email_conflict" && pendingLinkValid && !providersLoading && providers.length > 0;
+  const showAlreadyLinkedBanner = mergeError === "already_linked";
   const reAuthProvider = providers[0];
   const reAuthCallbackUrl =
     typeof window !== "undefined" ? `${window.location.origin}/auth/callback` : "";
@@ -158,6 +159,19 @@ function SettingsPageInner() {
       {/* Linked providers section */}
       <section>
         <h2 className="text-lg font-semibold mb-3">Linked Providers</h2>
+
+        {showAlreadyLinkedBanner && (
+          <div
+            role="alert"
+            aria-live="polite"
+            data-testid="already-linked-banner"
+            className="mb-4 rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+          >
+            That login provider is already linked to another OVID account. Sign out
+            and sign in with that provider instead, or unlink it from the other
+            account first.
+          </div>
+        )}
 
         {showMergeBanner && (
           <div
