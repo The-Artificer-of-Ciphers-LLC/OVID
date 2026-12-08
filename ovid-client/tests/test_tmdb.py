@@ -66,10 +66,11 @@ def test_search_movies_uses_bearer_token_for_access_token(monkeypatch) -> None:
             "title": "Bolt",
             "year": "2008",
             "overview": "A canine star.",
+            "media_type": "movie",
         }
     ]
     call = mock_get.call_args
-    assert call.args[0] == "https://api.themoviedb.org/3/search/movie"
+    assert call.args[0] == "https://api.themoviedb.org/3/search/multi"
     assert call.kwargs["headers"]["Authorization"] == "Bearer jwt_access_token"
     assert call.kwargs["headers"]["Accept"] == "application/json"
     assert call.kwargs["params"] == {"query": "Bolt"}
@@ -137,3 +138,72 @@ def test_get_movie_fetches_without_append_to_response(monkeypatch) -> None:
     assert call.args[0] == "https://api.themoviedb.org/3/movie/13053"
     assert call.kwargs["params"] == {}
     assert call.kwargs["timeout"] == 10
+
+
+def test_search_movies_partial_fallback_finds_prefix_title(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+
+    responses = [
+        _mock_response(200, {"results": []}),
+        _mock_response(
+            200,
+            {
+                "results": [
+                    {
+                        "id": 999,
+                        "media_type": "movie",
+                        "title": "Other Film",
+                        "release_date": "2020-01-01",
+                        "overview": "",
+                    },
+                    {
+                        "id": 4242,
+                        "media_type": "tv",
+                        "name": "Mickey Mouse Clubhouse: I Heart Minnie",
+                        "first_air_date": "2012-02-07",
+                        "overview": "Minnie compilation.",
+                    },
+                    {"id": 777, "media_type": "person", "name": "Minnie Driver"},
+                ]
+            },
+        ),
+    ]
+    with patch("ovid.tmdb.requests.get", side_effect=responses) as mock_get:
+        results = search_movies("I Heart Minnie")
+
+    assert mock_get.call_count == 2
+    assert mock_get.call_args_list[1].kwargs["params"]["query"] == "Minnie"
+    assert results[0]["title"] == "Mickey Mouse Clubhouse: I Heart Minnie"
+    assert results[0]["media_type"] == "tv"
+    assert all(r["id"] != 777 for r in results)
+
+
+def test_search_movies_direct_tv_ref_and_url(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+
+    tv_resp = _mock_response(
+        200,
+        {"id": 2309, "name": "Mickey Mouse Clubhouse", "first_air_date": "2006-05-05", "overview": "Clubhouse"},
+    )
+    ext_resp = _mock_response(200, {"imdb_id": "tt0784896"})
+    with patch("ovid.tmdb.requests.get", side_effect=[tv_resp, ext_resp]):
+        results = search_movies("tv:2309")
+    assert results == [
+        {
+            "id": 2309,
+            "title": "Mickey Mouse Clubhouse",
+            "year": "2006",
+            "imdb_id": "tt0784896",
+            "overview": "Clubhouse",
+            "media_type": "tv",
+        }
+    ]
+
+    movie_resp = _mock_response(
+        200,
+        {"id": 78, "title": "Blade Runner", "release_date": "1982-06-25", "imdb_id": "tt0083658", "overview": "Replicants"},
+    )
+    with patch("ovid.tmdb.requests.get", return_value=movie_resp):
+        url_results = search_movies("https://www.themoviedb.org/movie/78-blade-runner")
+    assert len(url_results) == 1
+    assert url_results[0]["title"] == "Blade Runner"

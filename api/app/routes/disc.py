@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -28,6 +28,7 @@ from app.disc_identity import (
     resolve_existing_disc_for_identities,
 )
 from app.models import Disc, DiscChapter, DiscEdit, DiscRelease, DiscSet, DiscTitle, DiscTrack, Release, User
+from app.search_utils import normalize_search_text, score_match, tokenize_query
 from app.structural_match import structural_match
 from app.rate_limit import AUTH_WRITE_LIMIT, _dynamic_limit, limiter
 from app.sync import next_seq
@@ -1465,26 +1466,51 @@ def search_releases(
             request_id, "bad_request", "Query parameter 'q' is required", 400
         )
 
-    query = db.query(Release).filter(Release.title.ilike(f"%{q}%"))
+    query_norm = normalize_search_text(q)
+    query_tokens = tokenize_query(q)
 
+    base_query = db.query(Release).options(
+        selectinload(Release.discs),
+        selectinload(Release.disc_sets),
+    )
     if type is not None:
-        query = query.filter(Release.content_type == type)
+        base_query = base_query.filter(Release.content_type == type)
     if year is not None:
-        query = query.filter(Release.year == year)
+        base_query = base_query.filter(Release.year == year)
 
-    total_results = query.count()
+    candidates: list[Release] = []
+    if query_tokens:
+        token_clauses = []
+        for tok in query_tokens:
+            pat = f"%{tok}%"
+            token_clauses.append(Release.title.ilike(pat))
+            token_clauses.append(Release.discs.any(Disc.edition_name.ilike(pat)))
+            token_clauses.append(Release.discs.any(Disc.disc_label.ilike(pat)))
+            token_clauses.append(Release.disc_sets.any(DiscSet.edition_name.ilike(pat)))
+        candidates = base_query.filter(or_(*token_clauses)).all()
+
+    if not candidates:
+        candidates = base_query.all()
+
+    scored: list[tuple[float, Release]] = []
+    for rel in candidates:
+        extra_texts = [
+            *(d.edition_name or "" for d in rel.discs),
+            *(d.disc_label or "" for d in rel.discs),
+            *(ds.edition_name or "" for ds in rel.disc_sets),
+        ]
+        score = score_match(query_norm, query_tokens, rel.title, extra_texts)
+        if score > 0:
+            scored.append((score, rel))
+
+    scored.sort(key=lambda item: (-item[0], -(item[1].year or 0), item[1].title.lower()))
+    total_results = len(scored)
     total_pages = max(1, math.ceil(total_results / PAGE_SIZE)) if total_results > 0 else 0
-
-    releases = query.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).all()
+    page_items = scored[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
 
     results = []
-    for rel in releases:
-        linked_discs = (
-            db.query(Disc)
-            .join(DiscRelease, DiscRelease.disc_id == Disc.id)
-            .filter(DiscRelease.release_id == rel.id)
-            .all()
-        )
+    for _, rel in page_items:
+        linked_discs = rel.discs
         results.append(
             SearchResultRelease(
                 id=str(rel.id),

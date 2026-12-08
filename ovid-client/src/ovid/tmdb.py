@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import difflib
 import os
+import re
 from typing import Any
 
 import requests
@@ -68,25 +70,146 @@ def _tmdb_get(path: str, params: dict[str, Any] | None = None) -> dict[str, Any]
     return resp.json()
 
 
-def search_movies(query: str) -> list[dict]:
-    """Search TMDB for movies matching *query* (up to 10 results)."""
-    if not has_tmdb_credentials():
-        return []
+_TMDB_STOPWORDS = frozenset(
+    {"i", "the", "a", "an", "of", "in", "and", "to", "for", "heart", "my", "on", "at", "is", "it"}
+)
+_DISC_NOISE_RE = re.compile(
+    r"\b(dvd|blu-?ray|uhd|4k|widescreen|full\s*screen|season\s+\d+|disc\s+\d+)\b",
+    re.IGNORECASE,
+)
+_DIRECT_REF_RE = re.compile(
+    r"^(?:(movie|tv):(\d+)|https?://(?:www\.)?themoviedb\.org/(movie|tv)/(\d+)(?:[-/].*)?)$",
+    re.IGNORECASE,
+)
 
-    data = _tmdb_get("/search/movie", {"query": query})
+
+def _parse_direct_tmdb_ref(query: str) -> tuple[str, int] | None:
+    m = _DIRECT_REF_RE.match(query.strip())
+    if not m:
+        return None
+    kind = (m.group(1) or m.group(3)).lower()
+    tid = int(m.group(2) or m.group(4))
+    return kind, tid
+
+
+def _normalize_tmdb_query(query: str) -> str:
+    cleaned = query.replace("♥", " heart ").replace("&", " and ")
+    cleaned = _DISC_NOISE_RE.sub(" ", cleaned)
+    cleaned = re.sub(r"[:\-–—·.,!?/()]+", " ", cleaned)
+    cleaned = " ".join(cleaned.split())
+    return cleaned or query.strip()
+
+
+def _relaxed_subqueries(query: str, primary_query: str) -> list[str]:
+    candidates: list[str] = []
+    if ":" in query:
+        for part in query.split(":"):
+            norm = _normalize_tmdb_query(part)
+            if norm:
+                candidates.append(norm)
+
+    tokens = [t for t in _normalize_tmdb_query(query).split() if t.lower() not in _TMDB_STOPWORDS]
+    if tokens:
+        candidates.append(" ".join(tokens))
+        for tok in sorted(tokens, key=len, reverse=True):
+            if len(tok) >= 3:
+                candidates.append(tok)
+
+    seen = {primary_query.lower()}
+    out: list[str] = []
+    for c in candidates:
+        low = c.lower()
+        if low and low not in seen:
+            seen.add(low)
+            out.append(c)
+        if len(out) >= 3:
+            break
+    return out
+
+
+def _token_overlap(query: str, title: str) -> float:
+    q_tokens = set(_normalize_tmdb_query(query).lower().split())
+    t_tokens = set(_normalize_tmdb_query(title).lower().split())
+    if not q_tokens:
+        return 0.0
+    return len(q_tokens & t_tokens) / len(q_tokens)
+
+
+def _score_tmdb_result(query: str, title: str, orig_index: int) -> tuple[float, float, int]:
+    q_norm = _normalize_tmdb_query(query).lower()
+    t_norm = _normalize_tmdb_query(title).lower()
+    overlap = _token_overlap(query, title)
+    exact_sub = 1.0 if q_norm and q_norm in t_norm else 0.0
+    sim = difflib.SequenceMatcher(None, q_norm, t_norm).ratio() if q_norm and t_norm else 0.0
+    return (exact_sub, overlap, sim, -orig_index)
+
+
+def _parse_tmdb_search_items(items: list[dict[str, Any]]) -> list[dict]:
     out: list[dict] = []
-    for item in (data.get("results") or [])[:10]:
-        release_date = item.get("release_date") or ""
-        year = release_date[:4] if len(release_date) >= 4 else ""
+    for item in items:
+        media_type = item.get("media_type") or "movie"
+        if media_type not in ("movie", "tv"):
+            continue
+        if media_type == "tv":
+            title = item.get("name") or item.get("original_name") or ""
+            date_str = item.get("first_air_date") or ""
+        else:
+            title = item.get("title") or item.get("original_title") or ""
+            date_str = item.get("release_date") or ""
+        year = date_str[:4] if len(date_str) >= 4 else ""
         out.append(
             {
                 "id": item["id"],
-                "title": item.get("title") or "",
+                "title": title,
                 "year": year,
                 "overview": item.get("overview") or "",
+                "media_type": media_type,
             }
         )
     return out
+
+
+def search_movies(query: str) -> list[dict]:
+    """Search TMDB (movies & TV) with partial-query fallback and re-ranking."""
+    if not has_tmdb_credentials():
+        return []
+
+    direct = _parse_direct_tmdb_ref(query)
+    if direct is not None:
+        kind, tid = direct
+        item = get_tv(tid) if kind == "tv" else get_movie(tid)
+        return [item] if item else []
+
+    primary_query = _normalize_tmdb_query(query)
+    if not primary_query:
+        return []
+
+    data = _tmdb_get("/search/multi", {"query": primary_query})
+    candidates = _parse_tmdb_search_items(data.get("results") or [])
+
+    best_overlap = max((_token_overlap(query, c["title"]) for c in candidates), default=0.0)
+    if len(candidates) < 5 or best_overlap < 0.6:
+        for subq in _relaxed_subqueries(query, primary_query):
+            sub_data = _tmdb_get("/search/multi", {"query": subq})
+            candidates.extend(_parse_tmdb_search_items(sub_data.get("results") or []))
+
+    deduped: list[dict] = []
+    seen_keys: set[tuple[str, int]] = set()
+    for c in candidates:
+        key = (c.get("media_type", "movie"), c["id"])
+        if key not in seen_keys:
+            seen_keys.add(key)
+            deduped.append(c)
+
+    ranked = sorted(
+        enumerate(deduped),
+        key=lambda pair: _score_tmdb_result(query, pair[1]["title"], pair[0]),
+        reverse=True,
+    )
+    return [item for _, item in ranked[:10]]
+
+
+search_media = search_movies
 
 
 def get_movie(tmdb_id: int) -> dict | None:
@@ -105,4 +228,30 @@ def get_movie(tmdb_id: int) -> dict | None:
         "year": year,
         "imdb_id": data.get("imdb_id") or "",
         "overview": data.get("overview") or "",
+    }
+
+
+def get_tv(tmdb_id: int) -> dict | None:
+    """Fetch TMDB TV series details (including external ``imdb_id``) for *tmdb_id*."""
+    if not has_tmdb_credentials():
+        return None
+
+    data = _tmdb_get(f"/tv/{tmdb_id}")
+    if not data:
+        return None
+    first_air = data.get("first_air_date") or ""
+    year = first_air[:4] if len(first_air) >= 4 else ""
+    imdb_id = ""
+    try:
+        ext = _tmdb_get(f"/tv/{tmdb_id}/external_ids")
+        imdb_id = ext.get("imdb_id") or ""
+    except Exception:
+        imdb_id = ""
+    return {
+        "id": data.get("id", tmdb_id),
+        "title": data.get("name") or "",
+        "year": year,
+        "imdb_id": imdb_id,
+        "overview": data.get("overview") or "",
+        "media_type": "tv",
     }
