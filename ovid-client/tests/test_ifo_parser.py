@@ -278,3 +278,34 @@ class TestPGCChapterStartTimes:
         """PGCInfo has chapter_start_times field."""
         pgc = PGCInfo(duration_seconds=0, chapter_count=0, chapter_start_times=[1.0, 2.0])
         assert pgc.chapter_start_times == [1.0, 2.0]
+
+
+class TestVTSIMatSpecOffsets:
+    """Regression tests for ECMA-267 / libdvdread VTSI_MAT offsets and caps."""
+
+    def test_vts_v_atr_at_0x0200_is_not_read_as_audio_count(self):
+        """0x0200 holds VTS_V_ATR (e.g. 0x4300), while 0x0202 holds VTS_AST_NBR."""
+        data = make_vts_ifo(audio_streams=[(0, "en", 6), (6, "fr", 2)])
+        assert data[0x0200:0x0202] == b"\x43\x00"
+        info = parse_vts(data)
+        assert len(info.audio_streams) == 2
+        assert [s.language for s in info.audio_streams] == ["en", "fr"]
+
+    def test_audio_and_subtitle_counts_are_capped_per_dvd_spec(self):
+        """Audio streams are capped at 8 and subtitle streams at 32."""
+        import struct
+
+        buf = bytearray(make_vts_ifo(audio_streams=[(0, "en", 2)] * 8, subtitle_streams=["en"] * 32))
+        struct.pack_into(">H", buf, 0x0202, 500)
+        struct.pack_into(">H", buf, 0x0254, 500)
+        info = parse_vts(bytes(buf))
+        assert len(info.audio_streams) == 8
+        assert len(info.subtitle_streams) == 32
+
+    def test_subtitle_descriptors_start_at_0x0256(self):
+        """Subtitle descriptors begin immediately at 0x0256 (6 bytes each)."""
+        data = make_vts_ifo(subtitle_streams=["ja", "de"])
+        assert data[0x0256 + 2:0x0256 + 4] == b"ja"
+        assert data[0x0256 + 6 + 2:0x0256 + 6 + 4] == b"de"
+        info = parse_vts(data)
+        assert [s.language for s in info.subtitle_streams] == ["ja", "de"]

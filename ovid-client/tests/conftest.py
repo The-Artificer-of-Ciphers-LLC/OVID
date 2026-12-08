@@ -100,9 +100,11 @@ def make_vts_ifo(
     # VTS_PGCI sector offset at 0x00CC
     struct.pack_into(">I", buf, 0x00CC, pgci_sector)
 
-    # --- Audio attributes at 0x0200 ---
-    struct.pack_into(">H", buf, 0x0200, len(audio_streams))
-    # reserved 2 bytes at 0x0202 (already zero)
+    # --- Video + Audio attributes at 0x0200 (DVD-Video VTSI_MAT) ---
+    # 0x0200: VTS_V_ATR (non-zero MPEG-2 NTSC 16:9 so reading 0x0200 as count fails loudly)
+    struct.pack_into(">H", buf, 0x0200, 0x4300)
+    # 0x0202: VTS_AST_NBR (audio stream count)
+    struct.pack_into(">H", buf, 0x0202, len(audio_streams))
     for i, (coding_mode, lang, channels) in enumerate(audio_streams):
         off = 0x0204 + i * 8
         buf[off] = (coding_mode & 0x07) << 5  # coding mode in high 3 bits
@@ -113,9 +115,8 @@ def make_vts_ifo(
 
     # --- Subtitle attributes at 0x0254 ---
     struct.pack_into(">H", buf, 0x0254, len(subtitle_streams))
-    # reserved 2 bytes at 0x0256 (already zero)
     for i, lang in enumerate(subtitle_streams):
-        off = 0x0258 + i * 6
+        off = 0x0256 + i * 6
         if len(lang) >= 2:
             buf[off + 2] = ord(lang[0])
             buf[off + 3] = ord(lang[1])
