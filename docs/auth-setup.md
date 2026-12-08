@@ -53,6 +53,7 @@ Supporting variables:
 | `OVID_SECRET_KEY` | Required. Signs OVID's own session JWTs. The API refuses to boot without it. |
 | `OVID_ENV` | Required. See [above](#the-ovid_env-requirement-required). |
 | `OVID_API_URL` | Public base URL of this API (default `http://localhost:8000`). Used to construct each provider's OAuth **redirect URI**. |
+| `OVID_WEB_URL` | Public base URL of the Web UI (used for post-login redirects and client links). |
 
 Each provider's OAuth **redirect (callback) URI** is `{OVID_API_URL}/v1/auth/<provider>/callback`, for example:
 
@@ -153,7 +154,7 @@ Rotating the underlying **`.p8` signing key** (for example, if the key is compro
 On the next token exchange, `generate_apple_client_secret()` rebuilds the client-secret JWT from the current env values — the new key takes effect immediately. Once traffic confirms the new key works, **revoke the old key** in the Apple Developer portal.
 
 !!! note "In-app multi-key rotation is deferred"
-    OVID uses a single configured `.p8` key. In-app rotation with an overlapping-`kid` window is intentionally deferred; the runbook above is the supported rotation path for v0.2.0.
+    OVID uses a single configured `.p8` key. In-app rotation with an overlapping-`kid` window is intentionally deferred; the runbook above is the supported rotation path.
 
 ---
 
@@ -163,7 +164,7 @@ On the next token exchange, `generate_apple_client_secret()` rebuilds the client
 
 `validate_mastodon_domain()` resolves the user-supplied Mastodon domain dual-stack (IPv4 + IPv6) via `socket.getaddrinfo()`, rejects private/loopback/link-local/multicast/reserved addresses, and returns a **pinned IP** (`(domain, pinned_ip)`). `get_or_register_client()` and the OAuth callback connect directly to `https://{pinned_ip}/...` with explicit `Host` and TLS `sni_hostname` headers and `follow_redirects=False`, preventing DNS-rebinding TOCTOU and open redirects.
 
-(OVID uses `httpx` directly for Mastodon OAuth to match the rest of the async API stack rather than pulling `requests` via `Mastodon.py`.)
+(OVID uses `httpx` directly for Mastodon OAuth to match the rest of the async API stack rather than pulling `requests` via `Mastodon.py`. IndieAuth callbacks use the same SSRF IP-pinning guard, and browser form-POST redirects return `303 See Other` with `Cache-Control: no-store` on `/v1/auth/*` — see [API Reference](api-reference.md) for wire details.)
 
 ---
 

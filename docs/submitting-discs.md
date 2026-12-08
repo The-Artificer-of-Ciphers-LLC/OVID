@@ -19,10 +19,12 @@ ovid scan --batch ~/isos    # batch mode: recursively scan an ISO directory
 ```
 
 - Use **auto mode** (`ovid scan`) for quick structural capture: if a disc volume label is present, `ovid` submits it to `POST /v1/disc`; otherwise it registers the fingerprint via `POST /v1/disc/register` (`pending_identification`).
-- Use **`--wizard`** (or `ovid submit`) to attach full TMDB movie identity, edition names, and box-set membership.
+- Use **`--wizard`** (or `ovid submit`) to attach full TMDB movie or TV series identity (set `TMDB_ACCESS_TOKEN` or `TMDB_API_KEY`; supports `movie:<id>`, `tv:<id>`, TMDB URLs, and partial-title fallback), edition names, and box-set membership. For multi-disc sets (`Total discs > 1`), `ovid scan --wizard` automatically ejects after each disc and prompts for the next disc in sequence.
+- **Double-sided DVDs & aspect ratio:** `ovid` reads `disc_side` (`A`/`B`) and `aspect_ratio` (`4:3`/`16:9`) directly from DVD IFO headers. Scan each side of a double-sided disc separately; both can be linked into the same set.
 - **Hybrid DVD-Audio discs:** Discs with both a non-empty `AUDIO_TS/` and a `VIDEO_TS/` compatibility zone are auto-detected by `ovid` and default to `content_type = "special"` with `edition_name = "DVD-Audio"`. Pure `AUDIO_TS`-only discs without `VIDEO_TS/` are outside OVID's scope (use MusicBrainz/Discogs).
+- **macOS drive tips:** Pass `--drive /dev/diskN --wait` to wait for insertion on a specific drive. If macOS blocks drive access with `EPERM`, see [How to install ovid-client](installation.md).
 
-See [CLI Reference (`ovid-client`)](cli-reference.md) for all flags (`--drive`, `--wait`, `--eject`, `--region`, `--dry-run`, `--json`).
+See [CLI Reference (`ovid-client`)](cli-reference.md) for all flags (`--drive`, `--wait`, `--eject`, `--region`, `--dry-run`, `--json`) and `ovid eject`.
 
 ## Option 2: Submit via the Web UI (`/submit`)
 

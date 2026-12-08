@@ -53,7 +53,7 @@ DATABASE_URL=postgresql://ovid:ovidlocal@localhost:5432/ovid alembic upgrade hea
 cd ..
 ```
 
-This creates all 18 database tables.
+This creates all 19 database tables.
 
 ## 4. Start the API server
 

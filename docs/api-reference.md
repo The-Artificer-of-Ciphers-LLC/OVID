@@ -46,6 +46,8 @@ Look up a disc by primary fingerprint or any registered alias (`dvd1-*`, `dvdrea
   "format": "DVD",
   "region_code": "1",
   "disc_label": "THE_MATRIX",
+  "disc_side": null,
+  "aspect_ratio": "16:9",
   "status": "verified",
   "confidence": "high",
   "submitted_by": "uuid",
@@ -104,7 +106,7 @@ Look up a disc by primary fingerprint or any registered alias (`dvd1-*`, `dvdrea
 Submit a new disc, attach metadata to a `pending_identification` disc, confirm an `unverified` disc (auto-promoting to `verified` on structural + release match), or flag a structural/release mismatch as `disputed`.
 
 - **Server primary selection:** When `fingerprint_aliases` includes `dvdread1-*` alongside `dvd1-*`, the server promotes `dvdread1-*` to primary on new disc creation.
-- **Request fields:** `fingerprint` (required), `format` (required), `region_code`, `disc_label`, `upc`, `disc_set_id`, `fingerprint_aliases[]`, `release` (`title` required min 1 char, `year`, `content_type`, `tmdb_id`, `imdb_id`, `edition_name`, `disc_number`, `total_discs`, `original_language`), `titles[]` (optional; each with `title_index`, `title_type`, `duration_secs`, `chapter_count`, `is_main_feature`, `display_name`, `audio_tracks[]`, `subtitle_tracks[]`, `chapters[]`).
+- **Request fields:** `fingerprint` (required), `format` (required), `region_code`, `disc_label`, `disc_side` (`"A"` | `"B"`), `aspect_ratio` (`"4:3"` | `"16:9"`), `upc`, `disc_set_id`, `fingerprint_aliases[]`, `release` (`title` required min 1 char, `year`, `content_type`, `tmdb_id`, `imdb_id`, `edition_name`, `disc_number`, `total_discs`, `original_language`), `titles[]` (optional; each with `title_index`, `title_type`, `duration_secs`, `chapter_count`, `is_main_feature`, `display_name`, `audio_tracks[]`, `subtitle_tracks[]`, `chapters[]`).
 - **Responses:**
   - `201 Created`: new disc created (`status: "unverified"`).
   - `200 OK`: existing disc updated/verified/disputed (`verified`, `disputed`, or `unverified` after identifying `pending_identification`).
@@ -123,15 +125,15 @@ Register an untitled disc fingerprint (`status: "pending_identification"`, no `r
 
 ### `PATCH /v1/disc/{fingerprint}` *(Authenticated)*
 
-Update release metadata (`title`, `year`, `content_type`, `tmdb_id`, `imdb_id`, `upc`, `edition_name`, `original_language`, `disc_label`, `region_code`) or title chapters (`chapters[]`). Records `disc_edits` audit entries.
+Update release metadata (`title`, `year`, `content_type`, `tmdb_id`, `imdb_id`, `upc`, `edition_name`, `original_language`), disc fields (`disc_label`, `region_code`, `disc_side`, `aspect_ratio`, `disc_set_id`, `disc_number`, `total_discs`), or title chapters (`chapters[]`). Passing explicit `null` for nullable fields (`edition_name`, `disc_label`, `disc_side`, `aspect_ratio`, `disc_set_id`) clears them. Records `disc_edits` audit entries.
 
-- **Responses:** `200 OK` (`DiscLookupResponse`) | `404 Not Found` | `422 Unprocessable Entity`.
+- **Responses:** `200 OK` (`DiscLookupResponse`) | `404 Not Found` (`disc` or `disc_set_id` not found) | `409 Conflict` (`integrity_error`) | `422 Unprocessable Entity`.
 
 ### `POST /v1/disc/{fingerprint}/dispute` *(Authenticated)*
 
-Explicitly flag a disc (`verified` or `unverified`) as `disputed` with a reason and optional proposed changes.
+Explicitly flag a disc (`verified` or `unverified`) as `disputed` with a reason.
 
-- **Body:** `{ "reason": "...", "proposed_changes": { ... } }`.
+- **Body:** `{ "reason": "..." }`.
 - **Responses:** `200 OK` | `404 Not Found` | `409 Conflict` (invalid state).
 
 ### `GET /v1/disc/disputed`
@@ -140,9 +142,9 @@ Paginated list of disputed discs (`?limit=50&offset=0`). Returns `DisputedDiscsR
 
 ### `POST /v1/disc/{fingerprint}/resolve` *(Authenticated, role `trusted` | `editor` | `admin`)*
 
-Resolve a `disputed` disc (`action`: `"accept"` → `verified`, or `"reject"` → `unverified`) with optional `reason`.
+Resolve a `disputed` disc (`action`: `"verify"` → `verified`, or `"reject"` → `rejected`) with optional `reason`.
 
-- **Responses:** `200 OK` | `403 Forbidden` (`insufficient_trust`) | `404 Not Found` | `409 Conflict` (`invalid_state`).
+- **Responses:** `200 OK` | `403 Forbidden` (`forbidden`) | `404 Not Found` | `409 Conflict` (`invalid_state`).
 
 ### `GET /v1/disc/{fingerprint}/edits`
 
@@ -162,27 +164,31 @@ Create a multi-disc set (`release_id`, `edition_name`, `total_discs`). Returns `
 
 ### `GET /v1/set?q=&page=1`
 
-Search sets by release title or edition name. Returns `200 OK` | `400 Bad Request`.
+Search sets by release title or edition name using multi-token and trigram/fuzzy matching. Returns `200 OK` | `400 Bad Request`.
 
 ### `GET /v1/set/{set_id}`
 
-Fetch a set and its member disc summaries (unverified discs keep structural fields redacted). Returns `200 OK` | `404 Not Found` | `422 Unprocessable Entity`.
+Fetch a set (`id`, `release_id`, `release_title`, `release_year`, `edition_name`, `total_discs`) and its member disc summaries (`fingerprint`, `format`, `disc_number`, `disc_side`, `aspect_ratio`, `disc_label`, `status`; unverified discs keep structural fields redacted). Returns `200 OK` | `404 Not Found` | `422 Unprocessable Entity`.
 
 ### `PATCH /v1/set/{set_id}` *(Authenticated)*
 
-Update `edition_name` or `total_discs` on a set. Returns `200 OK` | `404 Not Found` | `422 Unprocessable Entity`.
+Update `edition_name` (passing `null` clears it) or `total_discs` on a set. Returns `200 OK` | `404 Not Found` | `409 Conflict` | `422 Unprocessable Entity`.
+
+---
+
+## Stats (`/v1/stats`)
+
+### `GET /v1/stats`
+
+Returns privacy-preserving aggregate catalog counts (`total_movies`, `total_tv_shows`, `total_specials`, `total_discs`, `total_sets`, `total_titles`, `total_tracks`, `total_chapters`, `total_edits`), format/status breakdowns (`discs_by_format`, `discs_by_status`), and lookup counters (`total_lookups`, `disc_lookups`, `disc_lookup_hits`, `upc_lookups`). On mirror instances (`OVID_MODE=mirror`), lookup counters are not incremented.
 
 ---
 
 ## Search (`/v1/search`)
 
-### `GET /v1/stats`
-
-Returns privacy-preserving aggregate catalog counts (distinct movies, TV shows, specials, discs, sets, titles, tracks, chapters, edits) and total lookup counters (`total_lookups`, `disc_lookups`, `disc_lookup_hits`, `upc_lookups`), plus format and verification status breakdowns.
-
 ### `GET /v1/search?q=&type=&year=&page=1`
 
-Search releases and their attached disc summaries.
+Search releases and their attached disc summaries using multi-token and trigram/fuzzy matching.
 
 **Response (`200 OK`, `SearchResponse`):**
 
@@ -225,14 +231,16 @@ Search releases and their attached disc summaries.
 | `GET /v1/auth/mastodon/login` | Public | Start Mastodon OAuth (`?domain=...`, optional `web_redirect_uri`) |
 | `GET /v1/auth/mastodon/callback` | Public | Mastodon OAuth callback |
 | `GET /v1/auth/indieauth/login` | Public | Start IndieAuth (`?me=...`; `404` unless `OVID_ENABLE_INDIEAUTH` enabled) |
-| `GET /v1/auth/indieauth/callback` | Public | IndieAuth PKCE callback (`404` unless enabled) |
+| `GET /v1/auth/indieauth/callback` | Public | IndieAuth PKCE callback with SSRF IP-pinning (`404` unless enabled) |
 | `POST /v1/auth/exchange` | Public | Exchange single-use `?code=` JSON `{ "code": "..." }` for `{ "token", "user" }` and set `HttpOnly` `ovid_session` cookie |
-| `POST /v1/auth/logout` | Public | Clear `ovid_session` cookie |
+| `POST /v1/auth/logout` | Public | Clear `ovid_session` cookie (`204 No Content`, `Cache-Control: no-store`) |
 | `GET /v1/auth/pending-link/{pending_link_id}` | Public | Check whether a pending confirm-gated merge ID is valid (`200 {"valid": true}` or `404`) |
-| `GET /v1/auth/me` | Auth | Return `{ "id", "username", "display_name", "role", "email_verified" }` |
-| `GET /v1/auth/providers` | Auth | Return `{ "providers": [...] }` linked to the current user |
-| `POST /v1/auth/link/{provider}` | Auth | Start confirm-gated provider link (`github`, `google`, `apple`; `mode=json` returns `{ "redirect_url" }`, otherwise `302`; `mastodon`/`indieauth` return `400 link_requires_domain`) |
+| `GET /v1/auth/me` | Auth | Return `{ "id", "username", "display_name", "role", "email_verified" }` (`Cache-Control: no-store`) |
+| `GET /v1/auth/providers` | Auth | Return `{ "providers": [...] }` linked to the current user (`Cache-Control: no-store`) |
+| `POST /v1/auth/link/{provider}` | Auth | Start confirm-gated provider link (`github`, `google`, `apple`; `mode=json` returns `{ "redirect_url" }`, otherwise `303` browser redirect; `mastodon`/`indieauth` return `400 link_requires_domain`) |
 | `DELETE /v1/auth/unlink/{provider}` | Auth | Unlink a provider (`400 cannot_unlink_last` if only one remains) |
+
+All `/v1/auth/*` responses set `Cache-Control: no-store` via `AuthHardeningMiddleware`, and browser form-POST redirects use `303 See Other`.
 
 ---
 

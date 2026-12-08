@@ -31,6 +31,13 @@ Every create, update, confirm ("verify"), and dispute action is logged in an
 audit table (`disc_edits`) tied to the acting user's account, so data quality
 issues can be traced and reverted if needed.
 
+### Aggregate catalog statistics
+
+OVID maintains anonymous aggregate lookup counters (`total_lookups`,
+`disc_lookups`, `disc_lookup_hits`, `upc_lookups`) exposed via `GET /v1/stats`
+and `/stats`. These counters store integer totals only and contain no per-user,
+per-IP, or per-query identifiers.
+
 ### IP-hash confirmation signal
 
 To prevent Sybil self-confirmation, OVID stores a pseudonymized signal derived

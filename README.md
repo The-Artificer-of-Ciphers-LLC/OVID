@@ -43,7 +43,7 @@ docker compose exec api python scripts/seed.py
 ## Status & Releases
 
 - **`v0.2.0`** ([GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.2.0), `ovid-client` on PyPI) — Soft Launch live on [oviddb.org](https://oviddb.org).
-- **`v0.3.0`** (on `main`, pending hardware UAT & ≥ 500-disc seeding) — `dvdread1-*` primary migration, multi-disc sets, chapter names & `bdmt`, Sync Protocol v1 + `snapshots.oviddb.org`, `HttpOnly` cookie auth, Tier-1 Post-Quantum Cryptography (`X25519MLKEM768`, `HS384`, AES-256-GCM, `age1pq1` backups), `ovid scan` CLI, Web UI completeness, and Locust load-test gate (`p95 = 420 ms`).
+- **`v0.3.0`** (2026-12-08, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.3.0), `ovid-client` on PyPI) — Public Launch: `dvdread1-*` primary migration, multi-disc sets & double-sided DVD metadata (`disc_side`, `aspect_ratio`, `disc_label`), sequential multi-disc `ovid scan --wizard` & `ovid eject`, hybrid DVD-Audio auto-detection, TMDB `/search/multi` + OVID multi-token/fuzzy search, chapter names & `bdmt`, `/stats` & `GET /v1/stats`, Sync Protocol v1 + `snapshots.oviddb.org`, `HttpOnly` cookie auth, Tier-1 Post-Quantum Cryptography (`X25519MLKEM768`, `HS384`, AES-256-GCM, `age1pq1` backups), and hardened release pipelines.
 - See [CHANGELOG.md](CHANGELOG.md), [Product Spec](docs/OVID-product-spec.md), and [Technical Spec](docs/OVID-technical-spec.md) for full details.
 
 ---

@@ -14,7 +14,7 @@ OVID maintains catalog accuracy through two-contributor proof-of-possession veri
 
 Users with role `trusted`, `editor`, or `admin` can review `/disputes` and resolve entries via `POST /v1/disc/{fingerprint}/resolve`:
 
-- **`accept`**: Promotes the disc to `verified` (with optional audit note).
-- **`reject`**: Reverts the disc to `unverified` (with optional audit note).
+- **`verify`**: Promotes the disc to `verified` (with optional audit note).
+- **`reject`**: Reverts the disc to `rejected` (with optional audit note).
 
 All state changes, metadata edits (`PATCH /v1/disc/{fingerprint}`), and dispute resolutions are permanently recorded in `disc_edits` and visible on each disc's Edit History. See [API Reference](api-reference.md) for endpoint details.
