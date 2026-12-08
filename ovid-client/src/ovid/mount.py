@@ -85,12 +85,60 @@ def _darwin_is_optical(dev_id: str) -> bool:
     return "Optical" in proc.stdout or "DVD" in proc.stdout or "BD" in proc.stdout
 
 
+def _darwin_mount_point(device: str) -> str | None:
+    """Return the existing macOS Mount Point for ``device`` via ``diskutil info``."""
+    try:
+        proc = subprocess.run(
+            ["diskutil", "info", device],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        return None
+    if proc.returncode != 0:
+        return None
+    for line in proc.stdout.splitlines():
+        if "Mount Point:" in line:
+            mp = line.split("Mount Point:", 1)[1].strip()
+            if mp:
+                return mp
+    return None
+
+
+def _darwin_drive_has_media(device: str) -> bool:
+    """Return True if ``diskutil info`` reports loaded media on ``device``."""
+    try:
+        proc = subprocess.run(
+            ["diskutil", "info", device],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        return False
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return False
+    return "no media" not in proc.stdout.lower()
+
+
 def select_drive(explicit_drive: str | None = None, wait: bool = False, poll_secs: float = 1.0, max_wait: float = 60.0) -> str:
     """Resolve a single optical drive path, optionally waiting for disc insertion."""
     if explicit_drive:
-        if not os.path.exists(explicit_drive):
-            raise NoDiscError(f"Drive {explicit_drive} not found.")
-        return explicit_drive
+        if not wait:
+            if not os.path.exists(explicit_drive):
+                raise NoDiscError(f"Drive {explicit_drive} not found.")
+            return explicit_drive
+
+        deadline = time.monotonic() + max(0.0, max_wait)
+        is_darwin = platform.system() == "Darwin"
+        while True:
+            if os.path.exists(explicit_drive) and (not is_darwin or _darwin_drive_has_media(explicit_drive)):
+                return explicit_drive
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise NoDiscError(f"Drive {explicit_drive} not found or no disc inserted.")
+            time.sleep(min(poll_secs, remaining))
 
     deadline = time.monotonic() + (max_wait if wait else 0.0)
     while True:
@@ -106,7 +154,12 @@ def select_drive(explicit_drive: str | None = None, wait: bool = False, poll_sec
         time.sleep(poll_secs)
 
 
-def mount_device(device: str) -> MountHandle:
+def mount_device(
+    device: str,
+    *,
+    retry_timeout: float = 15.0,
+    retry_poll: float = 1.5,
+) -> MountHandle:
     """Mount an optical block device cleanly (list-argv only, no sudo mount)."""
     system = platform.system()
     if system == "Linux":
@@ -138,16 +191,51 @@ def mount_device(device: str) -> MountHandle:
         raise UnreadableDiscError(f"Mounted {device} but could not parse mount point from udisksctl output.")
 
     if system == "Darwin":
-        try:
-            proc = subprocess.run(
-                ["diskutil", "mount", "readOnly", device],
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise MountRefusedError(f"Timed out mounting {device} after 30s.") from exc
-        if proc.returncode != 0:
+        deadline = time.monotonic() + max(0.0, retry_timeout)
+        while True:
+            existing_mp = _darwin_mount_point(device)
+            if existing_mp:
+                return MountHandle(
+                    read_path=existing_mp,
+                    mounted_by_us=False,
+                    mount_point=existing_mp,
+                    device=device,
+                )
+
+            try:
+                proc = subprocess.run(
+                    ["diskutil", "mount", "readOnly", device],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise MountRefusedError(f"Timed out mounting {device} after 30s.") from exc
+
+            if proc.returncode == 0:
+                try:
+                    info = subprocess.run(
+                        ["diskutil", "info", device],
+                        capture_output=True,
+                        text=True,
+                        timeout=15,
+                    )
+                except subprocess.TimeoutExpired as exc:
+                    raise UnreadableDiscError(
+                        f"Timed out reading mount point for {device} on macOS after 15s."
+                    ) from exc
+                for line in info.stdout.splitlines():
+                    if "Mount Point:" in line:
+                        mp = line.split("Mount Point:", 1)[1].strip()
+                        if mp:
+                            return MountHandle(read_path=mp, mounted_by_us=True, mount_point=mp, device=device)
+
+                remaining = deadline - time.monotonic()
+                if remaining > 0:
+                    time.sleep(min(retry_poll, remaining))
+                    continue
+                raise UnreadableDiscError(f"Mounted {device} on macOS but could not determine Mount Point.")
+
             err = (proc.stderr or proc.stdout).strip()
             low_err = err.lower()
             if "partitioning scheme" in low_err or "mountdisk" in low_err:
@@ -160,6 +248,21 @@ def mount_device(device: str) -> MountHandle:
                         "and pass the /Volumes/... path directly."
                     ),
                 )
+
+            existing_mp = _darwin_mount_point(device)
+            if existing_mp:
+                return MountHandle(
+                    read_path=existing_mp,
+                    mounted_by_us=False,
+                    mount_point=existing_mp,
+                    device=device,
+                )
+
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(retry_poll, remaining))
+                continue
+
             raise MountRefusedError(
                 f"macOS could not mount {device}: {err}",
                 fix=(
@@ -167,24 +270,6 @@ def mount_device(device: str) -> MountHandle:
                     "Scan on Linux/ARM or pass an extracted BDMV/ folder."
                 ),
             )
-        # Check diskutil info for MountPoint
-        try:
-            info = subprocess.run(
-                ["diskutil", "info", device],
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise UnreadableDiscError(
-                f"Timed out reading mount point for {device} on macOS after 15s."
-            ) from exc
-        for line in info.stdout.splitlines():
-            if "Mount Point:" in line:
-                mp = line.split("Mount Point:", 1)[1].strip()
-                if mp:
-                    return MountHandle(read_path=mp, mounted_by_us=True, mount_point=mp, device=device)
-        raise UnreadableDiscError(f"Mounted {device} on macOS but could not determine Mount Point.")
 
     raise MountRefusedError(f"Automatic mounting is not supported on {system}.")
 
