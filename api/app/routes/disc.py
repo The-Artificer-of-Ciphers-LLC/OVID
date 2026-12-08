@@ -28,7 +28,7 @@ from app.disc_identity import (
     resolve_existing_disc_for_identities,
 )
 from app.models import Disc, DiscChapter, DiscEdit, DiscRelease, DiscSet, DiscTitle, DiscTrack, Release, User
-from app.search_utils import normalize_search_text, score_match, tokenize_query
+from app.search_utils import escape_like, normalize_search_text, score_match, tokenize_query
 from app.structural_match import structural_match
 from app.rate_limit import AUTH_WRITE_LIMIT, _dynamic_limit, limiter
 from app.sync import next_seq
@@ -1327,6 +1327,10 @@ def patch_disc(
         except ValueError:
             return _error_response(request_id, "validation_error", "Invalid disc_set_id format", 422)
         if disc.disc_set_id != set_uuid:
+            if set_uuid is not None:
+                target_set = db.query(DiscSet).filter(DiscSet.id == set_uuid).first()
+                if target_set is None:
+                    return _error_response(request_id, "not_found", "Disc set not found", 404)
             old_set = str(disc.disc_set_id) if disc.disc_set_id else None
             disc.disc_set_id = set_uuid
             db.add(
@@ -1343,8 +1347,17 @@ def patch_disc(
             changed = True
 
     if changed:
-        disc.seq_num = next_seq(db)
-        db.commit()
+        try:
+            disc.seq_num = next_seq(db)
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return _error_response(
+                request_id,
+                "conflict",
+                "Disc number is already assigned in this set",
+                409,
+            )
         db.refresh(disc)
 
     return _disc_to_response(disc, request_id)
@@ -1468,6 +1481,14 @@ def search_releases(
 
     query_norm = normalize_search_text(q)
     query_tokens = tokenize_query(q)
+    if not query_tokens:
+        return SearchResponse(
+            request_id=request_id,
+            results=[],
+            page=page,
+            total_pages=0,
+            total_results=0,
+        )
 
     base_query = db.query(Release).options(
         selectinload(Release.discs),
@@ -1478,19 +1499,17 @@ def search_releases(
     if year is not None:
         base_query = base_query.filter(Release.year == year)
 
-    candidates: list[Release] = []
-    if query_tokens:
-        token_clauses = []
-        for tok in query_tokens:
-            pat = f"%{tok}%"
-            token_clauses.append(Release.title.ilike(pat))
-            token_clauses.append(Release.discs.any(Disc.edition_name.ilike(pat)))
-            token_clauses.append(Release.discs.any(Disc.disc_label.ilike(pat)))
-            token_clauses.append(Release.disc_sets.any(DiscSet.edition_name.ilike(pat)))
-        candidates = base_query.filter(or_(*token_clauses)).all()
+    token_clauses = []
+    for tok in query_tokens:
+        pat = f"%{escape_like(tok)}%"
+        token_clauses.append(Release.title.ilike(pat, escape="\\"))
+        token_clauses.append(Release.discs.any(Disc.edition_name.ilike(pat, escape="\\")))
+        token_clauses.append(Release.discs.any(Disc.disc_label.ilike(pat, escape="\\")))
+        token_clauses.append(Release.disc_sets.any(DiscSet.edition_name.ilike(pat, escape="\\")))
+    candidates = base_query.filter(or_(*token_clauses)).all()
 
     if not candidates:
-        candidates = base_query.all()
+        candidates = base_query.limit(500).all()
 
     scored: list[tuple[float, Release]] = []
     for rel in candidates:

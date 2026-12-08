@@ -217,7 +217,12 @@ def get_movie(tmdb_id: int) -> dict | None:
     if not has_tmdb_credentials():
         return None
 
-    data = _tmdb_get(f"/movie/{tmdb_id}")
+    try:
+        data = _tmdb_get(f"/movie/{tmdb_id}")
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 404:
+            return None
+        raise
     if not data:
         return None
     release_date = data.get("release_date") or ""
@@ -236,7 +241,12 @@ def get_tv(tmdb_id: int) -> dict | None:
     if not has_tmdb_credentials():
         return None
 
-    data = _tmdb_get(f"/tv/{tmdb_id}")
+    try:
+        data = _tmdb_get(f"/tv/{tmdb_id}")
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 404:
+            return None
+        raise
     if not data:
         return None
     first_air = data.get("first_air_date") or ""

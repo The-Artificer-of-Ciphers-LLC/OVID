@@ -380,6 +380,7 @@ def _tmdb_search_flow(
     """
     import os
 
+    import requests
     from rich.prompt import IntPrompt, Prompt
     from rich.table import Table
 
@@ -399,6 +400,14 @@ def _tmdb_search_flow(
             console.print(f"[red]{exc}[/red]")
             console.print("[yellow]Falling back to manual title entry.[/yellow]")
             return None
+        except requests.RequestException as exc:
+            console.print(f"[yellow]TMDB search failed: {exc}[/yellow]")
+            retry = Prompt.ask(
+                "Try another search? (y/n)", choices=["y", "n"], default="y"
+            )
+            if retry == "n":
+                return None
+            continue
 
         if not results:
             console.print("[yellow]No results found.[/yellow]")
@@ -519,3 +528,7 @@ def _render_lookup(data: dict) -> None:
         )
 
     console.print(table)
+
+
+if __name__ == "__main__":
+    main()

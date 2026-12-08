@@ -26,6 +26,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
       - name: Install all dependencies
         run: |
           pip install -r api/requirements.txt
@@ -39,7 +44,7 @@ jobs:
         run: cd api && python -m pytest tests/ -v --tb=short
 
       - name: ARM tests
-        run: python -m pytest arm/tests/ -v --tb=short
+        run: PYTHONPATH=. python -m pytest arm/tests/ -v --tb=short
 
       - name: E2E tests
         run: PYTHONPATH=api python -m pytest tests/ -v --tb=short
@@ -47,11 +52,15 @@ jobs:
       - name: Web tests
         run: cd web && npm ci && npm test
 
+      - name: Documentation build (strict)
+        run: pip install -r docs/requirements.txt && mkdocs build --strict
+
   # ── Publish ovid-client to PyPI (trusted publishing / OIDC) ─────────
   pypi:
     name: Publish to PyPI
     runs-on: ubuntu-latest
     needs: test
+    if: startsWith(github.ref, 'refs/tags/ovid-client-v')
     permissions:
       id-token: write
     steps:
@@ -72,6 +81,7 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: ovid-client/dist/
+          skip-existing: true
 
   # ── Build Docker image for the API server ───────────────────────────
   docker:
@@ -174,15 +184,28 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Set up Python
+      - name: Set up Python (Linux)
+        if: matrix.os != 'macos'
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
+      - name: Install universal2 Python (macOS)
+        if: matrix.os == 'macos'
+        run: |
+          curl -fsSL -o /tmp/python-u2.pkg https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg
+          sudo installer -pkg /tmp/python-u2.pkg -target /
+          /Library/Frameworks/Python.framework/Versions/3.12/bin/python3 -m venv /tmp/u2venv
+          echo "/tmp/u2venv/bin" >> "$GITHUB_PATH"
+
       - name: Install ovid-client and PyInstaller
         run: |
           cd ovid-client
-          pip install -e .
+          if [ "${{ matrix.os }}" = "macos" ]; then
+            pip install --no-binary=charset-normalizer -e .
+          else
+            pip install -e .
+          fi
           pip install pyinstaller
 
       - name: Build binary
@@ -217,6 +240,7 @@ jobs:
             --hidden-import ovid.bdmt_parser \
             --hidden-import ovid.mpls_parser \
             --hidden-import ovid.readers.bd_folder \
+            --hidden-import ovid.readers.base \
             --hidden-import ovid.errors \
             --hidden-import ovid.scan \
             --hidden-import ovid.mount \
@@ -231,7 +255,8 @@ jobs:
 
       - name: Smoke test and package tarball
         run: |
-          ./ovid-client/dist/${{ matrix.artifact }} scan --help
+          ./ovid-client/dist/${{ matrix.artifact }} scan --help | grep -q "Usage:"
+          ./ovid-client/dist/${{ matrix.artifact }} eject --help | grep -q "Usage:"
           tar -C ovid-client/dist -czf ovid-client/dist/${{ matrix.artifact }}.tar.gz ${{ matrix.artifact }}
 
       - name: Upload artifact

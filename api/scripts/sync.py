@@ -375,7 +375,8 @@ def _upsert_disc(db: Session, record: dict) -> Disc:
 
     scalar_fields = [
         "format", "status", "region_code", "upc", "disc_label",
-        "edition_name", "disc_number", "total_discs", "seq_num",
+        "disc_side", "aspect_ratio", "edition_name", "disc_number",
+        "total_discs", "seq_num",
     ]
 
     if disc is None:

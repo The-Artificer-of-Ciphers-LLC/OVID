@@ -164,6 +164,7 @@ def _run_wizard_with_context(
     console: Any | None = None,
 ) -> tuple[dict[str, Any], WizardSessionContext]:
     """Interactive TMDB + edition + disc-set submission wizard returning (submitted, context)."""
+    import requests
     from rich.console import Console
     from rich.prompt import IntPrompt, Prompt
 
@@ -203,9 +204,12 @@ def _run_wizard_with_context(
         title = results["title"]
         year = results["year"]
         selected_media_type = results.get("media_type", "movie")
-        details = get_tv(tmdb_id) if selected_media_type == "tv" else get_movie(tmdb_id)
-        if details:
-            imdb_id = details.get("imdb_id", "")
+        try:
+            details = get_tv(tmdb_id) if selected_media_type == "tv" else get_movie(tmdb_id)
+            if details:
+                imdb_id = details.get("imdb_id", "")
+        except requests.RequestException as exc:
+            con.print(f"[yellow]Could not fetch TMDB details ({exc}); continuing without IMDb ID.[/yellow]")
     else:
         title = Prompt.ask("\nMovie title")
         year = Prompt.ask("Release year")
@@ -234,37 +238,24 @@ def _run_wizard_with_context(
             if set_results and set_results.get("results"):
                 con.print("[bold]Matching sets:[/bold]")
                 for i, s in enumerate(set_results["results"], 1):
+                    rel_title = s.get("release_title")
                     edition = s.get("edition_name") or "No edition"
+                    label = f"{rel_title} — {edition}" if rel_title else edition
                     disc_count = len(s.get("discs", []))
                     total = s.get("total_discs", 0)
-                    con.print(f"  {i}. {edition} ({disc_count}/{total} discs linked)")
+                    con.print(f"  {i}. {label} ({disc_count}/{total} discs linked)")
                 choice = click.prompt("Select set number (or 0 to create new)", type=int, default=0)
                 if 1 <= choice <= len(set_results["results"]):
                     selected = set_results["results"][choice - 1]
                     disc_set_id = selected["id"]
+                    total_discs = max(total_discs, selected.get("total_discs", total_discs))
             else:
                 con.print("[dim]No matching sets found.[/dim]")
 
         if disc_set_id is None and click.confirm("Create a new set?", default=True):
-            _release_id: str | None = None
-            if search_query.strip() and set_results and set_results.get("results"):
-                _release_id = set_results["results"][0].get("release_id")
-            if _release_id is None:
-                if total_discs <= 1:
-                    total_discs = click.prompt("Total discs in set", type=int, default=2)
-                con.print("[dim]A new multi-disc set will be created automatically when this disc is submitted.[/dim]")
-            else:
-                new_edition = click.prompt("Edition name (optional)", default=edition_name)
-                new_total = click.prompt("Total discs in set", type=int, default=max(total_discs, 2))
-                try:
-                    new_set = client.create_set(
-                        release_id=_release_id,
-                        edition_name=new_edition.strip() or None,
-                        total_discs=new_total,
-                    )
-                    disc_set_id = new_set["id"]
-                except click.ClickException as exc:
-                    con.print(f"[yellow]Could not create set: {exc.message}[/yellow]")
+            if total_discs <= 1:
+                total_discs = click.prompt("Total discs in set", type=int, default=2)
+            con.print("[dim]A new multi-disc set will be created automatically when this disc is submitted.[/dim]")
 
     year_int: int | None = None
     if year:
@@ -374,6 +365,7 @@ def run_multidisc_wizard_followup(
     console: Any | None = None,
 ) -> list[ScanOutcome]:
     """Eject and sequentially import remaining discs in a multi-disc set."""
+    import requests
     from rich.console import Console
 
     con = console or Console()
@@ -476,14 +468,24 @@ def run_multidisc_wizard_followup(
             if existing is not None:
                 existing_set_id = (existing.get("disc_set") or {}).get("id")
                 if disc_set_id and existing_set_id != disc_set_id:
-                    client.patch_set(
-                        disc_set_id,
-                        add_disc_fingerprint=primary_fp,
-                        disc_number=slot_num,
-                    )
-                    con.print(
-                        f"[green]✓[/green] Linked existing disc {primary_fp} ({structure.format}) as Disc {slot_num}"
-                    )
+                    try:
+                        client.patch_set(
+                            disc_set_id,
+                            add_disc_fingerprint=primary_fp,
+                            disc_number=slot_num,
+                        )
+                        con.print(
+                            f"[green]✓[/green] Linked existing disc {primary_fp} ({structure.format}) as Disc {slot_num}"
+                        )
+                    except click.ClickException as exc:
+                        con.print(f"[red]{exc.message}[/red]")
+                        if click.confirm("Continue with remaining discs?", default=True):
+                            unmount_and_eject(next_handle, eject=True)
+                            next_handle = None
+                            continue
+                        unmount_and_eject(next_handle, eject=eject)
+                        next_handle = None
+                        break
                 else:
                     con.print(f"[cyan]Already in OVID:[/cyan] {primary_fp} ({structure.format})")
                 imported_slots.add(slot_num)

@@ -20,6 +20,11 @@ def tokenize_query(q: str) -> list[str]:
     return list(dict.fromkeys(normalize_search_text(q).split()))
 
 
+def escape_like(token: str) -> str:
+    """Escape SQL LIKE wildcards (\\, %, _) for safe ILIKE matching."""
+    return token.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _fuzzy_similarity(
     query_norm: str,
     query_tokens: list[str],

@@ -7,10 +7,10 @@
 export function getBaseUrl(): string {
   // Server-side: use internal Docker network URL
   if (typeof window === "undefined") {
-    return process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+    return process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
   }
   // Client-side: use public URL
-  return process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 }
 
 // Extracts {error, message} from either of the two error envelope

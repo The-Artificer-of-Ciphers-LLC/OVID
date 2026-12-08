@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.auth import config
 from app.auth.crypto import decrypt_secret
 from app.auth.deps import SESSION_COOKIE_NAME, get_current_user
-from app.auth.indieauth import DiscoveryError, discover_endpoints, generate_pkce_pair, validate_url
+from app.auth.indieauth import DiscoveryError, build_pinned_request, discover_endpoints, generate_pkce_pair, validate_url
 from app.auth.jwt import create_access_token
 from app.auth.merge import (
     MergeReauthMismatchError,
@@ -849,11 +849,18 @@ async def indieauth_callback(request: Request, db: Session = Depends(get_db)):
     redirect_uri = f"{_OVID_API_URL}/v1/auth/indieauth/callback"
     client_id = _OVID_API_URL
 
-    # Exchange code at token endpoint
+    # Exchange code at token endpoint (SSRF-hardened IP pinning)
     try:
-        async with httpx.AsyncClient() as client:
+        pinned_url, pin_headers, pin_extensions = build_pinned_request(
+            token_endpoint, allow_localhost=config.ALLOW_LOCALHOST_BYPASS
+        )
+    except DiscoveryError as e:
+        raise HTTPException(status_code=400, detail={"error": "invalid_token_endpoint", "reason": str(e)})
+
+    try:
+        async with httpx.AsyncClient(follow_redirects=False) as client:
             resp = await client.post(
-                token_endpoint,
+                pinned_url,
                 data={
                     "grant_type": "authorization_code",
                     "code": code,
@@ -861,6 +868,8 @@ async def indieauth_callback(request: Request, db: Session = Depends(get_db)):
                     "redirect_uri": redirect_uri,
                     "code_verifier": code_verifier,
                 },
+                headers=pin_headers,
+                extensions=pin_extensions,
                 timeout=10.0,
             )
     except httpx.TimeoutException:
