@@ -463,6 +463,14 @@ class TestSubmitAgainstPendingIdentificationDisc:
         assert get_data["release"]["title"] == "New Film"
         assert get_data["titles"] == []
 
+    def test_column_widths_accommodate_pending_identification_and_mastodon_usernames(self):
+        """Regression: PostgreSQL enforces VARCHAR(N) lengths where SQLite does not."""
+        from app.models import Disc, User
+
+        assert Disc.__table__.c.status.type.length >= len("pending_identification")
+        assert Disc.__table__.c.status.type.length >= 32
+        assert User.__table__.c.username.type.length >= 128
+
     def test_different_user_submits_first_metadata_identifies(
         self, client, auth_header, second_auth_header
     ):

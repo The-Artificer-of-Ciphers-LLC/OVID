@@ -78,7 +78,7 @@ class Disc(Base):
     total_discs: Mapped[int] = mapped_column(SmallInteger, default=1)
     edition_name: Mapped[str | None] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(
-        String(20), default="unverified"
+        String(32), default="unverified"
     )
     submitted_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id")
@@ -375,7 +375,7 @@ class User(Base):
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
     username: Mapped[str] = mapped_column(
-        String(50), unique=True, nullable=False
+        String(128), unique=True, nullable=False
     )
     email: Mapped[str] = mapped_column(
         String(255), unique=True, nullable=False
