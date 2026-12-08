@@ -8,6 +8,7 @@ from ovid.disc_identity import (
     DiscIdentitySet,
 )
 from ovid.disc_structure import (
+    NormalizedChapter,
     NormalizedDiscStructure,
     NormalizedTitle,
     NormalizedTrack,
@@ -147,3 +148,50 @@ def test_build_submit_payload_uses_disc_identity_set() -> None:
         "dvdread1-00112233445566778899aabbccddeeff"
     ]
     assert "diagnostics" not in payload
+
+
+def test_build_submit_payload_rounds_float_durations_and_chapter_starts() -> None:
+    structure = NormalizedDiscStructure(
+        fingerprint="bd2-floattest",
+        format="Blu-ray",
+        source_type="BDFolderReader",
+        tier=2,
+        titles=[
+            NormalizedTitle(
+                title_index=0,
+                duration_secs=2732.123,
+                chapter_count=2,
+                is_main_feature=True,
+                chapters=[
+                    NormalizedChapter(chapter_index=1, name="Ch1", start_time_secs=0.0),
+                    NormalizedChapter(chapter_index=2, name="Ch2", start_time_secs=120.7),
+                ],
+            ),
+            NormalizedTitle(
+                title_index=1,
+                duration_secs=2732.6,
+                chapter_count=1,
+                is_main_feature=False,
+            ),
+        ],
+    )
+    metadata = ContributorMetadata(
+        title="Alice in Wonderland",
+        year=2010,
+        tmdb_id=12155,
+        imdb_id="tt1014759",
+        edition_name=None,
+        disc_number=1,
+        total_discs=3,
+    )
+
+    payload = build_submit_payload(structure, metadata)
+
+    assert payload["titles"][0]["duration_secs"] == 2732
+    assert isinstance(payload["titles"][0]["duration_secs"], int)
+    assert payload["titles"][1]["duration_secs"] == 2733
+    assert isinstance(payload["titles"][1]["duration_secs"], int)
+    assert payload["titles"][0]["chapters"][0]["start_time_secs"] == 0
+    assert isinstance(payload["titles"][0]["chapters"][0]["start_time_secs"], int)
+    assert payload["titles"][0]["chapters"][1]["start_time_secs"] == 121
+    assert isinstance(payload["titles"][0]["chapters"][1]["start_time_secs"], int)
