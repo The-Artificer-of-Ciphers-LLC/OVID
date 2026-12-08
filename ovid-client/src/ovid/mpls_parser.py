@@ -178,153 +178,126 @@ def _parse_header(data: bytes) -> MplsHeader:
 def _parse_stn_table(
     data: bytes, stn_offset: int, stn_length: int,
 ) -> tuple[list[StreamEntry], list[StreamEntry]]:
-    """Parse the STN_table within a PlayItem to extract audio and subtitle streams.
+    """Parse the STN_table within a PlayItem to extract primary audio and subtitle streams.
 
-    STN_table layout (relative to stn_offset):
-      0-1: length (2 bytes, BE) — already consumed by caller
-      2-3: reserved
-      4:   number of primary video streams
-      5:   number of primary audio streams
-      6:   number of PG (subtitle) streams
-      7:   number of IG (interactive graphics) streams
-      8:   number of secondary audio streams
-      9:   number of secondary video streams
-      10:  number of secondary PG streams (BD-J)
-      11:  number of DV streams (UHD)
-      12+: stream entries (variable)
-
-    Each stream entry:
-      0:   length of the entry (1 byte)
-      1:   stream_type (1 byte — indicates mux position)
-      Then depending on stream_type:
-        type 1: 2 bytes PID
-        type 2: 4 bytes (sub-path)
-        type 3: 4 bytes (sub-path)
-        type 4: 4 bytes (sub-path)
-      After PID/sub-path data:
-        coding_type (1 byte)
-        For audio: format (4 bits) + sample_rate (4 bits), language (3 bytes)
-        For PG: language (3 bytes)
+    STN_table body layout (after the 2-byte length consumed by caller):
+      0-1:   reserved
+      2:     n_video
+      3:     n_audio
+      4:     n_pg (subtitle)
+      5:     n_ig
+      6:     n_secondary_audio
+      7:     n_secondary_video
+      8:     n_secondary_pg
+      9:     n_dv
+      10-13: reserved (4 bytes)
+      14+:   stream pairs: stream_entry(len-prefixed) followed by stream_attributes(len-prefixed)
     """
     audio_streams: list[StreamEntry] = []
     subtitle_streams: list[StreamEntry] = []
 
-    # STN body layout (after the 2-byte length consumed by caller):
-    #   0-1: reserved
-    #   2:   n_video
-    #   3:   n_audio
-    #   4:   n_pg (subtitle)
-    #   5:   n_ig
-    #   6:   n_secondary_audio
-    #   7:   n_secondary_video
-    #   8:   n_secondary_pg
-    #   9:   n_dv
-    #   10+: stream entries
-
-    # Need at least 10 bytes for the header part of the STN table
-    if stn_offset + 10 > len(data):
+    if stn_offset + 14 > len(data):
         return audio_streams, subtitle_streams
 
-    # Extract stream counts (after 2 reserved bytes)
     n_video = data[stn_offset + 2]
     n_audio = data[stn_offset + 3]
     n_pg = data[stn_offset + 4]
-    n_ig = data[stn_offset + 5]
-    n_sec_audio = data[stn_offset + 6]
-    n_sec_video = data[stn_offset + 7]
 
-    total_entries = n_video + n_audio + n_pg + n_ig + n_sec_audio + n_sec_video
-    pos = stn_offset + 10  # start of stream entries
-    stn_end = stn_offset + stn_length
+    total_entries = n_video + n_audio + n_pg
+    pos = stn_offset + 14
+    stn_end = min(len(data), stn_offset + stn_length)
 
-    for entry_idx in range(total_entries):
-        if pos >= stn_end or pos >= len(data):
+    for _ in range(total_entries):
+        if pos >= stn_end:
             break
 
-        # Stream entry: length (1 byte)
+        # 1. stream_entry (1-byte length + entry payload)
         entry_len = data[pos]
-        entry_start = pos + 1
-
-        if entry_start + entry_len > len(data):
+        pos = pos + 1 + entry_len
+        if pos >= stn_end:
             break
 
-        # The first byte of the entry payload is the stream_type
-        if entry_len < 1:
-            pos = entry_start + entry_len
-            continue
+        # 2. stream_attributes (1-byte length + attributes payload)
+        attr_len = data[pos]
+        coding_offset = pos + 1
+        attr_end = coding_offset + attr_len
+        if attr_end > len(data):
+            break
 
-        stream_type_byte = data[entry_start]
+        if attr_len >= 1:
+            coding_type = data[coding_offset]
+            codec_name = STREAM_CODING_TYPE_MAP.get(
+                coding_type, f"unknown(0x{coding_type:02X})"
+            )
 
-        # Determine how many bytes the PID/ref data uses
-        if stream_type_byte == 1:
-            pid_size = 2
-        elif stream_type_byte in (2, 3, 4):
-            pid_size = 4
-        else:
-            pid_size = 2  # default assumption
+            if coding_type in _AUDIO_CODING_TYPES:
+                channels = 0
+                if coding_offset + 2 <= attr_end:
+                    format_byte = data[coding_offset + 1]
+                    channel_layout = (format_byte >> 4) & 0x0F
+                    channels = _CHANNEL_MAP.get(channel_layout, channel_layout)
 
-        attr_offset = entry_start + 1 + pid_size
+                language = ""
+                if coding_offset + 5 <= attr_end:
+                    try:
+                        language = (
+                            data[coding_offset + 2 : coding_offset + 5]
+                            .decode("ascii")
+                            .strip("\x00")
+                        )
+                    except UnicodeDecodeError:
+                        language = ""
 
-        # Stream attributes: length (1 byte), then coding_type, then format-specific
-        if attr_offset >= len(data):
-            pos = entry_start + entry_len
-            continue
+                audio_streams.append(
+                    StreamEntry(
+                        stream_type=codec_name,
+                        codec=codec_name,
+                        language=language,
+                        channels=channels,
+                    )
+                )
+            elif coding_type == 0x90:
+                language = ""
+                if coding_offset + 4 <= attr_end:
+                    try:
+                        language = (
+                            data[coding_offset + 1 : coding_offset + 4]
+                            .decode("ascii")
+                            .strip("\x00")
+                        )
+                    except UnicodeDecodeError:
+                        language = ""
 
-        attr_len = data[attr_offset]
-        coding_offset = attr_offset + 1
+                subtitle_streams.append(
+                    StreamEntry(
+                        stream_type=codec_name,
+                        codec=codec_name,
+                        language=language,
+                        channels=0,
+                    )
+                )
+            elif coding_type == 0x92:
+                language = ""
+                if coding_offset + 5 <= attr_end:
+                    try:
+                        language = (
+                            data[coding_offset + 2 : coding_offset + 5]
+                            .decode("ascii")
+                            .strip("\x00")
+                        )
+                    except UnicodeDecodeError:
+                        language = ""
 
-        if coding_offset >= len(data):
-            pos = entry_start + entry_len
-            continue
+                subtitle_streams.append(
+                    StreamEntry(
+                        stream_type=codec_name,
+                        codec=codec_name,
+                        language=language,
+                        channels=0,
+                    )
+                )
 
-        coding_type = data[coding_offset]
-        codec_name = STREAM_CODING_TYPE_MAP.get(coding_type, f"unknown(0x{coding_type:02X})")
-
-        # Short codec name for StreamEntry.codec
-        short_codec = codec_name
-
-        language = ""
-        channels = 0
-
-        if coding_type in _AUDIO_CODING_TYPES:
-            # Audio attributes: format+sample_rate (1 byte), then 3-byte language
-            if coding_offset + 2 <= len(data):
-                format_byte = data[coding_offset + 1]
-                channel_layout = (format_byte >> 4) & 0x0F
-                channels = _CHANNEL_MAP.get(channel_layout, channel_layout)
-
-            if coding_offset + 5 <= len(data):
-                lang_bytes = data[coding_offset + 2: coding_offset + 5]
-                try:
-                    language = lang_bytes.decode("ascii").strip("\x00")
-                except UnicodeDecodeError:
-                    language = ""
-
-            audio_streams.append(StreamEntry(
-                stream_type=short_codec,
-                codec=short_codec,
-                language=language,
-                channels=channels,
-            ))
-
-        elif coding_type in _SUBTITLE_CODING_TYPES:
-            # PG subtitle attributes: 1 byte (char_code), then 3-byte language
-            if coding_offset + 5 <= len(data):
-                lang_bytes = data[coding_offset + 2: coding_offset + 5]
-                try:
-                    language = lang_bytes.decode("ascii").strip("\x00")
-                except UnicodeDecodeError:
-                    language = ""
-
-            subtitle_streams.append(StreamEntry(
-                stream_type=short_codec,
-                codec=short_codec,
-                language=language,
-                channels=0,
-            ))
-
-        # Advance past this entry
-        pos = entry_start + entry_len
+        pos = attr_end
 
     return audio_streams, subtitle_streams
 
@@ -397,10 +370,21 @@ def _parse_play_items(
         except UnicodeDecodeError:
             clip_id = clip_id_bytes.hex()
 
-        # IN_time at item_start + 14, OUT_time at item_start + 18
-        # (skipping clip codec id, connection_condition, etc.)
-        (in_time,) = _safe_unpack(">I", data, item_start + 14, f"PlayItem[{i}] IN_time")
-        (out_time,) = _safe_unpack(">I", data, item_start + 18, f"PlayItem[{i}] OUT_time")
+        # BD-ROM Part 3 PlayItem layout (relative to item_start):
+        #   0-4:   clip_id (5 ASCII)
+        #   5-8:   codec_id ("M2TS")
+        #   9-10:  reserved / is_multi_angle (bit 4 of byte 10) / connection_condition
+        #   11:    ref_to_STC_id
+        #   12-15: IN_time (4 bytes BE)
+        #   16-19: OUT_time (4 bytes BE)
+        #   20-27: UO_mask_table (8 bytes)
+        #   28:    random_access_flag
+        #   29:    still_mode
+        #   30-31: still_time
+        #   32+:   optional multi-angle table, then STN_table
+        is_multi_angle = bool((data[item_start + 10] >> 4) & 0x01)
+        (in_time,) = _safe_unpack(">I", data, item_start + 12, f"PlayItem[{i}] IN_time")
+        (out_time,) = _safe_unpack(">I", data, item_start + 16, f"PlayItem[{i}] OUT_time")
 
         duration_seconds = _ticks_to_seconds(out_time - in_time) if out_time >= in_time else 0.0
 
@@ -411,19 +395,21 @@ def _parse_play_items(
             duration_seconds=duration_seconds,
         ))
 
-        # STN_table follows at a fixed offset within the PlayItem.
-        # After the base PlayItem fields (clip info, times, UO_mask, etc.),
-        # the STN_table starts. For standard BD (0200), the STN_table
-        # starts at item_start + 34. We read its 2-byte length first.
-        stn_offset = item_start + 34
+        stn_offset = item_start + 32
+        if is_multi_angle and stn_offset + 2 <= len(data):
+            num_angles = data[stn_offset]
+            stn_offset += 2 + max(0, num_angles - 1) * 10
+
         if stn_offset + 2 <= len(data) and stn_offset < item_start + item_length:
             (stn_length,) = _safe_unpack(">H", data, stn_offset, f"PlayItem[{i}] STN length")
             # The STN data starts right after the 2-byte length
             stn_data_offset = stn_offset + 2
             if stn_length > 0 and stn_data_offset + stn_length <= len(data):
                 audio, subs = _parse_stn_table(data, stn_data_offset, stn_length)
-                all_audio.extend(audio)
-                all_subs.extend(subs)
+                if not all_audio and audio:
+                    all_audio.extend(audio)
+                if not all_subs and subs:
+                    all_subs.extend(subs)
 
         # Advance to next PlayItem
         pos = item_start + item_length

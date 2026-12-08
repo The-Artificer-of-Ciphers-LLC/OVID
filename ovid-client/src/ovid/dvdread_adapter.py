@@ -4,8 +4,26 @@ from __future__ import annotations
 
 import ctypes
 import os
+import sys
 import threading
 from ctypes.util import find_library
+
+_DARWIN_FALLBACK_PATHS = (
+    "/opt/homebrew/lib/libdvdread.dylib",
+    "/usr/local/lib/libdvdread.dylib",
+)
+
+
+def _find_libdvdread_library() -> str | None:
+    """Locate libdvdread via ctypes, with Homebrew dylib fallbacks on macOS."""
+    library_path = find_library("dvdread")
+    if library_path is not None:
+        return library_path
+    if sys.platform == "darwin":
+        for candidate in _DARWIN_FALLBACK_PATHS:
+            if os.path.exists(candidate):
+                return candidate
+    return None
 
 
 class LibdvdreadError(Exception):
@@ -55,7 +73,7 @@ DEFAULT_LIBDVDREAD_TIMEOUT = 15.0
 
 def _read_libdvdread_disc_id_sync(path: str) -> str:
     """Return the 16-byte libdvdread Disc ID as 32 lowercase hex characters."""
-    library_path = find_library("dvdread")
+    library_path = _find_libdvdread_library()
     if library_path is None:
         raise LibdvdreadUnavailable()
 

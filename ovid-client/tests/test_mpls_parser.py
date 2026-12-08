@@ -494,3 +494,75 @@ class TestExtractBdChapters:
         assert chapters[0] == {"chapter_index": 1, "name": None, "start_time_secs": 0}
         assert chapters[1] == {"chapter_index": 2, "name": None, "start_time_secs": 100}
         assert chapters[2] == {"chapter_index": 3, "name": None, "start_time_secs": 300}
+
+
+class TestMplsSpecOffsetsRegression:
+    """Regression tests for BD-ROM Part 3 PlayItem & STN_table binary offsets."""
+
+    def test_video_audio_pgs_and_text_streams_parse_together(self):
+        data = make_mpls_file(
+            play_items=[
+                {
+                    "clip_id": "00001",
+                    "in_time": 600.0,
+                    "out_time": 6600.0,
+                    "video_streams": [0x1B],
+                    "audio_streams": [(0x86, "eng", 8), (0x81, "fra", 6)],
+                    "subtitle_streams": [(0x90, "eng"), (0x92, "spa")],
+                }
+            ]
+        )
+        result = parse_mpls(data)
+        assert result.play_items[0].duration_seconds == pytest.approx(6000.0, abs=0.01)
+        assert [(s.codec, s.language, s.channels) for s in result.audio_streams] == [
+            ("DTS-HD MA", "eng", 8),
+            ("AC3", "fra", 6),
+        ]
+        assert [(s.codec, s.language) for s in result.subtitle_streams] == [
+            ("PGS", "eng"),
+            ("Text Subtitle", "spa"),
+        ]
+
+    def test_multi_angle_play_item_parses_stn_table(self):
+        data = make_mpls_file(
+            play_items=[
+                {
+                    "clip_id": "00002",
+                    "in_time": 10.0,
+                    "out_time": 110.0,
+                    "is_multi_angle": True,
+                    "video_streams": [0x1B],
+                    "audio_streams": [(0x83, "eng", 6)],
+                    "subtitle_streams": [(0x90, "eng")],
+                }
+            ]
+        )
+        result = parse_mpls(data)
+        assert result.play_items[0].duration_seconds == pytest.approx(100.0, abs=0.01)
+        assert len(result.audio_streams) == 1
+        assert result.audio_streams[0].codec == "TrueHD"
+        assert result.subtitle_streams[0].language == "eng"
+
+    def test_seamless_branching_does_not_duplicate_tracks_across_play_items(self):
+        data = make_mpls_file(
+            play_items=[
+                {
+                    "clip_id": "00001",
+                    "in_time": 0.0,
+                    "out_time": 300.0,
+                    "audio_streams": [(0x81, "eng", 6)],
+                    "subtitle_streams": [(0x90, "eng")],
+                },
+                {
+                    "clip_id": "00002",
+                    "in_time": 0.0,
+                    "out_time": 300.0,
+                    "audio_streams": [(0x81, "eng", 6)],
+                    "subtitle_streams": [(0x90, "eng")],
+                },
+            ]
+        )
+        result = parse_mpls(data)
+        assert len(result.play_items) == 2
+        assert len(result.audio_streams) == 1
+        assert len(result.subtitle_streams) == 1

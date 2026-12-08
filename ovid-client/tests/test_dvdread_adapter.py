@@ -44,6 +44,7 @@ class _FakeLibdvdread:
 
 def test_read_libdvdread_disc_id_raises_when_library_missing(monkeypatch) -> None:
     monkeypatch.setattr(dvdread_adapter, "find_library", lambda name: None)
+    monkeypatch.setattr(dvdread_adapter, "_DARWIN_FALLBACK_PATHS", ())
 
     with pytest.raises(LibdvdreadUnavailable) as exc_info:
         read_libdvdread_disc_id("/disc/path")
@@ -88,3 +89,20 @@ def test_read_libdvdread_disc_id_times_out(monkeypatch) -> None:
 
     gate.set()
     assert exc_info.value.code == "libdvdread_timeout"
+
+
+def test_find_libdvdread_uses_darwin_homebrew_fallback(monkeypatch) -> None:
+    monkeypatch.setattr(dvdread_adapter, "find_library", lambda name: None)
+    monkeypatch.setattr(dvdread_adapter.sys, "platform", "darwin")
+    monkeypatch.setattr(
+        dvdread_adapter,
+        "_DARWIN_FALLBACK_PATHS",
+        ("/opt/homebrew/lib/libdvdread.dylib",),
+    )
+    monkeypatch.setattr(
+        dvdread_adapter.os.path,
+        "exists",
+        lambda p: p == "/opt/homebrew/lib/libdvdread.dylib",
+    )
+
+    assert dvdread_adapter._find_libdvdread_library() == "/opt/homebrew/lib/libdvdread.dylib"
