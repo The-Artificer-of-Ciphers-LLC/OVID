@@ -124,6 +124,21 @@ export default function SiblingDiscs({
                 </span>
               </div>
               <p className="text-sm font-bold truncate">{sibling.main_title ?? "Untitled"}</p>
+              {(sibling.disc_side != null || sibling.disc_label || sibling.aspect_ratio) && (
+                <p className="text-xs text-neutral-500 truncate mt-0.5">
+                  {[
+                    sibling.disc_side === 1 ? "Side A" : sibling.disc_side === 2 ? "Side B" : null,
+                    sibling.disc_label,
+                    sibling.aspect_ratio === "16:9"
+                      ? "Widescreen (16:9)"
+                      : sibling.aspect_ratio === "4:3"
+                        ? "Full Screen (4:3)"
+                        : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
               {sibling.duration_secs != null && (
                 <p className="text-sm text-neutral-400">{_formatDuration(sibling.duration_secs)}</p>
               )}

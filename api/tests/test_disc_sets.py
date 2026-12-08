@@ -234,3 +234,60 @@ def test_patch_set_updates_total_discs_and_validates_lower_bound(
     disc = db_session.query(Disc).filter(Disc.fingerprint == fp).first()
     assert disc is not None
     assert disc.total_discs == 2
+
+
+def test_submit_patch_and_set_expose_disc_side_aspect_and_label(
+    client, db_session, auth_header: dict[str, str]
+) -> None:
+    """disc_side, aspect_ratio, and disc_label persist across submit/patch/set endpoints."""
+    base_release = {
+        "title": "Blade Runner",
+        "year": 1982,
+        "content_type": "movie",
+        "tmdb_id": 78,
+    }
+    resp1 = client.post(
+        "/v1/disc",
+        json={
+            "fingerprint": "dvd1-side-a-001",
+            "format": "DVD",
+            "disc_side": 1,
+            "aspect_ratio": "16:9",
+            "disc_label": "Part 1",
+            "edition_name": "The Director's Cut",
+            "disc_number": 1,
+            "total_discs": 2,
+            "release": base_release,
+            "titles": [],
+        },
+        headers=auth_header,
+    )
+    assert resp1.status_code == 201
+
+    get_resp = client.get("/v1/disc/dvd1-side-a-001")
+    assert get_resp.status_code == 200
+    body = get_resp.json()
+    assert body["disc_side"] == 1
+    assert body["aspect_ratio"] == "16:9"
+    assert body["disc_label"] == "Part 1"
+
+    set_id = body["disc_set"]["id"]
+    set_resp = client.get(f"/v1/set/{set_id}")
+    assert set_resp.status_code == 200
+    set_data = set_resp.json()
+    assert set_data["release_title"] == "Blade Runner"
+    assert set_data["release_year"] == 1982
+    assert set_data["discs"][0]["disc_side"] == 1
+    assert set_data["discs"][0]["aspect_ratio"] == "16:9"
+    assert set_data["discs"][0]["disc_label"] == "Part 1"
+
+    patch_resp = client.patch(
+        "/v1/disc/dvd1-side-a-001",
+        json={"disc_side": 2, "aspect_ratio": "4:3", "disc_label": None},
+        headers=auth_header,
+    )
+    assert patch_resp.status_code == 200
+    patched = patch_resp.json()
+    assert patched["disc_side"] == 2
+    assert patched["aspect_ratio"] == "4:3"
+    assert patched["disc_label"] is None

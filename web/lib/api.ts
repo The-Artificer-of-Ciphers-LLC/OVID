@@ -131,6 +131,10 @@ export interface SiblingDiscSummary {
   fingerprint: string;
   disc_number: number;
   format: string;
+  edition_name?: string | null;
+  disc_label?: string | null;
+  disc_side?: number | null;
+  aspect_ratio?: string | null;
   main_title: string | null;
   duration_secs: number | null;
   track_count: number | null;
@@ -147,6 +151,8 @@ export interface DiscSetSearchResult {
   request_id: string;
   id: string;
   release_id: string;
+  release_title?: string | null;
+  release_year?: number | null;
   edition_name: string | null;
   total_discs: number;
   discs: SiblingDiscSummary[];
@@ -170,6 +176,9 @@ export interface DiscLookupResponse {
   confidence: string;
   region_code: string | null;
   upc: string | null;
+  disc_label?: string | null;
+  disc_side?: number | null;
+  aspect_ratio?: string | null;
   edition_name: string | null;
   disc_number: number;
   total_discs: number;
@@ -477,6 +486,8 @@ export function patchDisc(
     region_code?: string | null;
     upc?: string | null;
     disc_label?: string | null;
+    disc_side?: number | null;
+    aspect_ratio?: string | null;
     disc_number?: number;
     total_discs?: number;
     disc_set_id?: string | null;
