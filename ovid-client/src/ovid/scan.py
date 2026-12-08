@@ -79,6 +79,21 @@ def _open_disc_for_scan(source_path: str) -> Any:
     try:
         return _open_disc(source_path)
     except FileNotFoundError as exc:
+        if os.path.isdir(source_path):
+            for entry in os.listdir(source_path):
+                audio_dir = os.path.join(source_path, entry)
+                if entry.upper() == "AUDIO_TS" and os.path.isdir(audio_dir) and any(
+                    os.path.isfile(os.path.join(audio_dir, f))
+                    for f in os.listdir(audio_dir)
+                ):
+                    raise DataDiscError(
+                        f"AUDIO_TS-only DVD-Audio disc at {source_path} has no VIDEO_TS directory.",
+                        fix=(
+                            "OVID fingerprints DVD-Video (VIDEO_TS/) structures. Pure AUDIO_TS-only "
+                            "DVD-Audio discs belong in MusicBrainz/Discogs; hybrid DVD-Audio discs "
+                            "with a VIDEO_TS/ zone are supported as content_type='special'."
+                        ),
+                    ) from exc
         raise UnreadableDiscError(str(exc)) from exc
     except ValueError as exc:
         msg = str(exc)
@@ -161,6 +176,7 @@ def _run_wizard_with_context(
     is_bd = isinstance(disc, _BDDisc)
     disc_side: int | None = None
     aspect_ratio: str | None = None
+    is_dvd_audio_hybrid = not is_bd and getattr(disc, "has_audio_ts", False) is True
     con.print(f"\n[bold]Disc fingerprint:[/bold] {disc.fingerprint}")
     if is_bd:
         fmt_label = "UHD" if disc.format_type == "uhd" else "Blu-ray"
@@ -171,6 +187,8 @@ def _run_wizard_with_context(
         summary = f"  VTS count: {disc.vts_count}  ·  Title count: {disc.title_count}"
         if hint:
             summary += f"  ·  {hint}"
+        if is_dvd_audio_hybrid:
+            summary += "  ·  DVD-Audio hybrid"
         con.print(summary)
 
     tmdb_id: int | None = None
@@ -195,6 +213,11 @@ def _run_wizard_with_context(
         con.print(
             "[dim]Flipper disc Side B detected — suggested edition pre-filled "
             "(press Enter to accept).[/dim]"
+        )
+    elif is_dvd_audio_hybrid:
+        suggested_edition = "DVD-Audio"
+        con.print(
+            "[dim]Hybrid DVD-Audio disc detected — defaulting to special / DVD-Audio.[/dim]"
         )
     edition_name = Prompt.ask("Edition name (blank for standard)", default=suggested_edition)
     disc_number = IntPrompt.ask("Disc number", default=1)
@@ -249,6 +272,7 @@ def _run_wizard_with_context(
             year_int = None
 
     identity_set = _disc_identity_set(disc)
+    content_type = "special" if is_dvd_audio_hybrid else "movie"
     metadata = ContributorMetadata(
         title=title,
         year=year_int,
@@ -257,6 +281,7 @@ def _run_wizard_with_context(
         edition_name=edition_name or None,
         disc_number=disc_number,
         total_discs=total_discs,
+        content_type=content_type,
     )
     payload = build_submit_payload(
         normalize_disc_structure(disc, region_code=region),

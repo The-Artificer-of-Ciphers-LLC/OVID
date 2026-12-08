@@ -40,6 +40,7 @@ The cost of not solving this: users manually correct misidentified rips, mislabe
 | Storing actual video content or disc images | Legal liability; this is a metadata database, not a piracy tool |
 | Replacing TMDB/OMDb for movie metadata (plot, cast, ratings) | OVID handles disc identity and structure; existing APIs handle movie details |
 | Supporting LaserDisc, VHS, or HD-DVD in v1 | Small audience; focus first on the dominant formats |
+| Pure audio-only discs (`AUDIO_TS`-only DVD-Audio, CD-DA, SACD) | Belong in MusicBrainz/Discogs; hybrid DVD-Audio discs with a `VIDEO_TS/` zone may be tracked under `content_type = "special"` (`edition_name = "DVD-Audio"`) |
 | A consumer-facing movie browsing UI | OVID is infrastructure for tools like ARM, not a streaming guide |
 | Real-time pricing, availability, or streaming links | Out of scope; other services handle this well |
 | DRM circumvention or decryption key storage | Explicitly out of scope for legal reasons |

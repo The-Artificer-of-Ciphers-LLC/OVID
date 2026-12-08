@@ -62,6 +62,7 @@ class NormalizedDiscStructure:
     region_code: str | None = None
     disc_side: int | None = None
     aspect_ratio: str | None = None
+    is_dvd_audio_hybrid: bool = False
 
 
 def normalize_disc_structure(
@@ -154,6 +155,7 @@ def normalize_dvd_disc(disc: Any) -> NormalizedDiscStructure:
     raw_vmg = getattr(disc, "_vmg", None)
     disc_side = raw_vmg.disc_side if isinstance(raw_vmg, VMGInfo) else None
     aspect_ratio = main_feature_aspect_ratio(disc._vts_list)
+    is_dvd_audio_hybrid = getattr(disc, "has_audio_ts", False) is True
 
     return NormalizedDiscStructure(
         fingerprint=disc.fingerprint,
@@ -167,6 +169,7 @@ def normalize_dvd_disc(disc: Any) -> NormalizedDiscStructure:
         },
         disc_side=disc_side,
         aspect_ratio=aspect_ratio,
+        is_dvd_audio_hybrid=is_dvd_audio_hybrid,
     )
 
 

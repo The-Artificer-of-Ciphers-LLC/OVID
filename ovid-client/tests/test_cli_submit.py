@@ -669,3 +669,36 @@ class TestDVDSideAndAspectWizard:
         assert "Side B · Full Screen (4:3)" in result.output
         payload = mock_client.submit.call_args[0][0]
         assert payload["edition_name"] == "Full Screen (Side B)"
+
+    @patch("ovid.client.OVIDClient")
+    @patch("ovid.tmdb.get_movie", return_value=TMDB_MOVIE_DETAILS)
+    @patch("ovid.tmdb.search_movies", return_value=TMDB_SEARCH_RESULTS)
+    @patch("ovid.disc.Disc.from_path")
+    def test_hybrid_dvd_audio_defaults_to_special_and_dvd_audio_edition(
+        self,
+        mock_from_path: MagicMock,
+        mock_search: MagicMock,
+        mock_get_movie: MagicMock,
+        mock_client_cls: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setenv("TMDB_API_KEY", "fake-key")
+        disc = _make_disc(has_audio_ts=True)
+        mock_from_path.return_value = disc
+
+        mock_client = MagicMock()
+        mock_client.submit.return_value = {"status": "pending"}
+        mock_client_cls.return_value = mock_client
+
+        runner = CliRunner()
+        result = runner.invoke(
+            main,
+            ["submit", "/dev/dvd", "--token", "tok123"],
+            input="The Matrix\n1\n\n1\n1\nN\n",
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "DVD-Audio hybrid" in result.output
+        payload = mock_client.submit.call_args[0][0]
+        assert payload["release"]["content_type"] == "special"
+        assert payload["edition_name"] == "DVD-Audio"

@@ -94,6 +94,23 @@ class ISOReader(DiscReader):
         except Exception:
             pass  # already closed or never fully opened
 
+    def has_audio_ts(self) -> bool:
+        """Return True if /AUDIO_TS in the ISO/UDF image contains at least one file."""
+        try:
+            if self._use_udf:
+                for child in self._iso.list_children(udf_path="/AUDIO_TS"):
+                    name = child.file_identifier().decode("utf-8", errors="replace")
+                    if name not in (".", ".."):
+                        return True
+            else:
+                for child in self._iso.list_children(iso_path="/AUDIO_TS"):
+                    ident = child.file_identifier().decode("utf-8", errors="replace")
+                    if ident not in (".", "..", "\x00", "\x01"):
+                        return True
+        except Exception:
+            return False
+        return False
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
