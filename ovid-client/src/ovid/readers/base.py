@@ -25,6 +25,10 @@ class DiscReader(abc.ABC):
     def close(self) -> None:
         """Release any held resources (file handles, ISO objects)."""
 
+    def has_audio_ts(self) -> bool:
+        """Return True if a non-empty AUDIO_TS directory is present (DVD-Audio hybrid)."""
+        return False
+
     # -- context manager support --
 
     def __enter__(self) -> "DiscReader":

@@ -600,3 +600,17 @@ def test_cli_eject_command(monkeypatch) -> None:
     assert res.exit_code == 0
     assert "Ejected optical drive." in res.output
     mock_eject.assert_called_once_with("/dev/disk20")
+
+
+def test_audio_ts_only_folder_raises_helpful_data_disc_error(tmp_path: Path) -> None:
+    from ovid.errors import DataDiscError
+    from ovid.scan import _open_disc_for_scan
+
+    audio_dir = tmp_path / "AUDIO_TS"
+    audio_dir.mkdir()
+    (audio_dir / "AUDIO_TS.IFO").write_bytes(b"DVDAUDIO-AMG")
+
+    with pytest.raises(DataDiscError, match="AUDIO_TS-only") as exc_info:
+        _open_disc_for_scan(str(tmp_path))
+
+    assert "MusicBrainz/Discogs" in (exc_info.value.fix or "")

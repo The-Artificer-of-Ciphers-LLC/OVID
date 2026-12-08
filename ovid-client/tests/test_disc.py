@@ -305,3 +305,31 @@ class TestDiscSideAndAspectProperties:
 
         assert len(set(fingerprints)) == 1
         assert len(set(canonicals)) == 1
+
+
+class TestHybridDVDAudioDetection:
+    """Verify non-empty AUDIO_TS detection without altering dvd1-* fingerprints."""
+
+    def test_empty_audio_ts_is_not_hybrid(self, tmp_path):
+        vmg, vts_dict = _fixture_set_a()
+        folder = _write_fixture_folder(str(tmp_path / "std"), vmg, vts_dict)
+        os.makedirs(os.path.join(folder, "AUDIO_TS"))
+
+        disc = Disc.from_path(folder)
+        assert disc.has_audio_ts is False
+
+    def test_nonempty_audio_ts_sets_hybrid_and_preserves_fingerprint(self, tmp_path):
+        vmg, vts_dict = _fixture_set_a()
+        plain = _write_fixture_folder(str(tmp_path / "plain"), vmg, vts_dict)
+        hybrid = _write_fixture_folder(str(tmp_path / "hybrid"), vmg, vts_dict)
+        audio_dir = os.path.join(hybrid, "AUDIO_TS")
+        os.makedirs(audio_dir)
+        with open(os.path.join(audio_dir, "AUDIO_TS.IFO"), "wb") as fh:
+            fh.write(b"DVDAUDIO-AMG")
+
+        plain_disc = Disc.from_path(plain)
+        hybrid_disc = Disc.from_path(hybrid)
+
+        assert hybrid_disc.has_audio_ts is True
+        assert hybrid_disc.fingerprint == plain_disc.fingerprint
+        assert hybrid_disc.canonical_string == plain_disc.canonical_string

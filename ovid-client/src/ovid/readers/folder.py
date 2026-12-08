@@ -55,6 +55,21 @@ class FolderReader(DiscReader):
     def close(self) -> None:
         """No resources to release for folder access."""
 
+    def has_audio_ts(self) -> bool:
+        """Return True if a sibling AUDIO_TS directory exists and contains files."""
+        parent = os.path.dirname(os.path.normpath(self._video_ts))
+        if not parent or not os.path.isdir(parent):
+            return False
+        for entry in os.listdir(parent):
+            if entry.upper() == "AUDIO_TS":
+                audio_dir = os.path.join(parent, entry)
+                if os.path.isdir(audio_dir):
+                    return any(
+                        os.path.isfile(os.path.join(audio_dir, f))
+                        for f in os.listdir(audio_dir)
+                    )
+        return False
+
     # ------------------------------------------------------------------
     # Internal
     # ------------------------------------------------------------------

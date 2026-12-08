@@ -20,6 +20,7 @@ ovid scan --batch ~/isos    # batch mode: recursively scan an ISO directory
 
 - Use **auto mode** (`ovid scan`) for quick structural capture: if a disc volume label is present, `ovid` submits it to `POST /v1/disc`; otherwise it registers the fingerprint via `POST /v1/disc/register` (`pending_identification`).
 - Use **`--wizard`** (or `ovid submit`) to attach full TMDB movie identity, edition names, and box-set membership.
+- **Hybrid DVD-Audio discs:** Discs with both a non-empty `AUDIO_TS/` and a `VIDEO_TS/` compatibility zone are auto-detected by `ovid` and default to `content_type = "special"` with `edition_name = "DVD-Audio"`. Pure `AUDIO_TS`-only discs without `VIDEO_TS/` are outside OVID's scope (use MusicBrainz/Discogs).
 
 See [CLI Reference (`ovid-client`)](cli-reference.md) for all flags (`--drive`, `--wait`, `--eject`, `--region`, `--dry-run`, `--json`).
 
