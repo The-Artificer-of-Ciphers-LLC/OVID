@@ -18,7 +18,8 @@ Values resolve in strict priority order:
 | `OVID_API_URL` | `https://api.oviddb.org` | API server base URL |
 | `OVID_TOKEN` | — | Bearer JWT override |
 | `OVID_WEB_URL` | `https://oviddb.org` | Web UI base URL used for disc links |
-| `TMDB_API_KEY` | — | Optional TMDB key for `ovid submit` / `--wizard` |
+| `TMDB_ACCESS_TOKEN` | — | Optional TMDB Read Access Token (Bearer JWT) for `ovid submit` / `--wizard` |
+| `TMDB_API_KEY` | — | Optional TMDB v3 API key (or JWT) for `ovid submit` / `--wizard` |
 | `XDG_CONFIG_HOME` | `~/.config` | Base directory for `ovid/config.toml` |
 
 `ovid` emits a warning to `stderr` when a stored JWT is within **7 days** of expiry.

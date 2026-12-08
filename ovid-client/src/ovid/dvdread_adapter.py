@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import threading
 from ctypes.util import find_library
 
 
@@ -43,7 +44,16 @@ class LibdvdreadDiscIdUnavailable(LibdvdreadError):
         super().__init__("libdvdread Disc ID unavailable")
 
 
-def read_libdvdread_disc_id(path: str) -> str:
+class LibdvdreadTimeout(LibdvdreadError):
+    """Raised when libdvdread does not complete within the configured timeout."""
+
+    code = "libdvdread_timeout"
+
+
+DEFAULT_LIBDVDREAD_TIMEOUT = 15.0
+
+
+def _read_libdvdread_disc_id_sync(path: str) -> str:
     """Return the 16-byte libdvdread Disc ID as 32 lowercase hex characters."""
     library_path = find_library("dvdread")
     if library_path is None:
@@ -72,3 +82,24 @@ def read_libdvdread_disc_id(path: str) -> str:
         return bytes(disc_id).hex()
     finally:
         lib.DVDClose(dvd)
+
+
+def read_libdvdread_disc_id(path: str, *, timeout: float = DEFAULT_LIBDVDREAD_TIMEOUT) -> str:
+    """Return the 16-byte libdvdread Disc ID as 32 lowercase hex characters, bounded by *timeout*."""
+    result: dict[str, object] = {}
+
+    def _worker() -> None:
+        try:
+            result["value"] = _read_libdvdread_disc_id_sync(path)
+        except BaseException as exc:  # pragma: no cover - re-raised on caller thread
+            result["error"] = exc
+
+    thread = threading.Thread(target=_worker, daemon=True)
+    thread.start()
+    thread.join(timeout=timeout)
+    if thread.is_alive():
+        raise LibdvdreadTimeout(f"libdvdread timed out after {timeout:.1f}s reading {path}")
+
+    if "error" in result:
+        raise result["error"]  # type: ignore[misc]
+    return result["value"]  # type: ignore[return-value]

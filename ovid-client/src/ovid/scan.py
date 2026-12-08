@@ -197,11 +197,18 @@ def run_scan(
     drive: str | None = None,
     eject: bool = False,
     wizard: bool = False,
+    progress_cb: Callable[[str], None] | None = None,
 ) -> ScanOutcome:
     """Scan a disc source (folder, ISO, or optical drive), lookup, and submit on miss."""
+    def _emit(msg: str) -> None:
+        if progress_cb is not None:
+            progress_cb(msg)
+
     handle: MountHandle | None = None
     if source is None or drive is not None or is_block_device(source):
+        _emit("Detecting optical drive...")
         target_dev = select_drive(explicit_drive=drive or source, wait=wait)
+        _emit(f"Mounting {target_dev}...")
         handle = mount_device(target_dev)
         read_path = handle.read_path
     else:
@@ -209,12 +216,14 @@ def run_scan(
 
     success = False
     try:
+        _emit(f"Reading disc structure from {read_path}...")
         disc = _open_disc_for_scan(read_path)
         structure = normalize_disc_structure(disc, region_code=region)
         identity_set: DiscIdentitySet | None = getattr(disc, "_identity_set", None)
         primary_fp = identity_set.primary.fingerprint if identity_set is not None else structure.fingerprint
         web_base = os.environ.get("OVID_WEB_URL", DEFAULT_WEB_URL).rstrip("/")
 
+        _emit(f"Looking up fingerprint {primary_fp}...")
         existing = client.lookup(primary_fp)
         if existing is not None:
             success = True
@@ -264,6 +273,7 @@ def run_scan(
         if wizard:
             submitted = run_wizard(disc, client, region=region)
         elif label:
+            _emit(f"Submitting {primary_fp}...")
             submitted = client.submit(payload)
         else:
             register_payload: dict[str, Any] = {
@@ -274,6 +284,7 @@ def run_scan(
                 register_payload["fingerprint_aliases"] = payload["fingerprint_aliases"]
             if payload.get("disc_label"):
                 register_payload["disc_label"] = payload["disc_label"]
+            _emit(f"Registering {primary_fp}...")
             submitted = client.register(register_payload)
 
         success = True

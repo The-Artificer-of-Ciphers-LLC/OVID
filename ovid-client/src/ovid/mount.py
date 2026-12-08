@@ -46,11 +46,15 @@ def discover_drives() -> list[str]:
         cdrom = Path("/dev/cdrom")
         return [str(cdrom)] if cdrom.exists() else []
     if system == "Darwin":
-        proc = subprocess.run(
-            ["diskutil", "list", "-plist"],
-            capture_output=True,
-            text=False,
-        )
+        try:
+            proc = subprocess.run(
+                ["diskutil", "list", "-plist"],
+                capture_output=True,
+                text=False,
+                timeout=15,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise DriveBusyError("Timed out listing drives via diskutil (15s).") from exc
         if proc.returncode != 0:
             return []
         import plistlib
@@ -69,7 +73,15 @@ def discover_drives() -> list[str]:
 
 
 def _darwin_is_optical(dev_id: str) -> bool:
-    proc = subprocess.run(["diskutil", "info", dev_id], capture_output=True, text=True)
+    try:
+        proc = subprocess.run(
+            ["diskutil", "info", dev_id],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except subprocess.TimeoutExpired:
+        return False
     return "Optical" in proc.stdout or "DVD" in proc.stdout or "BD" in proc.stdout
 
 
@@ -98,11 +110,15 @@ def mount_device(device: str) -> MountHandle:
     """Mount an optical block device cleanly (list-argv only, no sudo mount)."""
     system = platform.system()
     if system == "Linux":
-        proc = subprocess.run(
-            ["udisksctl", "mount", "-b", device, "--no-user-interaction"],
-            capture_output=True,
-            text=True,
-        )
+        try:
+            proc = subprocess.run(
+                ["udisksctl", "mount", "-b", device, "--no-user-interaction"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise MountRefusedError(f"Timed out mounting {device} after 30s.") from exc
         if proc.returncode != 0:
             err = (proc.stderr or proc.stdout).strip()
             if "busy" in err.lower() or "already mounted" in err.lower():
@@ -122,11 +138,15 @@ def mount_device(device: str) -> MountHandle:
         raise UnreadableDiscError(f"Mounted {device} but could not parse mount point from udisksctl output.")
 
     if system == "Darwin":
-        proc = subprocess.run(
-            ["diskutil", "mount", "readOnly", device],
-            capture_output=True,
-            text=True,
-        )
+        try:
+            proc = subprocess.run(
+                ["diskutil", "mount", "readOnly", device],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise MountRefusedError(f"Timed out mounting {device} after 30s.") from exc
         if proc.returncode != 0:
             err = (proc.stderr or proc.stdout).strip()
             raise MountRefusedError(
@@ -137,7 +157,17 @@ def mount_device(device: str) -> MountHandle:
                 ),
             )
         # Check diskutil info for MountPoint
-        info = subprocess.run(["diskutil", "info", device], capture_output=True, text=True)
+        try:
+            info = subprocess.run(
+                ["diskutil", "info", device],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise UnreadableDiscError(
+                f"Timed out reading mount point for {device} on macOS after 15s."
+            ) from exc
         for line in info.stdout.splitlines():
             if "Mount Point:" in line:
                 mp = line.split("Mount Point:", 1)[1].strip()
@@ -152,13 +182,27 @@ def unmount_and_eject(handle: MountHandle, eject: bool = False) -> None:
     """Unmount (if mounted by us) and optionally eject the drive."""
     system = platform.system()
     if handle.mounted_by_us and handle.device:
-        if system == "Linux":
-            subprocess.run(["udisksctl", "unmount", "-b", handle.device, "--no-user-interaction"], capture_output=True)
-        elif system == "Darwin":
-            subprocess.run(["diskutil", "unmount", handle.device], capture_output=True)
+        try:
+            if system == "Linux":
+                subprocess.run(
+                    ["udisksctl", "unmount", "-b", handle.device, "--no-user-interaction"],
+                    capture_output=True,
+                    timeout=30,
+                )
+            elif system == "Darwin":
+                subprocess.run(
+                    ["diskutil", "unmount", handle.device],
+                    capture_output=True,
+                    timeout=30,
+                )
+        except subprocess.TimeoutExpired:
+            pass
 
     if eject and handle.device:
-        if system == "Linux":
-            subprocess.run(["eject", handle.device], capture_output=True)
-        elif system == "Darwin":
-            subprocess.run(["diskutil", "eject", handle.device], capture_output=True)
+        try:
+            if system == "Linux":
+                subprocess.run(["eject", handle.device], capture_output=True, timeout=30)
+            elif system == "Darwin":
+                subprocess.run(["diskutil", "eject", handle.device], capture_output=True, timeout=30)
+        except subprocess.TimeoutExpired:
+            pass

@@ -187,3 +187,34 @@ def test_batch_always_finishes_dedupes_and_exits_20_on_failure(tmp_path: Path) -
     assert data["submitted"] == 1
     assert data["deduped"] == 1
     assert data["failed"] == 1
+
+
+def test_scan_emits_progress_when_not_json(tmp_path: Path) -> None:
+    iso_path = make_test_iso(tmp_path)
+    runner = CliRunner()
+    mock_client = MagicMock()
+    mock_client.token = "tok"
+    mock_client.lookup.return_value = None
+    mock_client.register.return_value = {"status": "pending_identification", "fingerprint": "dvd1-x"}
+
+    with patch("ovid.client.OVIDClient", return_value=mock_client):
+        res = runner.invoke(main, ["scan", iso_path])
+
+    assert res.exit_code == 0, res.output
+    assert "Reading disc structure from" in res.output
+    assert "Looking up fingerprint" in res.output
+
+
+def test_mount_discover_drives_timeout_raises_drive_busy(monkeypatch) -> None:
+    import subprocess
+    from ovid import mount
+    from ovid.errors import DriveBusyError
+
+    monkeypatch.setattr(mount.platform, "system", lambda: "Darwin")
+
+    def _timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(cmd=args[0], timeout=15)
+
+    monkeypatch.setattr(mount.subprocess, "run", _timeout)
+    with pytest.raises(DriveBusyError):
+        mount.discover_drives()
