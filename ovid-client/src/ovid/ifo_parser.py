@@ -55,6 +55,7 @@ class VTSInfo:
     pgc_list: list[PGCInfo] = field(default_factory=list)
     audio_streams: list[AudioStream] = field(default_factory=list)
     subtitle_streams: list[SubtitleStream] = field(default_factory=list)
+    aspect_ratio: str | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ class VMGInfo:
     """Parsed content of VIDEO_TS.IFO (Video Manager)."""
     vts_count: int
     title_count: int
+    disc_side: int | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -115,6 +117,7 @@ def parse_vmg(data: bytes) -> VMGInfo:
     """Parse a VIDEO_TS.IFO (VMG) binary blob.
 
     Extracts:
+      - Disc side (offset 0x002A, 1 byte: 1 = Side A, 2 = Side B, else None)
       - VTS count (offset 0x3E, 2 bytes BE)
       - Title count from TT_SRPT table (sector offset at 0x00C4)
 
@@ -131,6 +134,8 @@ def parse_vmg(data: bytes) -> VMGInfo:
             f"Invalid VMG identifier: expected {_VMG_ID!r}, got {identifier!r}"
         )
 
+    raw_side = data[0x002A]
+    disc_side = raw_side if raw_side in (1, 2) else None
     vts_count = struct.unpack_from(">H", data, 0x3E)[0]
 
     # TT_SRPT sector offset lives at 0x00C4 (4 bytes BE).
@@ -140,10 +145,10 @@ def parse_vmg(data: bytes) -> VMGInfo:
     # The TT_SRPT header: first 2 bytes = number of title entries.
     if tt_srpt_offset + 2 > len(data):
         # Can't read TT_SRPT — return 0 titles as best-effort.
-        return VMGInfo(vts_count=vts_count, title_count=0)
+        return VMGInfo(vts_count=vts_count, title_count=0, disc_side=disc_side)
 
     title_count = struct.unpack_from(">H", data, tt_srpt_offset)[0]
-    return VMGInfo(vts_count=vts_count, title_count=title_count)
+    return VMGInfo(vts_count=vts_count, title_count=title_count, disc_side=disc_side)
 
 
 # ---------------------------------------------------------------------------
@@ -319,10 +324,51 @@ def _parse_pgci(data: bytes, pgci_offset: int) -> list[PGCInfo]:
     return pgcs
 
 
+def _parse_video_aspect_ratio(data: bytes) -> str | None:
+    """Parse VTS display aspect ratio from VTS_V_ATR at 0x0200 (2 bytes BE).
+
+    Bits 3-2 of byte 0x0200 encode display_aspect_ratio:
+        0 (0b00) -> "4:3"
+        3 (0b11) -> "16:9"
+        1, 2     -> reserved (None)
+
+    Returns None when the header is truncated or VTS_V_ATR is all-zero
+    (unpopulated synthetic header).
+    """
+    if len(data) < 0x0202:
+        return None
+    if struct.unpack_from(">H", data, 0x0200)[0] == 0:
+        return None
+    dar = (data[0x0200] >> 2) & 0x03
+    if dar == 0:
+        return "4:3"
+    if dar == 3:
+        return "16:9"
+    return None
+
+
+def main_feature_aspect_ratio(vts_list: list[VTSInfo]) -> str | None:
+    """Return the aspect ratio of the VTS containing the longest PGC.
+
+    Falls back to the first VTS with a known aspect ratio when PGCs are empty.
+    Ties break toward the lower-numbered VTS.
+    """
+    best_ratio: str | None = None
+    best_dur = -1
+    for vts in vts_list:
+        if vts.aspect_ratio is None:
+            continue
+        vts_max = max((p.duration_seconds for p in vts.pgc_list), default=0)
+        if vts_max > best_dur:
+            best_dur = vts_max
+            best_ratio = vts.aspect_ratio
+    return best_ratio
+
+
 def parse_vts(data: bytes) -> VTSInfo:
     """Parse a VTS_XX_0.IFO binary blob.
 
-    Extracts audio attributes, subtitle attributes, and PGC info (durations + chapters).
+    Extracts video aspect ratio, audio attributes, subtitle attributes, and PGC info.
 
     Raises ValueError on truncated or misidentified data.
     """
@@ -337,6 +383,7 @@ def parse_vts(data: bytes) -> VTSInfo:
             f"Invalid VTS identifier: expected {_VTS_ID!r}, got {identifier!r}"
         )
 
+    aspect_ratio = _parse_video_aspect_ratio(data)
     audio_streams = _parse_audio_streams(data)
     subtitle_streams = _parse_subtitle_streams(data)
 
@@ -350,4 +397,5 @@ def parse_vts(data: bytes) -> VTSInfo:
         pgc_list=pgc_list,
         audio_streams=audio_streams,
         subtitle_streams=subtitle_streams,
+        aspect_ratio=aspect_ratio,
     )

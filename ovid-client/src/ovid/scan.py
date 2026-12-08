@@ -105,6 +105,42 @@ def _open_disc_for_scan(source_path: str) -> Any:
         raise UnreadableDiscError(str(exc)) from exc
 
 
+def _dvd_side_and_aspect(disc: Any) -> tuple[int | None, str | None]:
+    """Safely extract (disc_side, main_feature_aspect_ratio) from a DVD Disc or mock."""
+    from ovid.ifo_parser import VMGInfo, main_feature_aspect_ratio
+
+    raw_vmg = getattr(disc, "_vmg", None)
+    disc_side = raw_vmg.disc_side if isinstance(raw_vmg, VMGInfo) else None
+    vts_list = getattr(disc, "_vts_list", None)
+    aspect = main_feature_aspect_ratio(vts_list) if isinstance(vts_list, list) else None
+    return disc_side, aspect
+
+
+def _format_dvd_side_aspect(disc_side: int | None, aspect_ratio: str | None) -> str | None:
+    """Format human-readable summary like 'Side B · Full Screen (4:3)'."""
+    parts: list[str] = []
+    if disc_side == 1:
+        parts.append("Side A")
+    elif disc_side == 2:
+        parts.append("Side B")
+    if aspect_ratio == "16:9":
+        parts.append("Widescreen (16:9)")
+    elif aspect_ratio == "4:3":
+        parts.append("Full Screen (4:3)")
+    return " · ".join(parts) if parts else None
+
+
+def _suggested_flipper_edition(disc_side: int | None, aspect_ratio: str | None) -> str:
+    """Pre-fill suggested edition name only when Side B (flipper disc) is detected."""
+    if disc_side != 2:
+        return ""
+    if aspect_ratio == "16:9":
+        return "Widescreen (Side B)"
+    if aspect_ratio == "4:3":
+        return "Full Screen (Side B)"
+    return "Side B"
+
+
 def _run_wizard_with_context(
     disc: Any,
     client: OVIDClient,
@@ -123,12 +159,19 @@ def _run_wizard_with_context(
     from ovid.bd_disc import BDDisc as _BDDisc
 
     is_bd = isinstance(disc, _BDDisc)
+    disc_side: int | None = None
+    aspect_ratio: str | None = None
     con.print(f"\n[bold]Disc fingerprint:[/bold] {disc.fingerprint}")
     if is_bd:
         fmt_label = "UHD" if disc.format_type == "uhd" else "Blu-ray"
         con.print(f"  Format: {fmt_label}  ·  Tier: {disc.tier}  ·  Playlists: {len(disc.playlists)}")
     else:
-        con.print(f"  VTS count: {disc.vts_count}  ·  Title count: {disc.title_count}")
+        disc_side, aspect_ratio = _dvd_side_and_aspect(disc)
+        hint = _format_dvd_side_aspect(disc_side, aspect_ratio)
+        summary = f"  VTS count: {disc.vts_count}  ·  Title count: {disc.title_count}"
+        if hint:
+            summary += f"  ·  {hint}"
+        con.print(summary)
 
     tmdb_id: int | None = None
     imdb_id = ""
@@ -147,7 +190,13 @@ def _run_wizard_with_context(
         title = Prompt.ask("\nMovie title")
         year = Prompt.ask("Release year")
 
-    edition_name = Prompt.ask("Edition name (blank for standard)", default="")
+    suggested_edition = "" if is_bd else _suggested_flipper_edition(disc_side, aspect_ratio)
+    if suggested_edition:
+        con.print(
+            "[dim]Flipper disc Side B detected — suggested edition pre-filled "
+            "(press Enter to accept).[/dim]"
+        )
+    edition_name = Prompt.ask("Edition name (blank for standard)", default=suggested_edition)
     disc_number = IntPrompt.ask("Disc number", default=1)
     total_discs = IntPrompt.ask("Total discs", default=1)
 
@@ -376,7 +425,9 @@ def run_multidisc_wizard_followup(
             structure = normalize_disc_structure(disc, region_code=region)
             identity_set: DiscIdentitySet | None = getattr(disc, "_identity_set", None)
             primary_fp = identity_set.primary.fingerprint if identity_set is not None else structure.fingerprint
-            con.print(f"Detected [bold]{primary_fp}[/bold] ({structure.format})")
+            hint = _format_dvd_side_aspect(structure.disc_side, structure.aspect_ratio)
+            fmt_detail = f"{structure.format} · {hint}" if hint else structure.format
+            con.print(f"Detected [bold]{primary_fp}[/bold] ({fmt_detail})")
 
             slot = _prompt_disc_slot(next_disc, total_discs, imported_slots, con)
             if slot == "skip":

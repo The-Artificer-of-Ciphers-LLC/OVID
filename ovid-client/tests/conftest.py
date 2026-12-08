@@ -29,11 +29,12 @@ def encode_bcd_time(hours: int, minutes: int, seconds: int, fps_flag: int = 3) -
     ])
 
 
-def make_vmg_ifo(vts_count: int, title_entries: int) -> bytes:
+def make_vmg_ifo(vts_count: int, title_entries: int, *, disc_side: int = 0) -> bytes:
     """Build a minimal VIDEO_TS.IFO (VMG) binary blob.
 
     Layout:
       0x0000: 12-byte identifier "DVDVIDEO-VMG"
+      0x002A: disc_side (1 byte: 1 = Side A, 2 = Side B, 0 = unspecified)
       0x003E: VTS count (2 bytes BE)
       0x00C4: TT_SRPT sector offset (4 bytes BE) — points to sector 1
       sector 1 (offset 2048): TT_SRPT header — first 2 bytes = title count
@@ -44,6 +45,9 @@ def make_vmg_ifo(vts_count: int, title_entries: int) -> bytes:
 
     # Identifier
     buf[0:12] = b"DVDVIDEO-VMG"
+
+    # Disc side at 0x002A
+    buf[0x002A] = disc_side & 0xFF
 
     # VTS count at 0x3E
     struct.pack_into(">H", buf, 0x3E, vts_count)
@@ -62,6 +66,8 @@ def make_vts_ifo(
     pgcs: list[tuple[int, int, int, int]] | None = None,
     audio_streams: list[tuple[int, str, int]] | None = None,
     subtitle_streams: list[str] | None = None,
+    *,
+    video_attr: int = 0x4300,
 ) -> bytes:
     """Build a minimal VTS_XX_0.IFO binary blob.
 
@@ -101,8 +107,8 @@ def make_vts_ifo(
     struct.pack_into(">I", buf, 0x00CC, pgci_sector)
 
     # --- Video + Audio attributes at 0x0200 (DVD-Video VTSI_MAT) ---
-    # 0x0200: VTS_V_ATR (non-zero MPEG-2 NTSC 16:9 so reading 0x0200 as count fails loudly)
-    struct.pack_into(">H", buf, 0x0200, 0x4300)
+    # 0x0200: VTS_V_ATR (default 0x4300: MPEG-2 NTSC 4:3 permitted_df=3, non-zero so reading 0x0200 as count fails loudly)
+    struct.pack_into(">H", buf, 0x0200, video_attr)
     # 0x0202: VTS_AST_NBR (audio stream count)
     struct.pack_into(">H", buf, 0x0202, len(audio_streams))
     for i, (coding_mode, lang, channels) in enumerate(audio_streams):

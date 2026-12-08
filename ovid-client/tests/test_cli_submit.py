@@ -589,3 +589,83 @@ class TestBdmtPayload:
         payload = mock_client.submit.call_args[0][0]
         assert payload["region_code"] == "B"
         assert "disc_label" not in payload  # silent skip (D-08)
+
+
+class TestDVDSideAndAspectWizard:
+    @patch("ovid.client.OVIDClient")
+    @patch("ovid.tmdb.get_movie", return_value=TMDB_MOVIE_DETAILS)
+    @patch("ovid.tmdb.search_movies", return_value=TMDB_SEARCH_RESULTS)
+    @patch("ovid.disc.Disc.from_path")
+    def test_side_a_widescreen_displays_hint_and_keeps_blank_edition(
+        self,
+        mock_from_path: MagicMock,
+        mock_search: MagicMock,
+        mock_get_movie: MagicMock,
+        mock_client_cls: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setenv("TMDB_API_KEY", "fake-key")
+        disc = _make_disc()
+        disc._vmg = VMGInfo(vts_count=2, title_count=3, disc_side=1)
+        disc._vts_list[0] = VTSInfo(
+            pgc_list=disc._vts_list[0].pgc_list,
+            audio_streams=disc._vts_list[0].audio_streams,
+            subtitle_streams=disc._vts_list[0].subtitle_streams,
+            aspect_ratio="16:9",
+        )
+        mock_from_path.return_value = disc
+
+        mock_client = MagicMock()
+        mock_client.submit.return_value = {"status": "pending"}
+        mock_client_cls.return_value = mock_client
+
+        runner = CliRunner()
+        result = runner.invoke(
+            main,
+            ["submit", "/dev/dvd", "--token", "tok123"],
+            input="The Matrix\n1\n\n1\n1\nN\n",
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "Side A · Widescreen (16:9)" in result.output
+        payload = mock_client.submit.call_args[0][0]
+        assert "edition_name" not in payload or payload.get("edition_name") is None
+
+    @patch("ovid.client.OVIDClient")
+    @patch("ovid.tmdb.get_movie", return_value=TMDB_MOVIE_DETAILS)
+    @patch("ovid.tmdb.search_movies", return_value=TMDB_SEARCH_RESULTS)
+    @patch("ovid.disc.Disc.from_path")
+    def test_side_b_fullscreen_prefills_flipper_edition(
+        self,
+        mock_from_path: MagicMock,
+        mock_search: MagicMock,
+        mock_get_movie: MagicMock,
+        mock_client_cls: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setenv("TMDB_API_KEY", "fake-key")
+        disc = _make_disc()
+        disc._vmg = VMGInfo(vts_count=2, title_count=3, disc_side=2)
+        disc._vts_list[0] = VTSInfo(
+            pgc_list=disc._vts_list[0].pgc_list,
+            audio_streams=disc._vts_list[0].audio_streams,
+            subtitle_streams=disc._vts_list[0].subtitle_streams,
+            aspect_ratio="4:3",
+        )
+        mock_from_path.return_value = disc
+
+        mock_client = MagicMock()
+        mock_client.submit.return_value = {"status": "pending"}
+        mock_client_cls.return_value = mock_client
+
+        runner = CliRunner()
+        result = runner.invoke(
+            main,
+            ["submit", "/dev/dvd", "--token", "tok123"],
+            input="The Matrix\n1\n\n1\n1\nN\n",
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "Side B · Full Screen (4:3)" in result.output
+        payload = mock_client.submit.call_args[0][0]
+        assert payload["edition_name"] == "Full Screen (Side B)"

@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ovid.disc_identity import DiscIdentitySet
+from ovid.ifo_parser import VMGInfo, main_feature_aspect_ratio
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,8 @@ class NormalizedDiscStructure:
     # Region code the bdmt variant was selected with (IN-02); maps to the
     # API's Disc.region_code column. None when no --region was given.
     region_code: str | None = None
+    disc_side: int | None = None
+    aspect_ratio: str | None = None
 
 
 def normalize_disc_structure(
@@ -129,7 +132,7 @@ def normalize_dvd_disc(disc: Any) -> NormalizedDiscStructure:
             title_index += 1
             first_title = False
 
-        vts_list.append({
+        vts_entry: dict[str, Any] = {
             "pgcs": pgcs,
             "audio_streams": [
                 {
@@ -143,7 +146,14 @@ def normalize_dvd_disc(disc: Any) -> NormalizedDiscStructure:
                 {"language": track.language_code}
                 for track in subtitle_tracks
             ],
-        })
+        }
+        if vts.aspect_ratio is not None:
+            vts_entry["aspect_ratio"] = vts.aspect_ratio
+        vts_list.append(vts_entry)
+
+    raw_vmg = getattr(disc, "_vmg", None)
+    disc_side = raw_vmg.disc_side if isinstance(raw_vmg, VMGInfo) else None
+    aspect_ratio = main_feature_aspect_ratio(disc._vts_list)
 
     return NormalizedDiscStructure(
         fingerprint=disc.fingerprint,
@@ -155,6 +165,8 @@ def normalize_dvd_disc(disc: Any) -> NormalizedDiscStructure:
             "title_count": disc.title_count,
             "vts": vts_list,
         },
+        disc_side=disc_side,
+        aspect_ratio=aspect_ratio,
     )
 
 
@@ -326,6 +338,10 @@ def to_fingerprint_json(
         result["disc_label"] = structure.disc_label
     if structure.region_code is not None:
         result["region_code"] = structure.region_code
+    if structure.disc_side is not None:
+        result["disc_side"] = structure.disc_side
+    if structure.aspect_ratio is not None:
+        result["aspect_ratio"] = structure.aspect_ratio
     if fingerprint_aliases:
         result["fingerprint_aliases"] = fingerprint_aliases
     if structure.tier is not None:
