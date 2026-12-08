@@ -13,6 +13,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 import pytest
@@ -208,7 +209,10 @@ class TestSnapshotContract:
             "snapshot_sha256",
             "snapshot_generated_at",
         }
-        assert state["snapshot_url"].startswith("https://snap.example.com")
+        parsed_snap = urlparse(state["snapshot_url"])
+        assert parsed_snap.scheme == "https"
+        assert parsed_snap.netloc == "snap.example.com"
+        assert state["snapshot_url"].startswith("https://snap.example.com/")
         for key, value in state.items():
             assert len(value) < 255, key
         assert metadata == state

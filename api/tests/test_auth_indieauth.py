@@ -98,6 +98,11 @@ _DISCOVERY_HTML_PARTIAL = """
 
 
 class TestDiscoverEndpoints:
+    @pytest.fixture(autouse=True)
+    def _mock_public_ip(self):
+        with patch("app.auth.indieauth.resolve_public_ip", return_value="93.184.216.34"):
+            yield
+
     @pytest.mark.anyio
     async def test_discovers_from_html_link_rels(self):
         """Parses authorization_endpoint and token_endpoint from HTML."""
@@ -117,6 +122,39 @@ class TestDiscoverEndpoints:
 
         assert endpoints["authorization_endpoint"] == "https://auth.example.com/auth"
         assert endpoints["token_endpoint"] == "https://auth.example.com/token"
+
+
+class TestDiscoverEndpointsSSRF:
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "blocked_ip",
+        ["127.0.0.1", "169.254.169.254", "10.0.0.1", "::1"],
+    )
+    async def test_rejects_private_and_metadata_ips(self, blocked_ip: str):
+        with patch(
+            "app.auth.indieauth.socket.getaddrinfo",
+            return_value=[(2, 1, 6, "", (blocked_ip, 0))],
+        ):
+            with pytest.raises(DiscoveryError, match="private or restricted"):
+                await discover_endpoints("https://example.com/")
+
+    @pytest.mark.anyio
+    async def test_rejects_redirect_to_metadata_ip(self):
+        redirect_resp = MagicMock()
+        redirect_resp.status_code = 302
+        redirect_resp.headers = {"location": "http://169.254.169.254/latest/meta-data/"}
+
+        mock_client = MagicMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+        mock_client.get = AsyncMock(return_value=redirect_resp)
+
+        with patch(
+            "app.auth.indieauth.socket.getaddrinfo",
+            return_value=[(2, 1, 6, "", ("93.184.216.34", 0))],
+        ), patch("app.auth.indieauth.httpx.AsyncClient", return_value=mock_client):
+            with pytest.raises(DiscoveryError, match="https"):
+                await discover_endpoints("https://example.com/")
 
     @pytest.mark.anyio
     async def test_no_endpoints_raises(self):
@@ -200,6 +238,39 @@ class TestDiscoverEndpoints:
 
         assert endpoints["authorization_endpoint"] == "https://auth.example.com/auth"
         assert endpoints["token_endpoint"] == "https://auth.example.com/token"
+
+
+class TestDiscoverEndpointsSSRF:
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "blocked_ip",
+        ["127.0.0.1", "169.254.169.254", "10.0.0.1", "::1"],
+    )
+    async def test_rejects_private_and_metadata_ips(self, blocked_ip: str):
+        with patch(
+            "app.auth.indieauth.socket.getaddrinfo",
+            return_value=[(2, 1, 6, "", (blocked_ip, 0))],
+        ):
+            with pytest.raises(DiscoveryError, match="private or restricted"):
+                await discover_endpoints("https://example.com/")
+
+    @pytest.mark.anyio
+    async def test_rejects_redirect_to_metadata_ip(self):
+        redirect_resp = MagicMock()
+        redirect_resp.status_code = 302
+        redirect_resp.headers = {"location": "http://169.254.169.254/latest/meta-data/"}
+
+        mock_client = MagicMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+        mock_client.get = AsyncMock(return_value=redirect_resp)
+
+        with patch(
+            "app.auth.indieauth.socket.getaddrinfo",
+            return_value=[(2, 1, 6, "", ("93.184.216.34", 0))],
+        ), patch("app.auth.indieauth.httpx.AsyncClient", return_value=mock_client):
+            with pytest.raises(DiscoveryError, match="https"):
+                await discover_endpoints("https://example.com/")
 
 
 # ---------------------------------------------------------------------------
