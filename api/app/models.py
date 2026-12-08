@@ -558,9 +558,6 @@ class AuthCode(Base):
     )
 
 
-# ---------------------------------------------------------------------------
-# oauth_states — DB-backed OAuth state for cross-site POST callbacks (G-07-3)
-# ---------------------------------------------------------------------------
 class OAuthState(Base):
     __tablename__ = "oauth_states"
 
@@ -578,3 +575,10 @@ class OAuthState(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow
     )
+
+
+class StatsCounter(Base):
+    __tablename__ = "stats_counters"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)

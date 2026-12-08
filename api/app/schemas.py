@@ -462,3 +462,22 @@ class ErrorResponse(BaseModel):
     request_id: str
     error: str
     message: str
+
+
+class StatsResponse(BaseModel):
+    request_id: str
+    movies_count: int
+    tv_shows_count: int
+    specials_count: int
+    total_discs: int
+    total_sets: int
+    total_titles: int
+    total_tracks: int
+    total_chapters: int
+    total_edits: int
+    total_lookups: int
+    disc_lookups: int
+    disc_lookup_hits: int
+    upc_lookups: int
+    discs_by_format: dict[str, int]
+    discs_by_status: dict[str, int]

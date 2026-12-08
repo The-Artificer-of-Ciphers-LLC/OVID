@@ -548,3 +548,30 @@ export function patchSet(
     body: JSON.stringify(data),
   });
 }
+
+// ---------------------------------------------------------------------------
+// Public aggregate stats
+// ---------------------------------------------------------------------------
+
+export interface StatsResponse {
+  request_id: string;
+  movies_count: number;
+  tv_shows_count: number;
+  specials_count: number;
+  total_discs: number;
+  total_sets: number;
+  total_titles: number;
+  total_tracks: number;
+  total_chapters: number;
+  total_edits: number;
+  total_lookups: number;
+  disc_lookups: number;
+  disc_lookup_hits: number;
+  upc_lookups: number;
+  discs_by_format: Record<string, number>;
+  discs_by_status: Record<string, number>;
+}
+
+export function getStats(): Promise<StatsResponse> {
+  return apiFetch<StatsResponse>("/v1/stats");
+}
