@@ -22,7 +22,14 @@ from ovid.errors import (
     UnreadableDiscError,
     error_envelope,
 )
-from ovid.mount import MountHandle, is_block_device, mount_device, select_drive, unmount_and_eject
+from ovid.mount import (
+    MountHandle,
+    eject_device,
+    is_block_device,
+    mount_device,
+    select_drive,
+    unmount_and_eject,
+)
 from ovid.submission import ContributorMetadata, build_submit_payload
 
 
@@ -35,6 +42,7 @@ class ScanOutcome:
     payload: dict[str, Any] | None = None
     submitted: dict[str, Any] | None = None
     url: str | None = None
+    set_outcomes: list[ScanOutcome] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -51,7 +59,17 @@ class ScanOutcome:
             out["payload"] = self.payload
         if self.submitted is not None:
             out["submitted"] = self.submitted
+        if self.set_outcomes is not None:
+            out["discs"] = [o.to_dict() for o in self.set_outcomes]
         return out
+
+
+@dataclass(frozen=True)
+class WizardSessionContext:
+    """Shared metadata and set linkage carried across a sequential multi-disc import."""
+
+    metadata: ContributorMetadata
+    disc_set_id: str | None = None
 
 
 def _open_disc_for_scan(source_path: str) -> Any:
@@ -87,14 +105,14 @@ def _open_disc_for_scan(source_path: str) -> Any:
         raise UnreadableDiscError(str(exc)) from exc
 
 
-def run_wizard(
+def _run_wizard_with_context(
     disc: Any,
     client: OVIDClient,
     *,
     region: str | None = None,
     console: Any | None = None,
-) -> dict[str, Any]:
-    """Interactive TMDB + edition + disc-set submission wizard shared by `submit` and `scan --wizard`."""
+) -> tuple[dict[str, Any], WizardSessionContext]:
+    """Interactive TMDB + edition + disc-set submission wizard returning (submitted, context)."""
     from rich.console import Console
     from rich.prompt import IntPrompt, Prompt
 
@@ -182,23 +200,282 @@ def run_wizard(
             year_int = None
 
     identity_set = _disc_identity_set(disc)
+    metadata = ContributorMetadata(
+        title=title,
+        year=year_int,
+        tmdb_id=tmdb_id,
+        imdb_id=imdb_id,
+        edition_name=edition_name or None,
+        disc_number=disc_number,
+        total_discs=total_discs,
+    )
     payload = build_submit_payload(
         normalize_disc_structure(disc, region_code=region),
-        ContributorMetadata(
-            title=title,
-            year=year_int,
-            tmdb_id=tmdb_id,
-            imdb_id=imdb_id,
-            edition_name=edition_name or None,
-            disc_number=disc_number,
-            total_discs=total_discs,
-        ),
+        metadata,
         identity_set,
     )
     if disc_set_id:
         payload["disc_set_id"] = disc_set_id
 
-    return client.submit(payload)
+    return client.submit(payload), WizardSessionContext(metadata=metadata, disc_set_id=disc_set_id)
+
+
+def run_wizard(
+    disc: Any,
+    client: OVIDClient,
+    *,
+    region: str | None = None,
+    console: Any | None = None,
+) -> dict[str, Any]:
+    """Interactive TMDB + edition + disc-set submission wizard shared by `submit` and `scan --wizard`."""
+    submitted, _ = _run_wizard_with_context(disc, client, region=region, console=console)
+    return submitted
+
+
+def _prompt_disc_slot(
+    expected_disc: int,
+    total_discs: int,
+    imported_slots: set[int],
+    console: Any,
+) -> int | str:
+    """Confirm the expected disc number or let the user override, skip, or stop."""
+    while True:
+        answer = click.prompt(
+            f"Is this Disc {expected_disc}? [y/n/# to change]",
+            default="y",
+        ).strip().lower()
+
+        if answer in ("y", "yes", ""):
+            return expected_disc
+        if answer in ("s", "skip"):
+            return "skip"
+        if answer in ("q", "quit"):
+            return "stop"
+        if answer.isdigit():
+            chosen = int(answer)
+            if 1 <= chosen <= total_discs and chosen not in imported_slots:
+                return chosen
+            console.print(
+                f"[yellow]Choose an unimported disc number between 1 and {total_discs}.[/yellow]"
+            )
+            continue
+        if answer in ("n", "no"):
+            while True:
+                choice = click.prompt(
+                    f"Enter disc number (1-{total_discs}), 's' to skip this disc, or 'q' to stop",
+                    default="s",
+                ).strip().lower()
+                if choice in ("s", "skip"):
+                    return "skip"
+                if choice in ("q", "quit"):
+                    return "stop"
+                if choice.isdigit():
+                    chosen = int(choice)
+                    if 1 <= chosen <= total_discs and chosen not in imported_slots:
+                        return chosen
+                console.print(
+                    f"[yellow]Enter an unimported disc number (1-{total_discs}), 's', or 'q'.[/yellow]"
+                )
+            continue
+
+        console.print("[yellow]Please enter 'y', 'n', a disc number, 's' to skip, or 'q' to stop.[/yellow]")
+
+
+def run_multidisc_wizard_followup(
+    first_outcome: ScanOutcome,
+    ctx: WizardSessionContext,
+    client: OVIDClient,
+    *,
+    first_handle: MountHandle | None,
+    drive: str | None = None,
+    region: str | None = None,
+    eject: bool = False,
+    progress_cb: Callable[[str], None] | None = None,
+    console: Any | None = None,
+) -> list[ScanOutcome]:
+    """Eject and sequentially import remaining discs in a multi-disc set."""
+    from rich.console import Console
+
+    con = console or Console()
+    web_base = os.environ.get("OVID_WEB_URL", DEFAULT_WEB_URL).rstrip("/")
+
+    def _emit(msg: str) -> None:
+        if progress_cb is not None:
+            progress_cb(msg)
+
+    disc_set_id = ctx.disc_set_id
+    if not disc_set_id:
+        looked = client.lookup(first_outcome.fingerprint)
+        if looked and isinstance(looked.get("disc_set"), dict):
+            disc_set_id = looked["disc_set"].get("id")
+
+    total_discs = ctx.metadata.total_discs
+    imported_slots: set[int] = {ctx.metadata.disc_number}
+    outcomes: list[ScanOutcome] = [first_outcome]
+
+    con.print(
+        f"[green]✓[/green] Submitted {first_outcome.fingerprint} ({first_outcome.format}) "
+        f"— {len(imported_slots)} of {total_discs} imported"
+    )
+    if first_outcome.url:
+        con.print(f"Entry: {first_outcome.url}")
+    if disc_set_id:
+        con.print(f"Set: {web_base}/set/{disc_set_id}")
+
+    if first_handle is not None:
+        unmount_and_eject(first_handle, eject=True)
+    else:
+        eject_device(drive)
+
+    while len(imported_slots) < total_discs:
+        next_disc = min(n for n in range(1, total_discs + 1) if n not in imported_slots)
+        con.print(
+            f"\n[bold]{len(imported_slots)} of {total_discs} imported[/bold] "
+            f"— insert next disc in sequence (Disc {next_disc})."
+        )
+        ready = click.prompt(
+            "Press Enter when the next disc is inserted (or 'q' to finish)",
+            default="",
+            show_default=False,
+        ).strip().lower()
+        if ready in ("q", "quit", "n", "no"):
+            break
+
+        next_handle: MountHandle | None = None
+        target_dev: str | None = drive
+        try:
+            _emit("Detecting optical drive...")
+            target_dev = select_drive(explicit_drive=drive, wait=True)
+            _emit(f"Mounting {target_dev}...")
+            next_handle = mount_device(target_dev)
+            _emit(f"Reading disc structure from {next_handle.read_path}...")
+            disc = _open_disc_for_scan(next_handle.read_path)
+        except ScanError as exc:
+            con.print(f"[red]{exc.message}[/red]")
+            if exc.fix:
+                con.print(f"[dim]Fix: {exc.fix}[/dim]")
+            action = click.prompt(
+                "Retry, skip this disc, or stop? [r/s/q]",
+                default="s",
+            ).strip().lower()
+            if action in ("q", "quit"):
+                if next_handle is not None:
+                    unmount_and_eject(next_handle, eject=eject)
+                break
+            if action in ("r", "retry"):
+                if next_handle is not None:
+                    unmount_and_eject(next_handle, eject=False)
+                continue
+            if next_handle is not None:
+                unmount_and_eject(next_handle, eject=True)
+            else:
+                eject_device(target_dev or drive)
+            continue
+
+        try:
+            structure = normalize_disc_structure(disc, region_code=region)
+            identity_set: DiscIdentitySet | None = getattr(disc, "_identity_set", None)
+            primary_fp = identity_set.primary.fingerprint if identity_set is not None else structure.fingerprint
+            con.print(f"Detected [bold]{primary_fp}[/bold] ({structure.format})")
+
+            slot = _prompt_disc_slot(next_disc, total_discs, imported_slots, con)
+            if slot == "skip":
+                unmount_and_eject(next_handle, eject=True)
+                next_handle = None
+                continue
+            if slot == "stop":
+                unmount_and_eject(next_handle, eject=eject)
+                next_handle = None
+                break
+
+            slot_num = int(slot)
+            _emit(f"Looking up fingerprint {primary_fp}...")
+            existing = client.lookup(primary_fp)
+            if existing is not None:
+                existing_set_id = (existing.get("disc_set") or {}).get("id")
+                if disc_set_id and existing_set_id != disc_set_id:
+                    client.patch_set(
+                        disc_set_id,
+                        add_disc_fingerprint=primary_fp,
+                        disc_number=slot_num,
+                    )
+                    con.print(
+                        f"[green]✓[/green] Linked existing disc {primary_fp} ({structure.format}) as Disc {slot_num}"
+                    )
+                else:
+                    con.print(f"[cyan]Already in OVID:[/cyan] {primary_fp} ({structure.format})")
+                imported_slots.add(slot_num)
+                outcomes.append(
+                    ScanOutcome(
+                        status="known",
+                        fingerprint=primary_fp,
+                        format=structure.format,
+                        disc=existing,
+                        url=f"{web_base}/disc/{primary_fp}",
+                    )
+                )
+            else:
+                payload = build_submit_payload(
+                    structure,
+                    ContributorMetadata(
+                        title=ctx.metadata.title,
+                        year=ctx.metadata.year,
+                        tmdb_id=ctx.metadata.tmdb_id,
+                        imdb_id=ctx.metadata.imdb_id,
+                        edition_name=ctx.metadata.edition_name,
+                        disc_number=slot_num,
+                        total_discs=total_discs,
+                        content_type=ctx.metadata.content_type,
+                    ),
+                    identity_set,
+                )
+                if disc_set_id:
+                    payload["disc_set_id"] = disc_set_id
+
+                try:
+                    _emit(f"Submitting {primary_fp}...")
+                    submitted = client.submit(payload)
+                except click.ClickException as exc:
+                    con.print(f"[red]{exc.message}[/red]")
+                    if click.confirm("Continue with remaining discs?", default=True):
+                        unmount_and_eject(next_handle, eject=True)
+                        next_handle = None
+                        continue
+                    unmount_and_eject(next_handle, eject=eject)
+                    next_handle = None
+                    break
+
+                imported_slots.add(slot_num)
+                disc_url = f"{web_base}/disc/{primary_fp}"
+                outcomes.append(
+                    ScanOutcome(
+                        status="miss_submitted",
+                        fingerprint=primary_fp,
+                        format=structure.format,
+                        payload=payload,
+                        submitted=submitted,
+                        url=disc_url,
+                    )
+                )
+                con.print(
+                    f"[green]✓[/green] Submitted {primary_fp} ({structure.format}) "
+                    f"— {len(imported_slots)} of {total_discs} imported"
+                )
+                con.print(f"Entry: {disc_url}")
+
+            more_remaining = len(imported_slots) < total_discs
+            unmount_and_eject(next_handle, eject=(more_remaining or eject))
+            next_handle = None
+        finally:
+            if next_handle is not None:
+                unmount_and_eject(next_handle, eject=False)
+
+    con.print(
+        f"\n[bold]Multi-disc import complete:[/bold] {len(imported_slots)} of {total_discs} discs imported."
+    )
+    if disc_set_id:
+        con.print(f"Set: {web_base}/set/{disc_set_id}")
+    return outcomes
 
 
 def run_scan(
@@ -284,8 +561,9 @@ def run_scan(
                 payload=payload,
             )
 
+        wizard_ctx: WizardSessionContext | None = None
         if wizard:
-            submitted = run_wizard(disc, client, region=region)
+            submitted, wizard_ctx = _run_wizard_with_context(disc, client, region=region)
         elif label:
             _emit(f"Submitting {primary_fp}...")
             submitted = client.submit(payload)
@@ -301,8 +579,7 @@ def run_scan(
             _emit(f"Registering {primary_fp}...")
             submitted = client.register(register_payload)
 
-        success = True
-        return ScanOutcome(
+        first_outcome = ScanOutcome(
             status="miss_submitted",
             fingerprint=primary_fp,
             format=structure.format,
@@ -310,6 +587,32 @@ def run_scan(
             submitted=submitted,
             url=f"{web_base}/disc/{primary_fp}",
         )
+        if wizard and wizard_ctx is not None and wizard_ctx.metadata.total_discs > 1 and handle is not None:
+            first_handle = handle
+            handle = None
+            outcomes = run_multidisc_wizard_followup(
+                first_outcome,
+                wizard_ctx,
+                client,
+                first_handle=first_handle,
+                drive=drive,
+                region=region,
+                eject=eject,
+                progress_cb=progress_cb,
+            )
+            success = True
+            return ScanOutcome(
+                status="miss_submitted",
+                fingerprint=primary_fp,
+                format=structure.format,
+                payload=payload,
+                submitted=submitted,
+                url=first_outcome.url,
+                set_outcomes=outcomes,
+            )
+
+        success = True
+        return first_outcome
     finally:
         # D-10 cleanup policy: unmount/eject only on success; leave mount on failure for debugging
         if handle is not None and success:

@@ -74,6 +74,16 @@ Scans an optical drive, ISO image, or `VIDEO_TS`/`BDMV` folder; looks up the fin
 
 In auto mode (without `--wizard`), if the disc has a non-empty volume label it submits to `POST /v1/disc` with that provisional title; otherwise it registers the fingerprint-only record via `POST /v1/disc/register` (`pending_identification`).
 
+When scanning an optical drive with `--wizard` and `Total discs > 1`, `ovid` automatically ejects after each disc, prompts to insert the next disc in sequence, and confirms `Is this Disc X? [y/n/# to change]` so multi-disc sets (including Blu-ray + DVD combo packs) can be imported in one session.
+
+### `ovid eject`
+
+Ejects the optical disc from the drive (uses `diskutil eject` / `drutil eject` on macOS, or `eject` on Linux).
+
+| Option | Default | Description |
+|---|---|---|
+| `--drive` | auto | Explicit optical drive device path |
+
 ### `ovid fingerprint PATH`
 
 Computes the deterministic fingerprint (`dvdread1-*` primary when `libdvdread` is available with `dvd1-*` alias; `bd2-*`/`uhd2-*` primary with `bd1-aacs-*`/`uhd1-aacs-*` alias).

@@ -337,3 +337,136 @@ def test_macos_udf_mount_refused_keeps_bluray_hint(monkeypatch) -> None:
         mount.mount_device("/dev/disk20")
 
     assert "UDF 2.50" in exc_info.value.fix
+
+
+def test_multidisc_wizard_followup_imports_second_disc(tmp_path: Path, monkeypatch) -> None:
+    from io import StringIO
+    from rich.console import Console
+    from ovid.cli import _open_disc
+    from ovid.mount import MountHandle
+    from ovid.scan import ScanOutcome, WizardSessionContext, run_multidisc_wizard_followup
+    from ovid.submission import ContributorMetadata
+
+    iso2 = make_test_iso(tmp_path, "disc2.iso")
+    disc2 = _open_disc(iso2)
+    mock_client = MagicMock()
+    mock_client.lookup.side_effect = [
+        {"fingerprint": "bd2-disc1", "disc_set": {"id": "set-uuid-99"}},
+        None,
+    ]
+    mock_client.submit.return_value = {"status": "unverified", "fingerprint": disc2.fingerprint}
+
+    first_outcome = ScanOutcome(
+        status="miss_submitted",
+        fingerprint="bd2-disc1",
+        format="Blu-ray",
+        url="https://oviddb.org/disc/bd2-disc1",
+    )
+    ctx = WizardSessionContext(
+        metadata=ContributorMetadata(
+            title="Alice in Wonderland",
+            year=2010,
+            tmdb_id=12155,
+            imdb_id="tt1014759",
+            edition_name="Blu-Ray + DVD",
+            disc_number=1,
+            total_discs=2,
+        ),
+        disc_set_id=None,
+    )
+    first_handle = MountHandle(read_path="/Volumes/DISC1", mounted_by_us=True, mount_point="/Volumes/DISC1", device="/dev/disk20")
+    second_handle = MountHandle(read_path=iso2, mounted_by_us=True, mount_point=iso2, device="/dev/disk20")
+
+    unmount_calls: list[bool] = []
+    monkeypatch.setattr("ovid.scan.unmount_and_eject", lambda h, eject=False: unmount_calls.append(eject))
+    monkeypatch.setattr("ovid.scan.select_drive", lambda **kwargs: "/dev/disk20")
+    monkeypatch.setattr("ovid.scan.mount_device", lambda dev: second_handle)
+    monkeypatch.setattr("ovid.scan._open_disc_for_scan", lambda p: disc2)
+
+    prompts = iter(["", "y"])
+    monkeypatch.setattr("click.prompt", lambda *args, **kwargs: next(prompts))
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False)
+    outcomes = run_multidisc_wizard_followup(
+        first_outcome,
+        ctx,
+        mock_client,
+        first_handle=first_handle,
+        drive="/dev/disk20",
+        console=con,
+    )
+
+    assert len(outcomes) == 2
+    assert unmount_calls[0] is True  # ejected after Disc 1
+    submitted_payload = mock_client.submit.call_args[0][0]
+    assert submitted_payload["disc_number"] == 2
+    assert submitted_payload["total_discs"] == 2
+    assert submitted_payload["disc_set_id"] == "set-uuid-99"
+    text = buf.getvalue()
+    assert "1 of 2 imported" in text
+    assert "2 of 2 discs imported" in text
+
+
+def test_multidisc_prompt_slot_allows_number_override() -> None:
+    from io import StringIO
+    from rich.console import Console
+    from ovid.scan import _prompt_disc_slot
+
+    with patch("click.prompt", return_value="3"):
+        slot = _prompt_disc_slot(2, 3, {1}, Console(file=StringIO(), force_terminal=False))
+    assert slot == 3
+
+
+def test_multidisc_wizard_followup_skips_unreadable_disc_and_ejects(monkeypatch) -> None:
+    from io import StringIO
+    from rich.console import Console
+    from ovid.errors import MountRefusedError
+    from ovid.mount import MountHandle
+    from ovid.scan import ScanOutcome, WizardSessionContext, run_multidisc_wizard_followup
+    from ovid.submission import ContributorMetadata
+
+    mock_client = MagicMock()
+    first_outcome = ScanOutcome(status="miss_submitted", fingerprint="bd2-disc1", format="Blu-ray")
+    ctx = WizardSessionContext(
+        metadata=ContributorMetadata(
+            title="Alice",
+            year=2010,
+            tmdb_id=None,
+            imdb_id="",
+            edition_name=None,
+            disc_number=1,
+            total_discs=2,
+        ),
+        disc_set_id="set-1",
+    )
+    first_handle = MountHandle(read_path="/Volumes/DISC1", mounted_by_us=True, mount_point="/Volumes/DISC1", device="/dev/disk20")
+
+    ejected: list[str | None] = []
+    monkeypatch.setattr("ovid.scan.unmount_and_eject", lambda h, eject=False: ejected.append(h.device if eject else None))
+    monkeypatch.setattr("ovid.scan.eject_device", lambda dev=None: (ejected.append(dev), True)[1])
+    monkeypatch.setattr("ovid.scan.select_drive", lambda **kwargs: "/dev/disk20")
+    monkeypatch.setattr("ovid.scan.mount_device", MagicMock(side_effect=MountRefusedError("partitioned", fix="hybrid/data")))
+
+    prompts = iter(["", "s", "q"])
+    monkeypatch.setattr("click.prompt", lambda *args, **kwargs: next(prompts))
+
+    outcomes = run_multidisc_wizard_followup(
+        first_outcome,
+        ctx,
+        mock_client,
+        first_handle=first_handle,
+        console=Console(file=StringIO(), force_terminal=False),
+    )
+
+    assert len(outcomes) == 1
+    assert ejected == ["/dev/disk20", "/dev/disk20"]
+
+
+def test_cli_eject_command(monkeypatch) -> None:
+    runner = CliRunner()
+    with patch("ovid.mount.eject_device", return_value=True) as mock_eject:
+        res = runner.invoke(main, ["eject", "--drive", "/dev/disk20"])
+    assert res.exit_code == 0
+    assert "Ejected optical drive." in res.output
+    mock_eject.assert_called_once_with("/dev/disk20")
