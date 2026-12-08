@@ -200,6 +200,7 @@ def scan(
             drive=drive,
             eject=eject,
             wizard=wizard,
+            progress_cb=(None if output_json else (lambda msg: click.echo(msg, err=True))),
         )
     except ScanError as exc:
         if output_json:
@@ -368,15 +369,22 @@ def _tmdb_search_flow(
     from rich.prompt import IntPrompt, Prompt
     from rich.table import Table
 
-    if not os.environ.get("TMDB_API_KEY"):
+    from ovid.tmdb import TMDBAuthError, has_tmdb_credentials
+
+    if not has_tmdb_credentials():
         console.print(
-            "\n[yellow]TMDB_API_KEY not set — entering title manually.[/yellow]"
+            "\n[yellow]TMDB_ACCESS_TOKEN / TMDB_API_KEY not set — entering title manually.[/yellow]"
         )
         return None
 
     while True:
         query = Prompt.ask("\nSearch TMDB for movie title")
-        results = search_fn(query)
+        try:
+            results = search_fn(query)
+        except TMDBAuthError as exc:
+            console.print(f"[red]{exc}[/red]")
+            console.print("[yellow]Falling back to manual title entry.[/yellow]")
+            return None
 
         if not results:
             console.print("[yellow]No results found.[/yellow]")

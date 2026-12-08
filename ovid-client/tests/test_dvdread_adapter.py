@@ -9,6 +9,7 @@ import pytest
 from ovid import dvdread_adapter
 from ovid.dvdread_adapter import (
     LibdvdreadDiscIdUnavailable,
+    LibdvdreadTimeout,
     LibdvdreadUnavailable,
     read_libdvdread_disc_id,
 )
@@ -71,3 +72,19 @@ def test_read_libdvdread_disc_id_closes_on_disc_id_failure(monkeypatch) -> None:
 
     assert exc_info.value.code == "libdvdread_disc_id_unavailable"
     assert fake_lib.closed is True
+
+
+def test_read_libdvdread_disc_id_times_out(monkeypatch) -> None:
+    import threading
+
+    gate = threading.Event()
+    fake_lib = _FakeLibdvdread()
+    fake_lib.DVDDiscID = _FakeFunc(lambda dvd, buffer: (gate.wait(0.5), 0)[1])
+    monkeypatch.setattr(dvdread_adapter, "find_library", lambda name: "libdvdread")
+    monkeypatch.setattr(dvdread_adapter.ctypes, "CDLL", lambda path: fake_lib)
+
+    with pytest.raises(LibdvdreadTimeout) as exc_info:
+        read_libdvdread_disc_id("/disc/path", timeout=0.05)
+
+    gate.set()
+    assert exc_info.value.code == "libdvdread_timeout"

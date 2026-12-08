@@ -1,4 +1,4 @@
-"""Unit tests for the TMDB search module."""
+"""Tests for direct TMDB v3 API integration."""
 
 from __future__ import annotations
 
@@ -6,129 +6,134 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ovid.tmdb import get_movie, search_movies
+from ovid.tmdb import TMDBAuthError, get_movie, has_tmdb_credentials, search_movies
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-def _make_search_result(
-    id: int, title: str, release_date: str = "2023-06-15", overview: str = "A movie."
-) -> MagicMock:
-    obj = MagicMock()
-    obj.id = id
-    obj.title = title
-    obj.release_date = release_date
-    obj.overview = overview
-    return obj
+def _mock_response(status_code: int = 200, payload: dict | None = None) -> MagicMock:
+    resp = MagicMock()
+    resp.status_code = status_code
+    resp.json.return_value = payload or {}
+    resp.raise_for_status.return_value = None
+    return resp
 
 
-def _make_details(
-    id: int,
-    title: str,
-    release_date: str = "2023-06-15",
-    overview: str = "A movie.",
-    imdb_id: str = "tt1234567",
-) -> MagicMock:
-    obj = MagicMock()
-    obj.id = id
-    obj.title = title
-    obj.release_date = release_date
-    obj.overview = overview
-    obj.imdb_id = imdb_id
-    return obj
+def test_has_tmdb_credentials(monkeypatch) -> None:
+    monkeypatch.delenv("TMDB_ACCESS_TOKEN", raising=False)
+    monkeypatch.delenv("TMDB_API_KEY", raising=False)
+    assert has_tmdb_credentials() is False
+
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "eyJ_tok")
+    assert has_tmdb_credentials() is True
+
+    monkeypatch.delenv("TMDB_ACCESS_TOKEN", raising=False)
+    monkeypatch.setenv("TMDB_API_KEY", "v3key")
+    assert has_tmdb_credentials() is True
 
 
-# ---------------------------------------------------------------------------
-# search_movies
-# ---------------------------------------------------------------------------
+def test_search_movies_returns_empty_without_credentials(monkeypatch) -> None:
+    monkeypatch.delenv("TMDB_ACCESS_TOKEN", raising=False)
+    monkeypatch.delenv("TMDB_API_KEY", raising=False)
 
-class TestSearchMovies:
-    def test_no_api_key_returns_empty(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("TMDB_API_KEY", raising=False)
-        assert search_movies("anything") == []
+    with patch("ovid.tmdb.requests.get") as mock_get:
+        assert search_movies("Bolt") == []
+        assert get_movie(13053) is None
+        mock_get.assert_not_called()
 
-    @patch("ovid.tmdb.Movie")
-    @patch("ovid.tmdb.TMDb")
-    def test_returns_mapped_results(
-        self, mock_tmdb_cls: MagicMock, mock_movie_cls: MagicMock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("TMDB_API_KEY", "fake-key")
-        mock_movie = MagicMock()
-        mock_movie.search.return_value = [
-            _make_search_result(603, "The Matrix", "1999-03-31", "A hacker discovers reality is simulated."),
-            _make_search_result(604, "The Matrix Reloaded", "2003-05-15"),
-        ]
-        mock_movie_cls.return_value = mock_movie
 
-        results = search_movies("matrix")
+def test_search_movies_uses_bearer_token_for_access_token(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_access_token")
+    monkeypatch.delenv("TMDB_API_KEY", raising=False)
 
-        assert len(results) == 2
-        assert results[0] == {
-            "id": 603,
-            "title": "The Matrix",
-            "year": "1999",
-            "overview": "A hacker discovers reality is simulated.",
+    mock_resp = _mock_response(
+        200,
+        {
+            "results": [
+                {
+                    "id": 13053,
+                    "title": "Bolt",
+                    "release_date": "2008-11-21",
+                    "overview": "A canine star.",
+                }
+            ]
+        },
+    )
+    with patch("ovid.tmdb.requests.get", return_value=mock_resp) as mock_get:
+        results = search_movies("Bolt")
+
+    assert results == [
+        {
+            "id": 13053,
+            "title": "Bolt",
+            "year": "2008",
+            "overview": "A canine star.",
         }
-        assert results[1]["year"] == "2003"
-
-    @patch("ovid.tmdb.Movie")
-    @patch("ovid.tmdb.TMDb")
-    def test_exception_returns_empty(
-        self, mock_tmdb_cls: MagicMock, mock_movie_cls: MagicMock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("TMDB_API_KEY", "fake-key")
-        mock_movie_cls.return_value.search.side_effect = RuntimeError("network error")
-        assert search_movies("matrix") == []
-
-    @patch("ovid.tmdb.Movie")
-    @patch("ovid.tmdb.TMDb")
-    def test_empty_release_date(
-        self, mock_tmdb_cls: MagicMock, mock_movie_cls: MagicMock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("TMDB_API_KEY", "fake-key")
-        mock_movie = MagicMock()
-        mock_movie.search.return_value = [_make_search_result(1, "No Date", release_date="")]
-        mock_movie_cls.return_value = mock_movie
-
-        results = search_movies("no date")
-        assert results[0]["year"] == ""
+    ]
+    call = mock_get.call_args
+    assert call.args[0] == "https://api.themoviedb.org/3/search/movie"
+    assert call.kwargs["headers"]["Authorization"] == "Bearer jwt_access_token"
+    assert call.kwargs["headers"]["Accept"] == "application/json"
+    assert call.kwargs["params"] == {"query": "Bolt"}
+    assert call.kwargs["timeout"] == 10
 
 
-# ---------------------------------------------------------------------------
-# get_movie
-# ---------------------------------------------------------------------------
+def test_search_movies_autodetects_jwt_in_tmdb_api_key(monkeypatch) -> None:
+    monkeypatch.delenv("TMDB_ACCESS_TOKEN", raising=False)
+    monkeypatch.setenv("TMDB_API_KEY", "eyJhbGciOiJIUzI1NiJ9.payload.sig")
 
-class TestGetMovie:
-    def test_no_api_key_returns_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("TMDB_API_KEY", raising=False)
-        assert get_movie(603) is None
+    mock_resp = _mock_response(200, {"results": []})
+    with patch("ovid.tmdb.requests.get", return_value=mock_resp) as mock_get:
+        search_movies("Bolt")
 
-    @patch("ovid.tmdb.Movie")
-    @patch("ovid.tmdb.TMDb")
-    def test_returns_dict_with_imdb_id(
-        self, mock_tmdb_cls: MagicMock, mock_movie_cls: MagicMock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("TMDB_API_KEY", "fake-key")
-        mock_movie = MagicMock()
-        mock_movie.details.return_value = _make_details(
-            603, "The Matrix", "1999-03-31", imdb_id="tt0133093"
-        )
-        mock_movie_cls.return_value = mock_movie
+    call = mock_get.call_args
+    assert call.kwargs["headers"]["Authorization"] == "Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig"
+    assert call.kwargs["params"] == {"query": "Bolt"}
 
-        result = get_movie(603)
-        assert result is not None
-        assert result["id"] == 603
-        assert result["title"] == "The Matrix"
-        assert result["year"] == "1999"
-        assert result["imdb_id"] == "tt0133093"
 
-    @patch("ovid.tmdb.Movie")
-    @patch("ovid.tmdb.TMDb")
-    def test_exception_returns_none(
-        self, mock_tmdb_cls: MagicMock, mock_movie_cls: MagicMock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("TMDB_API_KEY", "fake-key")
-        mock_movie_cls.return_value.details.side_effect = RuntimeError("not found")
-        assert get_movie(999999) is None
+def test_search_movies_uses_api_key_param_for_v3_key(monkeypatch) -> None:
+    monkeypatch.delenv("TMDB_ACCESS_TOKEN", raising=False)
+    monkeypatch.setenv("TMDB_API_KEY", "abc123v3key")
+
+    mock_resp = _mock_response(200, {"results": []})
+    with patch("ovid.tmdb.requests.get", return_value=mock_resp) as mock_get:
+        search_movies("Bolt")
+
+    call = mock_get.call_args
+    assert "Authorization" not in call.kwargs["headers"]
+    assert call.kwargs["params"] == {"query": "Bolt", "api_key": "abc123v3key"}
+
+
+def test_tmdb_401_raises_auth_error(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "bad_token")
+    mock_resp = _mock_response(401, {"status_message": "Invalid API key"})
+
+    with patch("ovid.tmdb.requests.get", return_value=mock_resp):
+        with pytest.raises(TMDBAuthError):
+            search_movies("Bolt")
+
+
+def test_get_movie_fetches_without_append_to_response(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    mock_resp = _mock_response(
+        200,
+        {
+            "id": 13053,
+            "title": "Bolt",
+            "release_date": "2008-11-21",
+            "imdb_id": "tt0397892",
+            "overview": "A canine star.",
+        },
+    )
+    with patch("ovid.tmdb.requests.get", return_value=mock_resp) as mock_get:
+        details = get_movie(13053)
+
+    assert details == {
+        "id": 13053,
+        "title": "Bolt",
+        "year": "2008",
+        "imdb_id": "tt0397892",
+        "overview": "A canine star.",
+    }
+    call = mock_get.call_args
+    assert call.args[0] == "https://api.themoviedb.org/3/movie/13053"
+    assert call.kwargs["params"] == {}
+    assert call.kwargs["timeout"] == 10
