@@ -168,7 +168,7 @@ def _run_wizard_with_context(
     from rich.prompt import IntPrompt, Prompt
 
     from ovid.cli import _disc_identity_set, _tmdb_search_flow
-    from ovid.tmdb import get_movie, search_movies
+    from ovid.tmdb import get_movie, get_tv, search_movies
 
     con = console or Console()
     from ovid.bd_disc import BDDisc as _BDDisc
@@ -196,12 +196,14 @@ def _run_wizard_with_context(
     title = ""
     year = ""
 
+    selected_media_type = "movie"
     results = _tmdb_search_flow(con, search_movies)
     if results is not None:
         tmdb_id = results["id"]
         title = results["title"]
         year = results["year"]
-        details = get_movie(tmdb_id)
+        selected_media_type = results.get("media_type", "movie")
+        details = get_tv(tmdb_id) if selected_media_type == "tv" else get_movie(tmdb_id)
         if details:
             imdb_id = details.get("imdb_id", "")
     else:
@@ -272,7 +274,11 @@ def _run_wizard_with_context(
             year_int = None
 
     identity_set = _disc_identity_set(disc)
-    content_type = "special" if is_dvd_audio_hybrid else "movie"
+    content_type = (
+        "special"
+        if is_dvd_audio_hybrid
+        else ("tv_series" if selected_media_type == "tv" else "movie")
+    )
     metadata = ContributorMetadata(
         title=title,
         year=year_int,

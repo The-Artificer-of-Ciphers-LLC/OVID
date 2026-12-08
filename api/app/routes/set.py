@@ -7,12 +7,14 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.auth.deps import get_current_user
 from app.deps import get_db
 from app.disc_identity import redact_sibling_summary, resolve_disc_identity
 from app.models import Disc, DiscEdit, DiscSet, DiscTitle, Release, User
+from app.search_utils import normalize_search_text, score_match, tokenize_query
 from app.rate_limit import AUTH_WRITE_LIMIT, _dynamic_limit, limiter
 from app.schemas import (
     DiscSetCreate,
@@ -163,13 +165,12 @@ def search_sets(
             request_id, "bad_request", "Query parameter 'q' is required", 400
         )
 
-    query = (
+    query_norm = normalize_search_text(q)
+    query_tokens = tokenize_query(q)
+
+    base_query = (
         db.query(DiscSet)
         .join(Release, DiscSet.release_id == Release.id)
-        .filter(
-            Release.title.ilike(f"%{q}%")
-            | DiscSet.edition_name.ilike(f"%{q}%")
-        )
         .options(
             joinedload(DiscSet.release),
             selectinload(DiscSet.discs)
@@ -178,10 +179,36 @@ def search_sets(
         )
     )
 
-    total_results = query.count()
-    total_pages = max(1, math.ceil(total_results / PAGE_SIZE)) if total_results > 0 else 0
+    candidates: list[DiscSet] = []
+    if query_tokens:
+        token_clauses = []
+        for tok in query_tokens:
+            pat = f"%{tok}%"
+            token_clauses.append(Release.title.ilike(pat))
+            token_clauses.append(DiscSet.edition_name.ilike(pat))
+            token_clauses.append(DiscSet.discs.any(Disc.edition_name.ilike(pat)))
+            token_clauses.append(DiscSet.discs.any(Disc.disc_label.ilike(pat)))
+        candidates = base_query.filter(or_(*token_clauses)).all()
 
-    sets = query.offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).all()
+    if not candidates:
+        candidates = base_query.all()
+
+    scored: list[tuple[float, DiscSet]] = []
+    for ds in candidates:
+        rel_title = ds.release.title if ds.release else ""
+        extra_texts = [
+            ds.edition_name or "",
+            *(d.edition_name or "" for d in ds.discs),
+            *(d.disc_label or "" for d in ds.discs),
+        ]
+        score = score_match(query_norm, query_tokens, rel_title, extra_texts)
+        if score > 0:
+            scored.append((score, ds))
+
+    scored.sort(key=lambda item: (-item[0], (item[1].edition_name or "").lower()))
+    total_results = len(scored)
+    total_pages = max(1, math.ceil(total_results / PAGE_SIZE)) if total_results > 0 else 0
+    sets = [ds for _, ds in scored[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]]
 
     results = []
     for ds in sets:

@@ -392,7 +392,7 @@ def _tmdb_search_flow(
         return None
 
     while True:
-        query = Prompt.ask("\nSearch TMDB for movie title")
+        query = Prompt.ask("\nSearch TMDB for title (or movie:ID / tv:ID / URL)")
         try:
             results = search_fn(query)
         except TMDBAuthError as exc:
@@ -411,6 +411,7 @@ def _tmdb_search_flow(
 
         table = Table(title="TMDB Results")
         table.add_column("#", style="dim", width=4, justify="right")
+        table.add_column("Type", width=6)
         table.add_column("Title", min_width=20)
         table.add_column("Year", width=6)
         table.add_column("Overview", max_width=50)
@@ -419,8 +420,10 @@ def _tmdb_search_flow(
             overview = (r.get("overview") or "")[:80]
             if len(r.get("overview", "")) > 80:
                 overview += "…"
+            kind_label = "TV" if r.get("media_type") == "tv" else "Movie"
             table.add_row(
                 str(i),
+                kind_label,
                 r["title"],
                 r.get("year", ""),
                 overview,

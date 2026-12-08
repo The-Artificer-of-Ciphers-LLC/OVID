@@ -154,3 +154,68 @@ class TestSearch:
         assert resp.status_code == 200
         data = resp.json()
         assert data["results"][0]["disc_count"] == 2
+
+    def test_search_non_adjacent_tokens_and_punctuation(self, client, db_session):
+        """Partial multi-token and punctuation-insensitive queries match."""
+        r1 = _seed_release(
+            db_session,
+            title="Mickey Mouse Clubhouse: I Heart Minnie",
+            year=2012,
+            content_type="tv_series",
+        )
+        r2 = _seed_release(db_session, title="WALL·E", year=2008, content_type="movie")
+        r3 = _seed_release(
+            db_session,
+            title="Star Trek: The Next Generation",
+            year=1987,
+            content_type="tv_series",
+        )
+        _link_disc_to_release(db_session, r1, "dvd-minnie")
+        _link_disc_to_release(db_session, r2, "dvd-walle")
+        _link_disc_to_release(db_session, r3, "dvd-tng")
+        db_session.commit()
+
+        assert client.get("/v1/search", params={"q": "Mickey Minnie"}).json()["results"][0]["title"] == r1.title
+        assert client.get("/v1/search", params={"q": "Wall E"}).json()["results"][0]["title"] == "WALL·E"
+        assert (
+            client.get("/v1/search", params={"q": "Star Trek The Next Generation"}).json()["results"][0]["title"]
+            == r3.title
+        )
+
+    def test_search_matches_edition_and_disc_label(self, client, db_session):
+        """Query terms spanning release title and disc edition_name/disc_label match."""
+        rel = _seed_release(db_session, title="Mickey Mouse Clubhouse", year=2006, content_type="tv_series")
+        disc = Disc(
+            fingerprint="dvd-club-1",
+            format="DVD",
+            status="verified",
+            edition_name="I Heart Minnie",
+            disc_label="Minnie Disc",
+        )
+        db_session.add(disc)
+        db_session.flush()
+        db_session.add(DiscRelease(disc_id=disc.id, release_id=rel.id))
+        db_session.commit()
+
+        resp = client.get("/v1/search", params={"q": "I Heart Minnie"})
+        assert resp.status_code == 200
+        assert resp.json()["results"][0]["title"] == "Mickey Mouse Clubhouse"
+
+    def test_search_fuzzy_typo_and_relevance_order(self, client, db_session):
+        """Typo queries match and exact title matches rank first."""
+        r_exact = _seed_release(db_session, title="Minnie", year=2020)
+        r_sub = _seed_release(db_session, title="Mickey Mouse Clubhouse: I Heart Minnie", year=2012)
+        r_bmg = _seed_release(db_session, title="Blue Man Group", year=2000)
+        _link_disc_to_release(db_session, r_exact, "dvd-m1")
+        _link_disc_to_release(db_session, r_sub, "dvd-m2")
+        _link_disc_to_release(db_session, r_bmg, "dvd-bmg")
+        db_session.commit()
+
+        minnie_titles = [r["title"] for r in client.get("/v1/search", params={"q": "Minnie"}).json()["results"]]
+        assert minnie_titles[0] == "Minnie"
+
+        typo_minnie = client.get("/v1/search", params={"q": "Minie"}).json()["results"]
+        assert any(r["title"] == "Minnie" for r in typo_minnie)
+
+        typo_bmg = client.get("/v1/search", params={"q": "Blueman Group"}).json()["results"]
+        assert any(r["title"] == "Blue Man Group" for r in typo_bmg)
