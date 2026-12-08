@@ -173,6 +173,35 @@ class OVIDClient:
             return resp.json()
         self._raise_for_status(resp, "create_set")
 
+    def patch_set(
+        self,
+        set_id: str,
+        *,
+        edition_name: str | None = None,
+        total_discs: int | None = None,
+        add_disc_fingerprint: str | None = None,
+        disc_number: int | None = None,
+    ) -> dict:
+        """Update set metadata or link an existing disc via PATCH /v1/set/{set_id}."""
+        headers: dict[str, str] = {}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        url = f"{self.base_url}/v1/set/{set_id}"
+        payload: dict[str, str | int] = {}
+        if edition_name is not None:
+            payload["edition_name"] = edition_name
+        if total_discs is not None:
+            payload["total_discs"] = total_discs
+        if add_disc_fingerprint is not None:
+            payload["add_disc_fingerprint"] = add_disc_fingerprint
+        if disc_number is not None:
+            payload["disc_number"] = disc_number
+
+        resp = self._session.patch(url, json=payload, headers=headers)
+        if resp.status_code == 200:
+            return resp.json()
+        self._raise_for_status(resp, "patch_set")
+
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------

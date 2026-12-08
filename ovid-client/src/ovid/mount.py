@@ -189,6 +189,26 @@ def mount_device(device: str) -> MountHandle:
     raise MountRefusedError(f"Automatic mounting is not supported on {system}.")
 
 
+def eject_device(device: str | None = None) -> bool:
+    """Eject an optical drive cleanly (falls back to ``drutil eject`` on macOS)."""
+    system = platform.system()
+    try:
+        if system == "Darwin":
+            if device:
+                proc = subprocess.run(["diskutil", "eject", device], capture_output=True, timeout=30)
+                if proc.returncode == 0:
+                    return True
+            proc = subprocess.run(["drutil", "eject"], capture_output=True, timeout=30)
+            return proc.returncode == 0
+        if system == "Linux":
+            cmd = ["eject", device] if device else ["eject"]
+            proc = subprocess.run(cmd, capture_output=True, timeout=30)
+            return proc.returncode == 0
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        return False
+    return False
+
+
 def unmount_and_eject(handle: MountHandle, eject: bool = False) -> None:
     """Unmount (if mounted by us) and optionally eject the drive."""
     system = platform.system()
@@ -209,11 +229,5 @@ def unmount_and_eject(handle: MountHandle, eject: bool = False) -> None:
         except subprocess.TimeoutExpired:
             pass
 
-    if eject and handle.device:
-        try:
-            if system == "Linux":
-                subprocess.run(["eject", handle.device], capture_output=True, timeout=30)
-            elif system == "Darwin":
-                subprocess.run(["diskutil", "eject", handle.device], capture_output=True, timeout=30)
-        except subprocess.TimeoutExpired:
-            pass
+    if eject:
+        eject_device(handle.device)

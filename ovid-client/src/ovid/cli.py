@@ -219,15 +219,29 @@ def scan(
         if outcome.url:
             console.print(f"Entry: {outcome.url}")
     elif outcome.status == "miss_submitted":
-        console.print(f"[green]✓[/green] Submitted {outcome.fingerprint} ({outcome.format})")
-        if outcome.url:
-            console.print(f"Entry: {outcome.url}")
+        if outcome.set_outcomes is None:
+            console.print(f"[green]✓[/green] Submitted {outcome.fingerprint} ({outcome.format})")
+            if outcome.url:
+                console.print(f"Entry: {outcome.url}")
     elif outcome.status == "pending_login":
         console.print(f"[yellow]Not logged in.[/yellow] Run `ovid login` to submit {outcome.fingerprint}.")
         console.print(json.dumps(outcome.payload, indent=2))
     elif outcome.status == "dry_run":
         console.print(f"[cyan]Dry run:[/cyan] {outcome.fingerprint} ({outcome.format})")
         console.print(json.dumps(outcome.payload, indent=2))
+
+
+@main.command()
+@click.option("--drive", default=None, help="Explicit optical drive device path.")
+def eject(drive: str | None) -> None:
+    """Eject the optical disc from the drive."""
+    from ovid.mount import eject_device
+
+    if eject_device(drive):
+        click.echo("Ejected optical drive.")
+    else:
+        click.echo("Error: Could not eject optical drive.", err=True)
+        sys.exit(1)
 
 
 @main.command()
