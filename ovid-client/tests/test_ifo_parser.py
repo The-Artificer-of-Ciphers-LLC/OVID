@@ -11,6 +11,7 @@ from ovid.ifo_parser import (
     AudioStream,
     SubtitleStream,
     decode_bcd_time,
+    main_feature_aspect_ratio,
     parse_vmg,
     parse_vts,
 )
@@ -309,3 +310,52 @@ class TestVTSIMatSpecOffsets:
         assert data[0x0256 + 6 + 2:0x0256 + 6 + 4] == b"de"
         info = parse_vts(data)
         assert [s.language for s in info.subtitle_streams] == ["ja", "de"]
+
+
+class TestDiscSideAndAspectRatio:
+    """Tests for VMGI_MAT disc_side (0x002A) and VTSI_MAT aspect ratio (0x0200)."""
+
+    @pytest.mark.parametrize(
+        "raw_side,expected",
+        [
+            (1, 1),
+            (2, 2),
+            (0, None),
+            (3, None),
+            (0xFF, None),
+        ],
+    )
+    def test_parse_vmg_disc_side(self, raw_side: int, expected: int | None):
+        data = make_vmg_ifo(vts_count=1, title_entries=1, disc_side=raw_side)
+        info = parse_vmg(data)
+        assert info.disc_side == expected
+
+    def test_parse_vmg_ignores_byte_0x002b(self):
+        """disc_side lives at 0x002A; 0x002B is zero_3[0] and must not be read."""
+        buf = bytearray(make_vmg_ifo(vts_count=1, title_entries=1, disc_side=0))
+        buf[0x002B] = 2
+        info = parse_vmg(bytes(buf))
+        assert info.disc_side is None
+
+    @pytest.mark.parametrize(
+        "video_attr,expected",
+        [
+            (0x4C00, "16:9"),  # MPEG-2 NTSC 16:9
+            (0x5F00, "16:9"),  # MPEG-2 PAL 16:9 permitted_df=3
+            (0x4300, "4:3"),   # MPEG-2 NTSC 4:3 permitted_df=3
+            (0x4000, "4:3"),   # MPEG-2 NTSC 4:3
+            (0x0000, None),    # Zeroed / unpopulated synthetic header
+            (0x4400, None),    # Reserved DAR value 1
+            (0x4800, None),    # Reserved DAR value 2
+        ],
+    )
+    def test_parse_vts_aspect_ratio(self, video_attr: int, expected: str | None):
+        data = make_vts_ifo(video_attr=video_attr)
+        info = parse_vts(data)
+        assert info.aspect_ratio == expected
+
+    def test_main_feature_aspect_ratio_picks_longest_pgc_vts(self):
+        """Short 4:3 intro VTS_01 + long 16:9 main-feature VTS_02 -> '16:9'."""
+        vts1 = parse_vts(make_vts_ifo(pgcs=[(0, 0, 30, 1)], video_attr=0x4300))
+        vts2 = parse_vts(make_vts_ifo(pgcs=[(1, 45, 0, 20)], video_attr=0x4C00))
+        assert main_feature_aspect_ratio([vts1, vts2]) == "16:9"

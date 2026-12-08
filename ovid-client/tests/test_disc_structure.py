@@ -180,3 +180,24 @@ def test_to_fingerprint_json_preserves_current_bd_shape() -> None:
     assert result["tier"] == 2
     assert result["structure"]["playlists"][0]["version"] == "0300"
     assert result["structure"]["playlists"][0]["play_items"][0]["duration_seconds"] == 120.0
+
+
+def test_to_fingerprint_json_includes_and_omits_dvd_side_and_aspect() -> None:
+    disc_with = _make_dvd_disc()
+    disc_with._vmg = VMGInfo(vts_count=2, title_count=3, disc_side=2)
+    disc_with._vts_list[0] = VTSInfo(
+        pgc_list=disc_with._vts_list[0].pgc_list,
+        audio_streams=disc_with._vts_list[0].audio_streams,
+        subtitle_streams=disc_with._vts_list[0].subtitle_streams,
+        aspect_ratio="4:3",
+    )
+
+    json_with = to_fingerprint_json(normalize_dvd_disc(disc_with))
+    assert json_with["disc_side"] == 2
+    assert json_with["aspect_ratio"] == "4:3"
+    assert json_with["structure"]["vts"][0]["aspect_ratio"] == "4:3"
+
+    disc_without = _make_dvd_disc()
+    json_without = to_fingerprint_json(normalize_dvd_disc(disc_without))
+    assert "disc_side" not in json_without
+    assert "aspect_ratio" not in json_without

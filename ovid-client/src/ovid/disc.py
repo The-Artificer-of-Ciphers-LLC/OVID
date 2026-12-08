@@ -13,7 +13,13 @@ from dataclasses import dataclass, field
 
 from ovid.disc_identity import DiscIdentitySet, identify_dvd
 from ovid.fingerprint import build_canonical_string
-from ovid.ifo_parser import VMGInfo, VTSInfo, parse_vmg, parse_vts
+from ovid.ifo_parser import (
+    VMGInfo,
+    VTSInfo,
+    main_feature_aspect_ratio,
+    parse_vmg,
+    parse_vts,
+)
 from ovid.readers import DiscReader, open_reader
 
 
@@ -31,6 +37,34 @@ class Disc:
     _vmg: VMGInfo = field(repr=False)
     _vts_list: list[VTSInfo] = field(repr=False)
     _identity_set: DiscIdentitySet | None = field(default=None, repr=False)
+
+    @property
+    def disc_side(self) -> int | None:
+        """Return 1 for Side A, 2 for Side B, or None if unspecified."""
+        return self._vmg.disc_side
+
+    @property
+    def side_label(self) -> str | None:
+        """Human-readable label for ``disc_side`` ('Side A' / 'Side B')."""
+        if self.disc_side == 1:
+            return "Side A"
+        if self.disc_side == 2:
+            return "Side B"
+        return None
+
+    @property
+    def aspect_ratio(self) -> str | None:
+        """Display aspect ratio of the main-feature VTS ('16:9' or '4:3')."""
+        return main_feature_aspect_ratio(self._vts_list)
+
+    @property
+    def aspect_label(self) -> str | None:
+        """Human-readable label for ``aspect_ratio`` ('Widescreen' / 'Full Screen')."""
+        if self.aspect_ratio == "16:9":
+            return "Widescreen"
+        if self.aspect_ratio == "4:3":
+            return "Full Screen"
+        return None
 
     @classmethod
     def from_path(cls, path: str) -> "Disc":

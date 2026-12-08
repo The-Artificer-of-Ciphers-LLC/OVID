@@ -245,3 +245,63 @@ class TestCLI:
         result = runner.invoke(cli_main, ["fingerprint", str(tmp_path)])
 
         assert result.exit_code == 1
+
+
+class TestDiscSideAndAspectProperties:
+    """Verify Disc.disc_side/side_label/aspect_ratio/aspect_label and hash stability."""
+
+    def test_side_a_widescreen(self, tmp_path):
+        vmg = make_vmg_ifo(vts_count=1, title_entries=1, disc_side=1)
+        vts = make_vts_ifo(pgcs=[(1, 30, 0, 12)], video_attr=0x4C00)
+        folder = _write_fixture_folder(str(tmp_path), vmg, {"VTS_01_0.IFO": vts})
+
+        disc = Disc.from_path(folder)
+        assert disc.disc_side == 1
+        assert disc.side_label == "Side A"
+        assert disc.aspect_ratio == "16:9"
+        assert disc.aspect_label == "Widescreen"
+
+    def test_side_b_fullscreen_multi_vts(self, tmp_path):
+        vmg = make_vmg_ifo(vts_count=2, title_entries=2, disc_side=2)
+        vts1 = make_vts_ifo(pgcs=[(0, 0, 30, 1)], video_attr=0x4C00)
+        vts2 = make_vts_ifo(pgcs=[(1, 50, 0, 16)], video_attr=0x4300)
+        folder = _write_fixture_folder(
+            str(tmp_path),
+            vmg,
+            {"VTS_01_0.IFO": vts1, "VTS_02_0.IFO": vts2},
+        )
+
+        disc = Disc.from_path(folder)
+        assert disc.disc_side == 2
+        assert disc.side_label == "Side B"
+        assert disc.aspect_ratio == "4:3"
+        assert disc.aspect_label == "Full Screen"
+
+    def test_fingerprint_unchanged_by_side_and_aspect(self, tmp_path):
+        """Canonical dvd1-* fingerprint must not change when side/aspect vary."""
+        variants = [
+            (0, 0x0000),
+            (1, 0x4C00),
+            (2, 0x4300),
+        ]
+        fingerprints = []
+        canonicals = []
+        for idx, (side, vatr) in enumerate(variants):
+            vmg = make_vmg_ifo(vts_count=1, title_entries=1, disc_side=side)
+            vts = make_vts_ifo(
+                pgcs=[(1, 30, 0, 12)],
+                audio_streams=[(0, "en", 6)],
+                subtitle_streams=["en"],
+                video_attr=vatr,
+            )
+            folder = _write_fixture_folder(
+                str(tmp_path / f"v{idx}"),
+                vmg,
+                {"VTS_01_0.IFO": vts},
+            )
+            disc = Disc.from_path(folder)
+            fingerprints.append(disc.fingerprint)
+            canonicals.append(disc.canonical_string)
+
+        assert len(set(fingerprints)) == 1
+        assert len(set(canonicals)) == 1
