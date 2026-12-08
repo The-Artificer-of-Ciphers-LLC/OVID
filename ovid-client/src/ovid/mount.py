@@ -149,6 +149,17 @@ def mount_device(device: str) -> MountHandle:
             raise MountRefusedError(f"Timed out mounting {device} after 30s.") from exc
         if proc.returncode != 0:
             err = (proc.stderr or proc.stdout).strip()
+            low_err = err.lower()
+            if "partitioning scheme" in low_err or "mountdisk" in low_err:
+                raise MountRefusedError(
+                    f"macOS could not mount {device}: {err}",
+                    fix=(
+                        "This appears to be a partitioned hybrid/data disc (such as a Digital Copy or "
+                        "bonus ROM disc) rather than a video DVD/Blu-ray. OVID only scans optical video "
+                        "discs (VIDEO_TS or BDMV). If it does contain video files, mount it in Finder "
+                        "and pass the /Volumes/... path directly."
+                    ),
+                )
             raise MountRefusedError(
                 f"macOS could not mount {device}: {err}",
                 fix=(

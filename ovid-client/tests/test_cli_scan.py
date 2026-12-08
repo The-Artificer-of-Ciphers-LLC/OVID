@@ -292,3 +292,48 @@ def test_run_wizard_brand_new_multidisc_relies_on_implicit_set(tmp_path: Path, m
     submitted_payload = mock_client.submit.call_args[0][0]
     assert submitted_payload["total_discs"] == 3
     assert "disc_set_id" not in submitted_payload
+
+
+def test_macos_partitioned_disc_mount_refused_hint(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from ovid import mount
+    from ovid.errors import MountRefusedError
+
+    monkeypatch.setattr(mount.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(
+        mount.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=1,
+            stderr='Volume on disk20 failed to mount\nIf it has a partitioning scheme, use "diskutil mountDisk"',
+            stdout="",
+        ),
+    )
+
+    with pytest.raises(MountRefusedError) as exc_info:
+        mount.mount_device("/dev/disk20")
+
+    assert "hybrid/data disc" in exc_info.value.fix
+    assert "VIDEO_TS or BDMV" in exc_info.value.fix
+
+
+def test_macos_udf_mount_refused_keeps_bluray_hint(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from ovid import mount
+    from ovid.errors import MountRefusedError
+
+    monkeypatch.setattr(mount.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(
+        mount.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=1,
+            stderr="Volume on disk20 failed to mount",
+            stdout="",
+        ),
+    )
+
+    with pytest.raises(MountRefusedError) as exc_info:
+        mount.mount_device("/dev/disk20")
+
+    assert "UDF 2.50" in exc_info.value.fix
