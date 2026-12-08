@@ -631,7 +631,10 @@ def lookup_disc_by_upc(
     db: Session = Depends(get_db),
 ) -> Any:
     """Look up all discs sharing a UPC barcode."""
+    from app.routes.stats import increment_stat
+
     request_id: str = request.state.request_id
+    increment_stat(db, "upc_lookups")
 
     discs = (
         db.query(Disc)
@@ -753,7 +756,10 @@ def lookup_disc(
     db: Session = Depends(get_db),
 ) -> Any:
     """Look up a disc by fingerprint with full nested metadata."""
+    from app.routes.stats import increment_stat
+
     request_id: str = request.state.request_id
+    increment_stat(db, "disc_lookups")
 
     resolution = resolve_disc_identity(
         db,
@@ -779,6 +785,7 @@ def lookup_disc(
             request_id, "not_found", f"No disc with fingerprint '{fingerprint}'", 404
         )
 
+    increment_stat(db, "disc_lookup_hits")
     return _disc_to_response(resolution.disc, request_id)
 
 

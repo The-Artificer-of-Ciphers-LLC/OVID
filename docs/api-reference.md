@@ -176,6 +176,10 @@ Update `edition_name` or `total_discs` on a set. Returns `200 OK` | `404 Not Fou
 
 ## Search (`/v1/search`)
 
+### `GET /v1/stats`
+
+Returns privacy-preserving aggregate catalog counts (distinct movies, TV shows, specials, discs, sets, titles, tracks, chapters, edits) and total lookup counters (`total_lookups`, `disc_lookups`, `disc_lookup_hits`, `upc_lookups`), plus format and verification status breakdowns.
+
 ### `GET /v1/search?q=&type=&year=&page=1`
 
 Search releases and their attached disc summaries.

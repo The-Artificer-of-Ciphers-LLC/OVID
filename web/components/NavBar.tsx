@@ -42,6 +42,9 @@ export default function NavBar() {
           <Link href="/disputes" className="hover:text-blue-600 transition-colors">
             Disputes
           </Link>
+          <Link href="/stats" className="hover:text-blue-600 transition-colors">
+            Stats
+          </Link>
 
           {loading ? (
             <span className="text-neutral-400 text-xs">…</span>
