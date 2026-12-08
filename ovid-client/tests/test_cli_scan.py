@@ -22,7 +22,7 @@ from ovid.config import (
     resolve_token,
     set_server_token,
 )
-from ovid.errors import EXIT_BATCH_HAD_FAILURES, EXIT_UNPARSEABLE_BD
+from ovid.errors import EXIT_BATCH_HAD_FAILURES, EXIT_UNPARSEABLE_BD, EXIT_UNREADABLE
 
 
 def _fake_jwt(exp: int) -> str:
@@ -218,3 +218,39 @@ def test_mount_discover_drives_timeout_raises_drive_busy(monkeypatch) -> None:
     monkeypatch.setattr(mount.subprocess, "run", _timeout)
     with pytest.raises(DriveBusyError):
         mount.discover_drives()
+
+
+def test_macos_removable_volume_eperm_shows_tcc_fix_hint(monkeypatch) -> None:
+    monkeypatch.setattr("ovid.scan.platform.system", lambda: "Darwin")
+    runner = CliRunner()
+    mock_client = MagicMock()
+    mock_client.token = "tok"
+
+    with (
+        patch("ovid.client.OVIDClient", return_value=mock_client),
+        patch("ovid.cli._open_disc", side_effect=PermissionError(1, "Operation not permitted", "/Volumes/DISC")),
+    ):
+        res = runner.invoke(main, ["scan", "/Volumes/DISC", "--json"])
+
+    assert res.exit_code == EXIT_UNREADABLE
+    data = json.loads(res.output)
+    assert data["ok"] is False
+    assert "Removable Volumes" in data["error"]["fix"]
+    assert "Privacy & Security" in data["error"]["fix"]
+
+
+def test_non_volume_eperm_keeps_default_fix_hint(monkeypatch) -> None:
+    monkeypatch.setattr("ovid.scan.platform.system", lambda: "Linux")
+    runner = CliRunner()
+    mock_client = MagicMock()
+    mock_client.token = "tok"
+
+    with (
+        patch("ovid.client.OVIDClient", return_value=mock_client),
+        patch("ovid.cli._open_disc", side_effect=PermissionError(1, "Operation not permitted", "/tmp/disc")),
+    ):
+        res = runner.invoke(main, ["scan", "/tmp/disc", "--json"])
+
+    assert res.exit_code == EXIT_UNREADABLE
+    data = json.loads(res.output)
+    assert data["error"]["fix"] == "Verify the disc/ISO is readable."

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import platform
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -71,6 +72,17 @@ def _open_disc_for_scan(source_path: str) -> Any:
         if "video_ts" in low or "bdmv" in low or "not a video" in low:
             raise DataDiscError(msg) from exc
         raise UnreadableDiscError(msg) from exc
+    except PermissionError as exc:
+        if platform.system() == "Darwin" and source_path.startswith("/Volumes/"):
+            raise UnreadableDiscError(
+                str(exc),
+                fix=(
+                    "macOS blocked access to this removable volume. Enable Removable Volumes "
+                    "for your terminal app in System Settings -> Privacy & Security -> "
+                    "Files & Folders (or grant Full Disk Access), then restart your terminal."
+                ),
+            ) from exc
+        raise UnreadableDiscError(str(exc)) from exc
     except OSError as exc:
         raise UnreadableDiscError(str(exc)) from exc
 
