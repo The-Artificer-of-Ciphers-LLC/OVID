@@ -1,0 +1,2720 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Open Video Disc Database — community-driven disc fingerprints under CC0">
+      
+      
+      
+        <link rel="canonical" href="https://the-artificer-of-ciphers-llc.github.io/OVID/deployment/">
+      
+      
+        <link rel="prev" href="../auth-setup/">
+      
+      
+        <link rel="next" href="../getting-started-dev/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Deploy to Production - OVID</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="amber">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#how-to-deploy-ovid" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="OVID" class="md-header__button md-logo" aria-label="OVID" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            OVID
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Deploy to Production
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="amber"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="amber"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/The-Artificer-of-Ciphers-LLC/OVID" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    The-Artificer-of-Ciphers-LLC/OVID
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="OVID" class="md-nav__button md-logo" aria-label="OVID" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    OVID
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/The-Artificer-of-Ciphers-LLC/OVID" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    The-Artificer-of-Ciphers-LLC/OVID
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docker-quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run OVID Locally with Docker Compose
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How-to Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How-to Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install ovid-client
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../submitting-discs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Submit Discs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use the Web UI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-integration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integrate with ARM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../self-hosting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Self-Host a Mirror
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../auth-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configure OAuth & Auth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy to Production
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy to Production
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#environments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environments
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#development-holodeck-direct-access" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Development (holodeck, direct access)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Development (holodeck, direct access)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prerequisites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prerequisites
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#migrations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Migrations
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#production-apioviddborg-oviddborg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Production (api.oviddb.org / oviddb.org)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Production (api.oviddb.org / oviddb.org)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prerequisites_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prerequisites
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#1-configure-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Configure Environment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-build-images" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Build Images
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-run-database-migrations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Run Database Migrations
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Run Database Migrations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-time-dvdread1-promotion-cutover" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One-time dvdread1-* promotion cutover
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-start-the-stack" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Start the Stack
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rate-limiting-backend-redis" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rate Limiting Backend (Redis)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-configure-reverse-proxy-redshirt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Configure Reverse Proxy (redshirt)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-verify-post-quantum-tls-headers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Verify Post-Quantum TLS &amp; Headers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-tls-certificate-renewal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. TLS Certificate Renewal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-configure-cloudflare-dns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Configure Cloudflare DNS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-snapshot-hosting-phase-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Snapshot hosting (Phase 4)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#staging-stagingoviddborg-staging-apioviddborg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Staging (staging.oviddb.org / staging-api.oviddb.org)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Staging (staging.oviddb.org / staging-api.oviddb.org)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#chosen-staging-hosts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chosen staging hosts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prerequisites-external-host-infra-not-automatable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prerequisites (external host infra — not automatable)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#required-env-wiring" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Required env wiring
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#build-run-local-uncommitted-overlay-follows-the-prodtest-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build + run (local, uncommitted overlay — follows the prod/test pattern)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#running-dev-staging-and-prod-simultaneously" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running Dev, Staging, and Prod Simultaneously
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#health-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Health Check
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#updating-production" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Updating Production
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Troubleshooting">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#check-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check Logs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database-connection-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database Connection Issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#migration-failures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Migration Failures
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started-dev/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Set Up a Dev Environment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contribute to OVID
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release OVID & ovid-client
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI (ovid-client)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fingerprint-spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Disc Fingerprint Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sync-spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sync Protocol (v1)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dump-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Dump Format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Explanation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Explanation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../moderation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verification & Moderation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../post-quantum-security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Post-Quantum Security Posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../governance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Governance Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Licensing (CC0)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Privacy Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_6" id="__nav_5_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Decisions
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture Decisions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0001-stage-libdvdread-disc-identity-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0001 libdvdread Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0002-post-quantum-cryptography-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0002 Post-Quantum Cryptography
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#environments" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environments
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#development-holodeck-direct-access" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Development (holodeck, direct access)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Development (holodeck, direct access)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prerequisites" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prerequisites
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#migrations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Migrations
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#production-apioviddborg-oviddborg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Production (api.oviddb.org / oviddb.org)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Production (api.oviddb.org / oviddb.org)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#prerequisites_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prerequisites
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#1-configure-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Configure Environment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-build-images" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Build Images
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-run-database-migrations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Run Database Migrations
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Run Database Migrations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-time-dvdread1-promotion-cutover" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One-time dvdread1-* promotion cutover
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-start-the-stack" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Start the Stack
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rate-limiting-backend-redis" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rate Limiting Backend (Redis)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-configure-reverse-proxy-redshirt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Configure Reverse Proxy (redshirt)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-verify-post-quantum-tls-headers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Verify Post-Quantum TLS &amp; Headers
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-tls-certificate-renewal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. TLS Certificate Renewal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-configure-cloudflare-dns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Configure Cloudflare DNS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-snapshot-hosting-phase-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Snapshot hosting (Phase 4)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#staging-stagingoviddborg-staging-apioviddborg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Staging (staging.oviddb.org / staging-api.oviddb.org)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Staging (staging.oviddb.org / staging-api.oviddb.org)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#chosen-staging-hosts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Chosen staging hosts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prerequisites-external-host-infra-not-automatable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prerequisites (external host infra — not automatable)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#required-env-wiring" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Required env wiring
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#build-run-local-uncommitted-overlay-follows-the-prodtest-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Build + run (local, uncommitted overlay — follows the prod/test pattern)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#running-dev-staging-and-prod-simultaneously" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running Dev, Staging, and Prod Simultaneously
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#health-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Health Check
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#updating-production" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Updating Production
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#troubleshooting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Troubleshooting
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Troubleshooting">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#check-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check Logs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#database-connection-issues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database Connection Issues
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#migration-failures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Migration Failures
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="how-to-deploy-ovid">How to deploy OVID<a class="headerlink" href="#how-to-deploy-ovid" title="Permanent link">&para;</a></h1>
+<p>This guide shows you how to deploy the OVID stack (API, web UI, PostgreSQL, Redis, and Caddy snapshots) in development, staging, and production environments.</p>
+<h2 id="environments">Environments<a class="headerlink" href="#environments" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Environment</th>
+<th>API URL</th>
+<th>Web URL</th>
+<th>Host</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Development</td>
+<td><code>http://localhost:8000</code></td>
+<td><code>http://localhost:3000</code></td>
+<td>holodeck (LAN)</td>
+<td>Direct port access, hot-reload</td>
+</tr>
+<tr>
+<td>Production</td>
+<td><code>https://api.oviddb.org</code></td>
+<td><code>https://oviddb.org</code></td>
+<td>holodeck → redshirt → Cloudflare</td>
+<td>Reverse-proxied, <code>Full (strict)</code> TLS</td>
+</tr>
+<tr>
+<td>Staging</td>
+<td><code>https://staging-api.oviddb.org</code></td>
+<td><code>https://staging.oviddb.org</code></td>
+<td>holodeck → redshirt → Cloudflare</td>
+<td>Reverse-proxied, <code>Full (strict)</code> TLS (reuses <code>x200</code> ports)</td>
+</tr>
+</tbody>
+</table>
+<p>All environments run on <strong>holodeck.nomorestars.com</strong> on separate port ranges:</p>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Dev ports</th>
+<th>Prod ports</th>
+<th>Staging ports</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>5432 (exposed)</td>
+<td>not exposed</td>
+<td>not exposed</td>
+</tr>
+<tr>
+<td>API</td>
+<td>8000</td>
+<td>8100 → 8000 (internal)</td>
+<td>8200 → 8000 (internal)</td>
+</tr>
+<tr>
+<td>Web</td>
+<td>3000</td>
+<td>3100 → 3000 (internal)</td>
+<td>3200 → 3000 (internal)</td>
+</tr>
+<tr>
+<td>Snapshots (Caddy)</td>
+<td>80 (internal)</td>
+<td>8101 → 80 (internal)</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="development-holodeck-direct-access">Development (holodeck, direct access)<a class="headerlink" href="#development-holodeck-direct-access" title="Permanent link">&para;</a></h2>
+<h3 id="prerequisites">Prerequisites<a class="headerlink" href="#prerequisites" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Docker Engine</td>
+<td>24.0+ recommended</td>
+</tr>
+<tr>
+<td><code>docker compose</code> plugin</td>
+<td>Use the <strong>plugin</strong> subcommand (<code>docker compose</code>), not the legacy hyphenated <code>docker-compose</code> binary.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="setup">Setup<a class="headerlink" href="#setup" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/The-Artificer-of-Ciphers-LLC/OVID.git
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nb">cd</span><span class="w"> </span>OVID
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>cp<span class="w"> </span>.env.example<span class="w"> </span>.env
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="c1"># Edit .env — set OVID_DB_PASSWORD and OVID_SECRET_KEY at minimum</span>
+</code></pre></div>
+<p><strong><code>OVID_ENV</code> is required</strong> — the API refuses to boot without it. Set
+<code>OVID_ENV=development</code> for this environment; <code>docker-compose.yml</code> already
+supplies this default, so a plain <code>docker compose up</code> works as-is. This only
+matters if you're setting up <code>.env</code> by hand or running the API outside the
+provided compose files. See <a href="../auth-setup/#the-ovid_env-requirement-required"><code>auth-setup.md</code></a>
+for the full <code>OVID_ENV</code>/OAuth reference, and for configuring OAuth providers.</p>
+<h3 id="run">Run<a class="headerlink" href="#run" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>up
+</code></pre></div>
+<p>Services are available directly on the LAN:</p>
+<ul>
+<li><strong>API:</strong> <code>http://holodeck.nomorestars.com:8000</code></li>
+<li><strong>Web:</strong> <code>http://holodeck.nomorestars.com:3000</code></li>
+<li><strong>DB:</strong> <code>holodeck.nomorestars.com:5432</code> (for direct psql access)</li>
+</ul>
+<p>The dev stack uses volume mounts and <code>--reload</code> for hot-reloading during development.</p>
+<h3 id="migrations">Migrations<a class="headerlink" href="#migrations" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>api<span class="w"> </span>alembic<span class="w"> </span>upgrade<span class="w"> </span>head
+</code></pre></div>
+<hr />
+<h2 id="production-apioviddborg-oviddborg">Production (api.oviddb.org / oviddb.org)<a class="headerlink" href="#production-apioviddborg-oviddborg" title="Permanent link">&para;</a></h2>
+<p>Production runs on holodeck using the prod Compose override, exposed to the internet via a reverse proxy chain:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>Internet → Cloudflare → redshirt (reverse proxy) → holodeck:8100/3100
+</code></pre></div>
+<h3 id="prerequisites_1">Prerequisites<a class="headerlink" href="#prerequisites_1" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Docker Engine 24.0+</td>
+<td>On holodeck</td>
+</tr>
+<tr>
+<td><code>docker compose</code> plugin</td>
+<td>v2 plugin subcommand</td>
+</tr>
+<tr>
+<td>SSH access to redshirt</td>
+<td>For reverse proxy configuration</td>
+</tr>
+<tr>
+<td>Cloudflare account</td>
+<td>DNS management for oviddb.org</td>
+</tr>
+</tbody>
+</table>
+<h3 id="1-configure-environment">1. Configure Environment<a class="headerlink" href="#1-configure-environment" title="Permanent link">&para;</a></h3>
+<p>On holodeck:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nb">cd</span><span class="w"> </span>/path/to/ovid
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>cp<span class="w"> </span>.env.production.example<span class="w"> </span>.env
+</code></pre></div>
+<p>Fill in all values in <code>.env</code>:</p>
+<ul>
+<li><code>OVID_ENV</code> — <strong>required</strong>, must be <code>production</code> here. The API refuses to
+  boot without it (or with any value other than <code>development</code>/<code>production</code>).
+  <code>docker-compose.prod.yml</code> already hardcodes <code>OVID_ENV=production</code>, so this
+  only matters if you're assembling <code>.env</code> by hand for a non-standard deploy.
+  Setting <code>production</code> also disables the localhost/loopback bypass in OAuth
+  redirect validation.</li>
+<li><code>OVID_DB_PASSWORD</code> — strong random password</li>
+<li><code>OVID_SECRET_KEY</code> — generate with <code>python3 -c "import secrets; print(secrets.token_urlsafe(48))"</code></li>
+<li>OAuth credentials for each provider (GitHub, Apple, Google) — see
+  <a href="../auth-setup/"><code>auth-setup.md</code></a> for the authoritative per-provider setup reference</li>
+</ul>
+<h3 id="2-build-images">2. Build Images<a class="headerlink" href="#2-build-images" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>--env-file<span class="w"> </span>.env.production<span class="w"> </span>-f<span class="w"> </span>docker-compose.yml<span class="w"> </span>-f<span class="w"> </span>docker-compose.prod.yml<span class="w"> </span>build
+</code></pre></div>
+<h3 id="3-run-database-migrations">3. Run Database Migrations<a class="headerlink" href="#3-run-database-migrations" title="Permanent link">&para;</a></h3>
+<p><strong>Run this before every deploy</strong>, including the first one:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.yml<span class="w"> </span>-f<span class="w"> </span>docker-compose.prod.yml<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>api<span class="w"> </span>alembic<span class="w"> </span>upgrade<span class="w"> </span>head
+</code></pre></div>
+<h4 id="one-time-dvdread1-promotion-cutover">One-time dvdread1-* promotion cutover<a class="headerlink" href="#one-time-dvdread1-promotion-cutover" title="Permanent link">&para;</a></h4>
+<p>The <code>900000000006_promote_dvdread1_primary</code> migration (part of ADR 0001's
+staged libdvdread identity migration) promotes any disc that already
+carries a <code>dvdread1-*</code> alias to have that value as its primary
+fingerprint. Unlike a self-hosted mirror (which is already permanently
+read-only and just picks this up via its normal update routine — see
+<a href="../self-hosting/#promoting-to-dvdread1-primary-one-time-cutover">Promoting to dvdread1-* Primary</a>
+in the self-hosting runbook), <strong>the canonical server accepts live writes
+and genuinely needs write-quiesce for this migration</strong> — it is not
+already read-only the way a mirror is.</p>
+<p>Use the same one-command wrapper, with the prod-specific compose files:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>python<span class="w"> </span>scripts/promote_dvdread1.py<span class="w"> </span>-f<span class="w"> </span>docker-compose.yml<span class="w"> </span>-f<span class="w"> </span>docker-compose.prod.yml
+</code></pre></div>
+<p>This captures the server's current <code>OVID_MODE</code> (<code>canonical</code>), toggles it
+to <code>mirror</code> (read-only) for the migration, and restores <code>canonical</code>
+afterward — even if the migration step fails. As documented in the
+self-hosting runbook, this <strong>also briefly interrupts reads</strong>, not just
+writes, during each of the two <code>api</code> service restarts it performs — plan
+for a short window of full API unavailability, not just a write-only
+quiesce.</p>
+<h3 id="4-start-the-stack">4. Start the Stack<a class="headerlink" href="#4-start-the-stack" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.yml<span class="w"> </span>-f<span class="w"> </span>docker-compose.prod.yml<span class="w"> </span>up<span class="w"> </span>-d
+</code></pre></div>
+<p>The production services start with container name prefixes (<code>ovid-prod-*</code>) and on separate ports from dev:</p>
+<table>
+<thead>
+<tr>
+<th>Container</th>
+<th>Host port</th>
+<th>Internal port</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ovid-prod-db</code></td>
+<td>— (not exposed)</td>
+<td>5432</td>
+<td>PostgreSQL 16</td>
+</tr>
+<tr>
+<td><code>ovid-prod-redis</code></td>
+<td>— (not exposed)</td>
+<td>6379</td>
+<td>Redis 7 — shared rate-limit store</td>
+</tr>
+<tr>
+<td><code>ovid-prod-api</code></td>
+<td>8100</td>
+<td>8000</td>
+<td>FastAPI + Gunicorn (4 workers)</td>
+</tr>
+<tr>
+<td><code>ovid-prod-web</code></td>
+<td>3100</td>
+<td>3000</td>
+<td>Next.js production server</td>
+</tr>
+<tr>
+<td><code>ovid-prod-snapshots</code></td>
+<td>8101</td>
+<td>80</td>
+<td>Caddy static CC0 snapshot origin (<code>auto_https off</code>, TLS at redshirt)</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>redis</code> service is defined in <code>docker-compose.prod.yml</code> (and
+<code>docker-compose.test.yml</code>) and is <strong>internal-only</strong> — it publishes no host port,
+mirroring the prod <code>db</code>. It is ephemeral by design (<code>--save "" --appendonly no</code>,
+no volume): rate-limit counters are short-window and disposable, so there is
+nothing to persist across restarts. See <strong>Rate Limiting Backend (Redis)</strong> below
+for why it exists and how it behaves.</p>
+<h3 id="rate-limiting-backend-redis">Rate Limiting Backend (Redis)<a class="headerlink" href="#rate-limiting-backend-redis" title="Permanent link">&para;</a></h3>
+<p>The prod and test stacks run the API under <code>gunicorn -w 4</code> (four workers). The
+API rate limiter (<code>slowapi</code>) needs a <strong>shared</strong> counter store so a limit like
+"100 requests/minute" is enforced across all four workers rather than per-worker.</p>
+<ul>
+<li><strong>Env-driven backend selection.</strong> The limiter reads <code>REDIS_URL</code>:</li>
+<li><strong>set</strong> (prod/test: <code>redis://redis:6379/0</code>) → shared <code>RedisStorage</code>;
+    counters are correct across every worker.</li>
+<li><strong>unset</strong> (single-worker dev/mirror/self-host) → per-worker <code>memory://</code>,
+    which is correct only at one worker. This is why the base
+    <code>docker-compose.yml</code> has no <code>redis</code> service and needs none.</li>
+<li><strong>When Redis is required.</strong> Whenever <code>OVID_WORKERS</code> (or <code>WEB_CONCURRENCY</code>) &gt; 1.
+  On <code>memory://</code> each worker keeps an independent counter, so N workers inflate
+  every rate limit up to Nx.</li>
+<li><strong>Fail-fast guard.</strong> The API <strong>refuses to boot</strong> if <code>OVID_WORKERS</code> &gt; 1 while
+  <code>REDIS_URL</code> is unset — a loud startup <code>RuntimeError</code> instead of silently
+  serving inflated limits. The prod/test compose files always pass
+  <code>OVID_WORKERS=4</code> and <code>REDIS_URL</code> together, so a correct deploy never trips it;
+  the guard exists to catch a misconfigured hand-rolled deploy.</li>
+<li><strong>Redis outage behavior (fail-open, self-healing — the documented decision).</strong>
+  On a Redis outage the limiter does <strong>not</strong> fail closed. It degrades to a
+  bounded per-worker in-memory fallback (a single conservative global cap per
+  worker while Redis is down) and automatically probes Redis and switches back
+  when it recovers. This is a deliberate choice: OVID's rate limiting is
+  <strong>abuse-prevention over public/CC0 data, not an authorization boundary</strong>, so a
+  transient Redis blip must never take down the read-heavy, ARM-facing lookup
+  path over a newly introduced dependency. Pure fail-open (dropping all
+  protection) was rejected because the library ships this self-healing middle
+  path for free. A per-route-type fail-open/fail-closed split is deferred
+  (D-04) — revisit only if write-path abuse becomes a materially distinct threat.</li>
+<li><strong>Write-ceiling outage loosening.</strong> The write ceiling (<code>AUTH_WRITE_LIMIT</code>,
+  <code>20/minute;300/hour</code> per account) is not exempt from the fallback above — during a
+  Redis outage it also collapses to the shared <code>FALLBACK_LIMIT</code> (60/minute)
+  <strong>per worker</strong>, so across the 4-worker prod/test stacks the effective write
+  ceiling loosens to roughly 60/minute × running workers (≈240/minute) for the
+  outage's duration. This is the same intentional fail-open-on-writes choice
+  described above (per-route-type split deferred, D-04) — called out
+  separately here because it's easy to miss that the write path is affected too.</li>
+<li><strong>Reverse-proxy IP requirement.</strong> Per-IP unauthenticated rate limiting is
+  only correct if <code>OVID_FORWARDED_ALLOW_IPS</code> is set to the actual proxy/
+  Docker-gateway source the <code>api</code> container observes — see <strong>Trusted proxy
+  IP</strong> under "Configure Reverse Proxy" below. Left at its default, every
+  external visitor collapses into a single "client IP" bucket for both rate
+  limiting and anti-Sybil IP-diversity checks.</li>
+</ul>
+<p>If you ever expose Redis beyond the compose network, switch to <code>rediss://</code> with
+AUTH; the current internal-only, no-published-port setup needs neither. A p95
+≤ 500 ms load test against this exact Redis-backed multi-worker config is run by
+the load-test harness (INFRA-03) — see <code>docs/OVID-technical-spec.md</code>.</p>
+<h3 id="5-configure-reverse-proxy-redshirt">5. Configure Reverse Proxy (redshirt)<a class="headerlink" href="#5-configure-reverse-proxy-redshirt" title="Permanent link">&para;</a></h3>
+<p>The prod stack listens on holodeck ports 8100 (API) and 3100 (web). The <strong>redshirt</strong> server (<code>64.98.89.233</code>) acts as the public-facing reverse proxy with TLS termination via Let's Encrypt.</p>
+<p>Redshirt runs nginx inside Docker (<code>/root/compose/</code>). The vhost config is appended to <code>/root/compose/nginx/nginx.conf</code>. See <a href="../nginx-oviddb-vhosts.conf"><code>docs/nginx-oviddb-vhosts.conf</code></a> for the complete reference blocks (<code>oviddb.org</code>, <code>www.oviddb.org</code>, <code>api.oviddb.org</code>, and <code>snapshots.oviddb.org</code>, including <code>X25519MLKEM768</code> and HSTS headers).</p>
+<p>Key details:
+- <strong>TLS certs:</strong> Let's Encrypt ECDSA P-384 (<code>secp384r1</code>) SAN certificate at <code>/etc/letsencrypt/live/oviddb.org/</code> covering <code>oviddb.org</code>, <code>www.oviddb.org</code>, <code>api.oviddb.org</code>, <code>snapshots.oviddb.org</code>, <code>staging.oviddb.org</code>, and <code>staging-api.oviddb.org</code>.
+- <strong>ACME challenges:</strong> Port-80 blocks serve <code>/.well-known/acme-challenge/</code> from <code>/var/www/certbot</code> for certbot renewal.
+- <strong>Proxy targets:</strong> holodeck at <code>192.168.0.28</code> (LAN IP) — web UI on port <code>3100</code>, API on port <code>8100</code>, snapshots Caddy on port <code>8101</code>.
+- <strong>HTTP/2 &amp; PQC TLS:</strong> Enabled on port-443 blocks (<code>ssl_protocols TLSv1.2 TLSv1.3;</code>, <code>ssl_ecdh_curve X25519MLKEM768:X25519:secp384r1;</code>), with <code>client_max_body_size 10m;</code> for multi-title disc submissions.</p>
+<p><strong>Trusted proxy IP (<code>OVID_FORWARDED_ALLOW_IPS</code>):</strong> Gunicorn requires exact comma-separated IPs or <code>*</code> (CIDR notation is rejected). Set <code>OVID_FORWARDED_ALLOW_IPS</code> in <code>.env.production</code> to the exact Docker bridge gateway + <code>redshirt</code> IP observed by the <code>api</code> container (e.g., <code>172.18.0.1,192.168.0.26,127.0.0.1</code>) so rate limiting and anti-Sybil IP-diversity checks see real client IPs.</p>
+<h3 id="6-verify-post-quantum-tls-headers">6. Verify Post-Quantum TLS &amp; Headers<a class="headerlink" href="#6-verify-post-quantum-tls-headers" title="Permanent link">&para;</a></h3>
+<p>Run <code>./scripts/verify-pqc-tls.sh</code> from a host with OpenSSL 3.5+ to verify <code>X25519MLKEM768</code> negotiation and HSTS headers across <code>oviddb.org</code>, <code>api.oviddb.org</code>, and <code>snapshots.oviddb.org</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>./scripts/verify-pqc-tls.sh
+</code></pre></div>
+<p>Or check an individual endpoint directly:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>openssl<span class="w"> </span>s_client<span class="w"> </span>-connect<span class="w"> </span>api.oviddb.org:443<span class="w"> </span>-servername<span class="w"> </span>api.oviddb.org<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span>-tls1_3<span class="w"> </span>-groups<span class="w"> </span>X25519MLKEM768<span class="w"> </span>&lt;/dev/null<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s2">"Protocol|Negotiated TLS1.3 group"</span>
+</code></pre></div>
+<h3 id="7-tls-certificate-renewal">7. TLS Certificate Renewal<a class="headerlink" href="#7-tls-certificate-renewal" title="Permanent link">&para;</a></h3>
+<p>Certs are issued by Let's Encrypt via certbot running as a Docker service (<code>certbot_www</code>) on redshirt. A <strong>weekly cron job</strong> already handles automatic renewal:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a># root crontab on redshirt — runs every Sunday at midnight
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>0 0 * * 0 /root/compose/renewcert.sh &gt; /var/log/renewcert.log 2&gt;&amp;1
+</code></pre></div>
+<p>The renewal script (<code>/root/compose/renewcert.sh</code>):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="ch">#!/bin/sh</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="nb">cd</span><span class="w"> </span>~/compose
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>/usr/bin/docker<span class="w"> </span>compose<span class="w"> </span>run<span class="w"> </span>certbot_www<span class="w"> </span>renew<span class="w"> </span>--quiet
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>/usr/bin/docker<span class="w"> </span>system<span class="w"> </span>prune
+</code></pre></div>
+<p>To manually trigger a renewal or dry-run:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="c1"># Dry-run (test only, no cert changes)</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>ssh<span class="w"> </span>trekkie@redshirt.nomorestars.com<span class="w"> </span><span class="s1">'sudo docker compose -f /root/compose/compose.yaml run --rm certbot_www renew --dry-run'</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="c1"># Real renewal</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>ssh<span class="w"> </span>trekkie@redshirt.nomorestars.com<span class="w"> </span><span class="s1">'sudo docker compose -f /root/compose/compose.yaml run --rm certbot_www renew'</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="c1"># Check renewal log</span>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a>ssh<span class="w"> </span>trekkie@redshirt.nomorestars.com<span class="w"> </span><span class="s1">'sudo cat /var/log/renewcert.log'</span>
+</code></pre></div>
+<p>After renewal, nginx picks up the new certs automatically (certbot stores them as symlinks that point to the latest version).</p>
+<h3 id="7-configure-cloudflare-dns">7. Configure Cloudflare DNS<a class="headerlink" href="#7-configure-cloudflare-dns" title="Permanent link">&para;</a></h3>
+<p>In the Cloudflare dashboard for the <code>oviddb.org</code> zone:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Name</th>
+<th>Content</th>
+<th>Proxy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td><code>oviddb.org</code></td>
+<td><code>64.98.89.233</code> (redshirt)</td>
+<td>Proxied (orange cloud)</td>
+</tr>
+<tr>
+<td>A</td>
+<td><code>api.oviddb.org</code></td>
+<td><code>64.98.89.233</code> (redshirt)</td>
+<td>Proxied (orange cloud)</td>
+</tr>
+<tr>
+<td>A</td>
+<td><code>snapshots.oviddb.org</code></td>
+<td><code>64.98.89.233</code> (redshirt)</td>
+<td>Proxied (orange cloud)</td>
+</tr>
+</tbody>
+</table>
+<p>Cloudflare SSL/TLS mode must be set to <strong>Full (strict)</strong> — Cloudflare will validate the Let's Encrypt origin cert on redshirt.</p>
+<h3 id="8-snapshot-hosting-phase-4">8. Snapshot hosting (Phase 4)<a class="headerlink" href="#8-snapshot-hosting-phase-4" title="Permanent link">&para;</a></h3>
+<p><code>snapshots.oviddb.org</code> serves the CC0 snapshot artifacts (dated NDJSON + <code>pg_dump</code> files, <code>/latest</code> alias — layout per D-07) through the <strong>same edge</strong> as the API, with Caddy as a plain-HTTP origin on holodeck (D-06 + owner decision 2):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>Internet → Cloudflare → redshirt (nginx + certbot — TLS terminates here) → Caddy origin on holodeck:8101
+</code></pre></div>
+<p>Because TLS terminates at redshirt, <code>deploy/Caddyfile</code> runs Caddy with <code>auto_https off</code> and an <code>http://</code> site address — Caddy never attempts ACME (it could not pass the challenges behind the edge). Caddy's <code>file_server</code> answers <code>Range</code> requests with 206 natively, so the daemon's resumable bootstrap (04-04) needs no extra config. Cloudflare in front additionally caches the <code>.gz</code> downloads — a free CDN for the mirror fleet.</p>
+<p><strong>One-liner bring-up:</strong></p>
+<ol>
+<li><strong>redshirt:</strong> append the <code>snapshots.oviddb.org</code> server pair from <a href="../nginx-oviddb-vhosts.conf"><code>docs/nginx-oviddb-vhosts.conf</code></a> to <code>/root/compose/nginx/nginx.conf</code>, extend the certbot SAN cert with the new name (commands in that file's comment), then <code>nginx -t</code> and reload.</li>
+<li><strong>Cloudflare:</strong> add the <code>snapshots.oviddb.org</code> A record from the table in step 7 above (Proxied).</li>
+<li><strong>holodeck:</strong> <code>mkdir -p snapshots</code> in the repo root, then <code>docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d snapshots</code> (publishes Caddy on host port 8101; <code>./snapshots</code> is mounted read-only at <code>/srv/snapshots</code>).</li>
+</ol>
+<p><strong>Dump cron entries.</strong> The snapshot files are produced by <code>deploy/run_dump.sh</code> (host cron wrapper, D-05). Exact host crontab lines on holodeck (<code>crontab -e</code>, mirrored from the script's header — installed by the owner in plan 04-07):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a># Weekly CC0 snapshot — Sundays 03:10 UTC
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>10 3 * * 0  /srv/ovid/deploy/run_dump.sh weekly &gt;&gt; /var/log/ovid-dump/cron-weekly.log 2&gt;&amp;1
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a># Monthly CC0 release (NDJSON + pg_dump + retention prune) — 1st 04:10 UTC
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>10 4 1 * *  /srv/ovid/deploy/run_dump.sh monthly &gt;&gt; /var/log/ovid-dump/cron-monthly.log 2&gt;&amp;1
+</code></pre></div>
+<p><strong>Retention</strong> is dump-side, not serving-side: <code>dump_cc0.py --retain</code> (appended automatically by the monthly <code>run_dump.sh</code> mode) keeps the last <strong>8 weekly</strong> and <strong>12 monthly</strong> artifacts by filename date and prunes the rest with their <code>.sha256</code> sidecars. Caddy serves whatever is in the root; dated files are immutable and cached (<code>Cache-Control: public, max-age=604800, immutable</code>), <code>/latest</code> is <code>no-cache</code>, and the root is never browse-listed.</p>
+<p><strong>FALLBACK BRANCH (if the redshirt edge change proves impossible):</strong> point <code>snapshots.oviddb.org</code> directly at holodeck's public address (DNS-only in Cloudflare), port-forward <code>80</code>/<code>443</code>, remove <code>{ auto_https off }</code> from <code>deploy/Caddyfile</code>, change <code>http://snapshots.oviddb.org</code> to <code>snapshots.oviddb.org</code>, and publish <code>80:80</code> + <code>443:443</code> in <code>docker-compose.prod.yml</code>. Verify with <code>curl -fsSI https://snapshots.oviddb.org/latest</code> (<code>200</code>).</p>
+<hr />
+<h2 id="staging-stagingoviddborg-staging-apioviddborg">Staging (<code>staging.oviddb.org</code> / <code>staging-api.oviddb.org</code>)<a class="headerlink" href="#staging-stagingoviddborg-staging-apioviddborg" title="Permanent link">&para;</a></h2>
+<p>Staging exercises the production-shaped container, TLS, and OAuth wiring on holodeck's <code>x200</code> ports (<code>3200</code>/<code>8200</code>).</p>
+<h3 id="chosen-staging-hosts">Chosen staging hosts<a class="headerlink" href="#chosen-staging-hosts" title="Permanent link">&para;</a></h3>
+<p>The API host is a single label, <code>staging-api.oviddb.org</code>, rather than the nested
+<code>api.staging.oviddb.org</code> — Cloudflare's free Universal SSL edge cert for this zone covers
+<code>oviddb.org</code> and <code>*.oviddb.org</code>, and a wildcard matches only <strong>one</strong> label, so a second-level host
+like <code>api.staging.oviddb.org</code> would <strong>not</strong> be covered, whereas the single-level
+<code>staging-api.oviddb.org</code> is.</p>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Host</th>
+<th>Redshirt target</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Web</td>
+<td><code>https://staging.oviddb.org</code></td>
+<td><code>holodeck:3200</code> → container <code>:3000</code></td>
+<td>Its own <code>NEXT_PUBLIC_API_URL</code> build (Pitfall 3)</td>
+</tr>
+<tr>
+<td>API</td>
+<td><code>https://staging-api.oviddb.org</code></td>
+<td><code>holodeck:8200</code> → container <code>:8000</code></td>
+<td>Own DB — a near-empty catalog is expected pre-Phase-8 seeding</td>
+</tr>
+<tr>
+<td>DB</td>
+<td>not exposed</td>
+<td>—</td>
+<td>mirrors prod (<code>db.ports: !reset []</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Staging reuses the <code>x200</code> port slot on holodeck (replacing the former isolated test stack).</p>
+<h3 id="prerequisites-external-host-infra-not-automatable">Prerequisites (external host infra — not automatable)<a class="headerlink" href="#prerequisites-external-host-infra-not-automatable" title="Permanent link">&para;</a></h3>
+<ol>
+<li><strong>DNS:</strong> add <code>staging.oviddb.org</code> and <code>staging-api.oviddb.org</code> as <strong>proxied CNAME</strong> records in
+   Cloudflare, both pointing at <code>oviddb.org</code> (Cloudflare-proxied) — this is equivalent to an A
+   record at redshirt's IP, since a proxied CNAME flattens to the same proxied edge as the apex.
+   This differs from the apex/<code>api.oviddb.org</code> <strong>A</strong> records under
+   <a href="#7-configure-cloudflare-dns">Configure Cloudflare DNS</a> above, which point directly at
+   redshirt's IP (<code>64.98.89.233</code>).</li>
+<li><strong>TLS + routing:</strong> extend the <code>oviddb.org</code> Let's Encrypt SAN certificate and <code>redshirt</code> nginx config (<code>docs/nginx-oviddb-vhosts.conf</code>) to include <code>staging.oviddb.org</code> and <code>staging-api.oviddb.org</code> so Cloudflare stays in <strong>Full (strict)</strong> mode across the entire zone.</li>
+</ol>
+<h3 id="required-env-wiring">Required env wiring<a class="headerlink" href="#required-env-wiring" title="Permanent link">&para;</a></h3>
+<ol>
+<li><strong><code>CORS_ORIGINS</code> must include the staging web origin</strong> (Pitfall 2 / threat T-07-08-01), or
+   <code>_validate_web_redirect_uri</code> (<code>api/app/auth/routes.py:83-112</code>) fails <strong>CLOSED</strong> and every login — plus
+   the D-04 account-merge redirect — 400s with <code>invalid_redirect_uri</code>. Set
+   <code>CORS_ORIGINS=https://staging.oviddb.org</code> on the staging API (no wildcard, no comma-appended prod
+   origin — see the commented example in <code>.env.example</code>).</li>
+<li><strong><code>NEXT_PUBLIC_API_URL</code> is a distinct BUILD-time arg</strong> (Pitfall 3, <code>web/Dockerfile:12-15</code>) — it is
+   baked into the client JS bundle at image-build time and is <strong>not</strong> runtime-overridable. The staging web
+   image must be built with its own <code>--build-arg NEXT_PUBLIC_API_URL=https://staging-api.oviddb.org</code>,
+   separate from the prod image's <code>https://api.oviddb.org</code>. The server-side <code>API_URL</code> env var (used for
+   server-component/route-handler fetches) still points at the internal Docker service URL
+   (<code>http://api:8000</code>), matching the prod/test pattern.</li>
+<li><strong><code>OVID_ENV</code> stays <code>production</code> on staging</strong>, not a third value — the API only accepts
+   <code>development</code>/<code>production</code> and refuses to boot otherwise (see <code>.env.example</code>). Staging is a public
+   HTTPS deployment, so it needs the same <code>production</code> security posture as real prod (disables the
+   localhost auth bypass); "staging" is a DNS/hostname distinction, not a third <code>OVID_ENV</code> value.</li>
+<li><strong>Cross-origin session cookie for adding providers:</strong> Settings' "Link a provider" calls <code>POST /v1/auth/link/{provider}?mode=json</code> with credentials (<code>link_token</code> query param passed to <code>/login</code>), and OAuth callbacks return a single-use <code>?code=</code> traded via <code>POST /v1/auth/exchange</code> for an <code>HttpOnly</code> <code>ovid_session</code> cookie.</li>
+<li><strong><code>SESSION_COOKIE_SECURE=true</code> is required for any HTTPS deployment</strong> (staging and production alike) —
+   set it on the staging API alongside wiring #1-4 above. The session cookie carries OAuth CSRF state and,
+   per the provider-link flow in #4, <code>link_to_user_id</code>, so it must never be sent over plain HTTP; leaving
+   it unset defaults to <code>false</code> (correct only for local <code>http://localhost</code> dev, see <code>.env.example</code>).</li>
+</ol>
+<h3 id="build-run-local-uncommitted-overlay-follows-the-prodtest-pattern">Build + run (local, uncommitted overlay — follows the prod/test pattern)<a class="headerlink" href="#build-run-local-uncommitted-overlay-follows-the-prodtest-pattern" title="Permanent link">&para;</a></h3>
+<p>This repo does not ship a <code>docker-compose.staging.yml</code>: <code>docker-compose.prod.yml</code> and
+<code>docker-compose.test.yml</code> both hardcode their own container names/ports/<code>NEXT_PUBLIC_API_URL</code> build arg
+per environment, so staging needs the same per-environment treatment to avoid colliding with a
+simultaneously-running prod stack (and to bake the <em>staging</em> API URL, not prod's, per Pitfall 3). Create a
+local, gitignored <code>docker-compose.staging.yml</code> on the deploy host (mirrors <code>docker-compose.prod.yml</code>'s
+shape, analogous to how <code>.env.test</code> is gitignored — do not commit it). This overlay reuses the retired
+test (<code>x200</code>) port slot rather than introducing a new bracket, per <a href="#chosen-staging-hosts">Chosen staging hosts</a> above:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="c1"># docker-compose.staging.yml — LOCAL ONLY, not committed. Merge with base:</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="c1">#   docker compose -f docker-compose.yml -f docker-compose.staging.yml \</span>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="c1">#     --env-file .env.staging -p ovid-staging up -d</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ovid-staging</span>
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a>
+<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="nt">services</span><span class="p">:</span>
+<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="w">  </span><span class="nt">db</span><span class="p">:</span>
+<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="w">    </span><span class="nt">container_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ovid-staging-db</span>
+<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="w">    </span><span class="nt">ports</span><span class="p">:</span><span class="w"> </span><span class="kt">!reset</span><span class="w"> </span><span class="p p-Indicator">[]</span>
+<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a>
+<a id="__codelineno-16-11" name="__codelineno-16-11" href="#__codelineno-16-11"></a><span class="w">  </span><span class="nt">redis</span><span class="p">:</span>
+<a id="__codelineno-16-12" name="__codelineno-16-12" href="#__codelineno-16-12"></a><span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">redis:7-alpine</span>
+<a id="__codelineno-16-13" name="__codelineno-16-13" href="#__codelineno-16-13"></a><span class="w">    </span><span class="nt">container_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ovid-staging-redis</span>
+<a id="__codelineno-16-14" name="__codelineno-16-14" href="#__codelineno-16-14"></a><span class="w">    </span><span class="nt">restart</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">unless-stopped</span>
+<a id="__codelineno-16-15" name="__codelineno-16-15" href="#__codelineno-16-15"></a><span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"redis-server"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"--save"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">""</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"--appendonly"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"no"</span><span class="p p-Indicator">]</span>
+<a id="__codelineno-16-16" name="__codelineno-16-16" href="#__codelineno-16-16"></a><span class="w">    </span><span class="nt">healthcheck</span><span class="p">:</span>
+<a id="__codelineno-16-17" name="__codelineno-16-17" href="#__codelineno-16-17"></a><span class="w">      </span><span class="nt">test</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"CMD"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"redis-cli"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"ping"</span><span class="p p-Indicator">]</span>
+<a id="__codelineno-16-18" name="__codelineno-16-18" href="#__codelineno-16-18"></a><span class="w">      </span><span class="nt">interval</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5s</span>
+<a id="__codelineno-16-19" name="__codelineno-16-19" href="#__codelineno-16-19"></a><span class="w">      </span><span class="nt">timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3s</span>
+<a id="__codelineno-16-20" name="__codelineno-16-20" href="#__codelineno-16-20"></a><span class="w">      </span><span class="nt">retries</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+<a id="__codelineno-16-21" name="__codelineno-16-21" href="#__codelineno-16-21"></a>
+<a id="__codelineno-16-22" name="__codelineno-16-22" href="#__codelineno-16-22"></a><span class="w">  </span><span class="nt">api</span><span class="p">:</span>
+<a id="__codelineno-16-23" name="__codelineno-16-23" href="#__codelineno-16-23"></a><span class="w">    </span><span class="nt">container_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ovid-staging-api</span>
+<a id="__codelineno-16-24" name="__codelineno-16-24" href="#__codelineno-16-24"></a><span class="w">    </span><span class="nt">volumes</span><span class="p">:</span><span class="w"> </span><span class="kt">!reset</span><span class="w"> </span><span class="p p-Indicator">[]</span>
+<a id="__codelineno-16-25" name="__codelineno-16-25" href="#__codelineno-16-25"></a><span class="w">    </span><span class="nt">depends_on</span><span class="p">:</span>
+<a id="__codelineno-16-26" name="__codelineno-16-26" href="#__codelineno-16-26"></a><span class="w">      </span><span class="nt">redis</span><span class="p">:</span>
+<a id="__codelineno-16-27" name="__codelineno-16-27" href="#__codelineno-16-27"></a><span class="w">        </span><span class="nt">condition</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">service_healthy</span>
+<a id="__codelineno-16-28" name="__codelineno-16-28" href="#__codelineno-16-28"></a><span class="w">    </span><span class="nt">ports</span><span class="p">:</span><span class="w"> </span><span class="kt">!override</span>
+<a id="__codelineno-16-29" name="__codelineno-16-29" href="#__codelineno-16-29"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"8200:8000"</span>
+<a id="__codelineno-16-30" name="__codelineno-16-30" href="#__codelineno-16-30"></a><span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
+<a id="__codelineno-16-31" name="__codelineno-16-31" href="#__codelineno-16-31"></a><span class="w">      </span><span class="no">gunicorn -w "${OVID_WORKERS:-4}" -k uvicorn.workers.UvicornWorker</span>
+<a id="__codelineno-16-32" name="__codelineno-16-32" href="#__codelineno-16-32"></a><span class="w">      </span><span class="no">main:app --bind 0.0.0.0:8000</span>
+<a id="__codelineno-16-33" name="__codelineno-16-33" href="#__codelineno-16-33"></a><span class="w">      </span><span class="no">--forwarded-allow-ips "${OVID_FORWARDED_ALLOW_IPS:-127.0.0.1}"</span>
+<a id="__codelineno-16-34" name="__codelineno-16-34" href="#__codelineno-16-34"></a><span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
+<a id="__codelineno-16-35" name="__codelineno-16-35" href="#__codelineno-16-35"></a><span class="w">      </span><span class="nt">DATABASE_URL</span><span class="p">:</span><span class="w">          </span><span class="l l-Scalar l-Scalar-Plain">postgresql://${OVID_DB_USER:-ovid}:${OVID_DB_PASSWORD:-ovidlocal}@db:5432/${OVID_DB_NAME:-ovid}</span>
+<a id="__codelineno-16-36" name="__codelineno-16-36" href="#__codelineno-16-36"></a><span class="w">      </span><span class="nt">REDIS_URL</span><span class="p">:</span><span class="w">             </span><span class="l l-Scalar l-Scalar-Plain">redis://redis:6379/0</span>
+<a id="__codelineno-16-37" name="__codelineno-16-37" href="#__codelineno-16-37"></a><span class="w">      </span><span class="nt">OVID_WORKERS</span><span class="p">:</span><span class="w">          </span><span class="s">"${OVID_WORKERS:-4}"</span>
+<a id="__codelineno-16-38" name="__codelineno-16-38" href="#__codelineno-16-38"></a><span class="w">      </span><span class="nt">OVID_SECRET_KEY</span><span class="p">:</span><span class="w">       </span><span class="l l-Scalar l-Scalar-Plain">${OVID_SECRET_KEY}</span>
+<a id="__codelineno-16-39" name="__codelineno-16-39" href="#__codelineno-16-39"></a><span class="w">      </span><span class="nt">SESSION_COOKIE_SECURE</span><span class="p">:</span><span class="w"> </span><span class="s">"true"</span>
+<a id="__codelineno-16-40" name="__codelineno-16-40" href="#__codelineno-16-40"></a><span class="w">      </span><span class="nt">OVID_MODE</span><span class="p">:</span><span class="w">             </span><span class="l l-Scalar l-Scalar-Plain">standalone</span>
+<a id="__codelineno-16-41" name="__codelineno-16-41" href="#__codelineno-16-41"></a><span class="w">      </span><span class="nt">OVID_ENV</span><span class="p">:</span><span class="w">              </span><span class="l l-Scalar l-Scalar-Plain">production</span>
+<a id="__codelineno-16-42" name="__codelineno-16-42" href="#__codelineno-16-42"></a><span class="w">      </span><span class="nt">OVID_FORWARDED_ALLOW_IPS</span><span class="p">:</span><span class="w"> </span><span class="s">"${OVID_FORWARDED_ALLOW_IPS:-127.0.0.1}"</span>
+<a id="__codelineno-16-43" name="__codelineno-16-43" href="#__codelineno-16-43"></a><span class="w">      </span><span class="nt">LOG_LEVEL</span><span class="p">:</span><span class="w">             </span><span class="l l-Scalar l-Scalar-Plain">${LOG_LEVEL:-info}</span>
+<a id="__codelineno-16-44" name="__codelineno-16-44" href="#__codelineno-16-44"></a><span class="w">      </span><span class="nt">CORS_ORIGINS</span><span class="p">:</span><span class="w">          </span><span class="l l-Scalar l-Scalar-Plain">${CORS_ORIGINS:-https://staging.oviddb.org}</span>
+<a id="__codelineno-16-45" name="__codelineno-16-45" href="#__codelineno-16-45"></a><span class="w">      </span><span class="nt">OVID_API_URL</span><span class="p">:</span><span class="w">          </span><span class="l l-Scalar l-Scalar-Plain">https://staging-api.oviddb.org</span>
+<a id="__codelineno-16-46" name="__codelineno-16-46" href="#__codelineno-16-46"></a><span class="w">      </span><span class="nt">GITHUB_CLIENT_ID</span><span class="p">:</span><span class="w">      </span><span class="l l-Scalar l-Scalar-Plain">${GITHUB_CLIENT_ID}</span>
+<a id="__codelineno-16-47" name="__codelineno-16-47" href="#__codelineno-16-47"></a><span class="w">      </span><span class="nt">GITHUB_CLIENT_SECRET</span><span class="p">:</span><span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">${GITHUB_CLIENT_SECRET}</span>
+<a id="__codelineno-16-48" name="__codelineno-16-48" href="#__codelineno-16-48"></a><span class="w">      </span><span class="nt">GOOGLE_CLIENT_ID</span><span class="p">:</span><span class="w">      </span><span class="l l-Scalar l-Scalar-Plain">${GOOGLE_CLIENT_ID}</span>
+<a id="__codelineno-16-49" name="__codelineno-16-49" href="#__codelineno-16-49"></a><span class="w">      </span><span class="nt">GOOGLE_CLIENT_SECRET</span><span class="p">:</span><span class="w">  </span><span class="l l-Scalar l-Scalar-Plain">${GOOGLE_CLIENT_SECRET}</span>
+<a id="__codelineno-16-50" name="__codelineno-16-50" href="#__codelineno-16-50"></a><span class="w">      </span><span class="nt">APPLE_CLIENT_ID</span><span class="p">:</span><span class="w">       </span><span class="l l-Scalar l-Scalar-Plain">${APPLE_CLIENT_ID}</span>
+<a id="__codelineno-16-51" name="__codelineno-16-51" href="#__codelineno-16-51"></a><span class="w">      </span><span class="nt">APPLE_TEAM_ID</span><span class="p">:</span><span class="w">         </span><span class="l l-Scalar l-Scalar-Plain">${APPLE_TEAM_ID}</span>
+<a id="__codelineno-16-52" name="__codelineno-16-52" href="#__codelineno-16-52"></a><span class="w">      </span><span class="nt">APPLE_KEY_ID</span><span class="p">:</span><span class="w">          </span><span class="l l-Scalar l-Scalar-Plain">${APPLE_KEY_ID}</span>
+<a id="__codelineno-16-53" name="__codelineno-16-53" href="#__codelineno-16-53"></a><span class="w">      </span><span class="nt">APPLE_PRIVATE_KEY</span><span class="p">:</span><span class="w">     </span><span class="l l-Scalar l-Scalar-Plain">${APPLE_PRIVATE_KEY}</span>
+<a id="__codelineno-16-54" name="__codelineno-16-54" href="#__codelineno-16-54"></a>
+<a id="__codelineno-16-55" name="__codelineno-16-55" href="#__codelineno-16-55"></a><span class="w">  </span><span class="nt">web</span><span class="p">:</span>
+<a id="__codelineno-16-56" name="__codelineno-16-56" href="#__codelineno-16-56"></a><span class="w">    </span><span class="nt">container_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ovid-staging-web</span>
+<a id="__codelineno-16-57" name="__codelineno-16-57" href="#__codelineno-16-57"></a><span class="w">    </span><span class="nt">build</span><span class="p">:</span>
+<a id="__codelineno-16-58" name="__codelineno-16-58" href="#__codelineno-16-58"></a><span class="w">      </span><span class="nt">context</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./web</span>
+<a id="__codelineno-16-59" name="__codelineno-16-59" href="#__codelineno-16-59"></a><span class="w">      </span><span class="nt">args</span><span class="p">:</span>
+<a id="__codelineno-16-60" name="__codelineno-16-60" href="#__codelineno-16-60"></a><span class="w">        </span><span class="nt">NEXT_PUBLIC_API_URL</span><span class="p">:</span><span class="w"> </span><span class="s">'https://staging-api.oviddb.org'</span>
+<a id="__codelineno-16-61" name="__codelineno-16-61" href="#__codelineno-16-61"></a><span class="w">    </span><span class="nt">ports</span><span class="p">:</span><span class="w"> </span><span class="kt">!override</span>
+<a id="__codelineno-16-62" name="__codelineno-16-62" href="#__codelineno-16-62"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"3200:3000"</span>
+<a id="__codelineno-16-63" name="__codelineno-16-63" href="#__codelineno-16-63"></a><span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
+<a id="__codelineno-16-64" name="__codelineno-16-64" href="#__codelineno-16-64"></a><span class="w">      </span><span class="nt">NEXT_PUBLIC_API_URL</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://staging-api.oviddb.org</span>
+<a id="__codelineno-16-65" name="__codelineno-16-65" href="#__codelineno-16-65"></a><span class="w">      </span><span class="nt">API_URL</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http://api:8000</span>
+</code></pre></div>
+<p>Then, from the repo root on holodeck:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>cp<span class="w"> </span>.env.example<span class="w"> </span>.env.staging
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="c1"># Edit .env.staging: OVID_DB_PASSWORD, OVID_SECRET_KEY, OAuth provider creds,</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="c1"># and CORS_ORIGINS=https://staging.oviddb.org (see .env.example's staging example)</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.yml<span class="w"> </span>-f<span class="w"> </span>docker-compose.staging.yml<span class="w"> </span>--env-file<span class="w"> </span>.env.staging<span class="w"> </span>-p<span class="w"> </span>ovid-staging<span class="w"> </span>build
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.yml<span class="w"> </span>-f<span class="w"> </span>docker-compose.staging.yml<span class="w"> </span>--env-file<span class="w"> </span>.env.staging<span class="w"> </span>-p<span class="w"> </span>ovid-staging<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>db
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.yml<span class="w"> </span>-f<span class="w"> </span>docker-compose.staging.yml<span class="w"> </span>--env-file<span class="w"> </span>.env.staging<span class="w"> </span>-p<span class="w"> </span>ovid-staging<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>api<span class="w"> </span>alembic<span class="w"> </span>upgrade<span class="w"> </span>head
+<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.yml<span class="w"> </span>-f<span class="w"> </span>docker-compose.staging.yml<span class="w"> </span>--env-file<span class="w"> </span>.env.staging<span class="w"> </span>-p<span class="w"> </span>ovid-staging<span class="w"> </span>up<span class="w"> </span>-d
+</code></pre></div>
+<hr />
+<h2 id="running-dev-staging-and-prod-simultaneously">Running Dev, Staging, and Prod Simultaneously<a class="headerlink" href="#running-dev-staging-and-prod-simultaneously" title="Permanent link">&para;</a></h2>
+<p>The dev (<code>8000</code>/<code>3000</code>), prod (<code>8100</code>/<code>3100</code>/<code>8101</code>), and staging (<code>8200</code>/<code>3200</code>) stacks run side-by-side on holodeck using distinct Compose project names (<code>ovid</code>, <code>ovid-prod</code>, <code>ovid-staging</code>) and separate Docker volumes.</p>
+<hr />
+<h2 id="health-check">Health Check<a class="headerlink" href="#health-check" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="c1"># Dev</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>curl<span class="w"> </span>http://localhost:8000/health
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="c1"># Prod (from holodeck)</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>curl<span class="w"> </span>http://localhost:8100/health
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="c1"># Prod (from internet)</span>
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a>curl<span class="w"> </span>https://api.oviddb.org/health
+<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a>
+<a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a><span class="c1"># Staging (from holodeck)</span>
+<a id="__codelineno-18-11" name="__codelineno-18-11" href="#__codelineno-18-11"></a>curl<span class="w"> </span>http://localhost:8200/health
+</code></pre></div>
+<p>Expected: <code>{"status": "ok"}</code></p>
+<hr />
+<h2 id="updating-production">Updating Production<a class="headerlink" href="#updating-production" title="Permanent link">&para;</a></h2>
+<p>To deploy a new version to production:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>git<span class="w"> </span>pull<span class="w"> </span>--ff-only<span class="w"> </span>origin<span class="w"> </span>main
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>--env-file<span class="w"> </span>.env.production<span class="w"> </span>-f<span class="w"> </span>docker-compose.yml<span class="w"> </span>-f<span class="w"> </span>docker-compose.prod.yml<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>ovid-prod-api<span class="w"> </span>alembic<span class="w"> </span>upgrade<span class="w"> </span>head
+</code></pre></div>
+<hr />
+<h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
+<h3 id="check-logs">Check Logs<a class="headerlink" href="#check-logs" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="c1"># All services (prod)</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>--env-file<span class="w"> </span>.env.production<span class="w"> </span>-f<span class="w"> </span>docker-compose.yml<span class="w"> </span>-f<span class="w"> </span>docker-compose.prod.yml<span class="w"> </span>logs<span class="w"> </span>-f
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="c1"># Single service</span>
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>docker<span class="w"> </span>compose<span class="w"> </span>--env-file<span class="w"> </span>.env.production<span class="w"> </span>-f<span class="w"> </span>docker-compose.yml<span class="w"> </span>-f<span class="w"> </span>docker-compose.prod.yml<span class="w"> </span>logs<span class="w"> </span>-f<span class="w"> </span>api
+</code></pre></div>
+<h3 id="database-connection-issues">Database Connection Issues<a class="headerlink" href="#database-connection-issues" title="Permanent link">&para;</a></h3>
+<p>If the API can't reach PostgreSQL, check:</p>
+<ol>
+<li>The <code>db</code> healthcheck is passing: <code>docker compose ps</code></li>
+<li><code>OVID_DB_PASSWORD</code> in <code>.env.production</code> matches what PostgreSQL was initialized with</li>
+<li>If the password was changed after first run, rotate it in Postgres (<code>ALTER USER ovid WITH PASSWORD ...;</code>) or reset the volume (<code>docker compose down -v</code>, ⚠️ destroys data)</li>
+</ol>
+<h3 id="migration-failures">Migration Failures<a class="headerlink" href="#migration-failures" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>ovid-prod-api<span class="w"> </span>alembic<span class="w"> </span>current
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>ovid-prod-api<span class="w"> </span>alembic<span class="w"> </span><span class="nb">history</span>
+</code></pre></div>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

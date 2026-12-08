@@ -1,0 +1,2934 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Open Video Disc Database — community-driven disc fingerprints under CC0">
+      
+      
+      
+        <link rel="canonical" href="https://the-artificer-of-ciphers-llc.github.io/OVID/sync-spec/">
+      
+      
+        <link rel="prev" href="../fingerprint-spec/">
+      
+      
+        <link rel="next" href="../dump-format/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Sync Protocol (v1) - OVID</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="amber">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#ovid-mirror-sync-protocol-specification" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="OVID" class="md-header__button md-logo" aria-label="OVID" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            OVID
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Sync Protocol (v1)
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="amber"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="amber"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/The-Artificer-of-Ciphers-LLC/OVID" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    The-Artificer-of-Ciphers-LLC/OVID
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="OVID" class="md-nav__button md-logo" aria-label="OVID" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    OVID
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/The-Artificer-of-Ciphers-LLC/OVID" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    The-Artificer-of-Ciphers-LLC/OVID
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docker-quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run OVID Locally with Docker Compose
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How-to Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How-to Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install ovid-client
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../submitting-discs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Submit Discs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use the Web UI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-integration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integrate with ARM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../self-hosting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Self-Host a Mirror
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../auth-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configure OAuth & Auth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy to Production
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started-dev/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Set Up a Dev Environment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contribute to OVID
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release OVID & ovid-client
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI (ovid-client)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fingerprint-spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Disc Fingerprint Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sync Protocol (v1)
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sync Protocol (v1)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-scope-versioning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Scope &amp; versioning
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-endpoints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Endpoints
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Endpoints">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-get-v1synchead" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 GET /v1/sync/head
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-get-v1syncdiffsincenlimitk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 GET /v1/sync/diff?since={n}&amp;limit={k}
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-get-v1syncsnapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 GET /v1/sync/snapshot
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-record-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Record schema
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Record schema">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-disc-record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 Disc record
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-title-record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 Title record
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-track-record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 Track record
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-chapter-record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 Chapter record
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-release-record-nested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 Release record (nested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36-disc-set-record-nested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.6 Disc-set record (nested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#37-application-semantics-upsert-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.7 Application semantics (upsert side)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-sequence-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Sequence rules
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-snapshot-format" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Snapshot format
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-bootstrap-handshake" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Bootstrap handshake
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-rejected-exclusion-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Rejected-exclusion rule
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-parity-freeze" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Parity &amp; freeze
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-error-handling-backoff-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Error handling &amp; backoff contract
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-user-agent-convention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. User-Agent convention
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#11-environment-variables-reference-implementation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        11. Environment variables (reference implementation)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#appendix-a-sync_state-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Appendix A — sync_state keys
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#appendix-b-erroredge-behavior-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Appendix B — Error/edge behavior summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dump-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Dump Format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Explanation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Explanation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../moderation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verification & Moderation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../post-quantum-security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Post-Quantum Security Posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../governance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Governance Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Licensing (CC0)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Privacy Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_6" id="__nav_5_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Decisions
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture Decisions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0001-stage-libdvdread-disc-identity-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0001 libdvdread Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0002-post-quantum-cryptography-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0002 Post-Quantum Cryptography
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-scope-versioning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Scope &amp; versioning
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-endpoints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Endpoints
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Endpoints">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-get-v1synchead" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 GET /v1/sync/head
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-get-v1syncdiffsincenlimitk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 GET /v1/sync/diff?since={n}&amp;limit={k}
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-get-v1syncsnapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 GET /v1/sync/snapshot
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-record-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Record schema
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Record schema">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-disc-record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 Disc record
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-title-record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 Title record
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-track-record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 Track record
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-chapter-record" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 Chapter record
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-release-record-nested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 Release record (nested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36-disc-set-record-nested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.6 Disc-set record (nested)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#37-application-semantics-upsert-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.7 Application semantics (upsert side)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-sequence-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Sequence rules
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-snapshot-format" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Snapshot format
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-bootstrap-handshake" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Bootstrap handshake
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-rejected-exclusion-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Rejected-exclusion rule
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-parity-freeze" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Parity &amp; freeze
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-error-handling-backoff-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Error handling &amp; backoff contract
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-user-agent-convention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. User-Agent convention
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#11-environment-variables-reference-implementation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        11. Environment variables (reference implementation)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#appendix-a-sync_state-keys" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Appendix A — sync_state keys
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#appendix-b-erroredge-behavior-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Appendix B — Error/edge behavior summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="ovid-mirror-sync-protocol-specification">OVID Mirror Sync Protocol Specification<a class="headerlink" href="#ovid-mirror-sync-protocol-specification" title="Permanent link">&para;</a></h1>
+<p><strong>Status:</strong> v1 normative (Phase 4)
+<strong>Protocol version:</strong> 1
+<strong>Last updated:</strong> 2026-11-30</p>
+<p>The key words "MUST", "MUST NOT", "SHOULD", and "MAY" in this document are to be
+interpreted as described in RFC 2119. A mirror implementation that satisfies every
+MUST in this document is a <strong>conformant mirror</strong>; the reference implementation is
+<code>api/scripts/sync.py</code> (daemon) against <code>api/app/routes/sync.py</code> (canonical).</p>
+<blockquote>
+<p><strong>Supersession.</strong> This file is the normative specification of the OVID
+mirror-sync protocol. Where <code>docs/OVID-technical-spec.md</code> §12 differs, this
+file <strong>supersedes</strong> it: §12 is a pre-implementation sketch whose
+<code>op: upsert|delete</code> record envelope, <code>latest_seq</code> cursor, per-table diff
+records, and per-table <code>seq</code> columns do <strong>not</strong> exist in the shipped API and
+MUST NOT be implemented. The v1 record shape is a one-way public contract:
+once a snapshot is published, changing any field here requires a
+<code>protocol_version</code> bump and re-bootstrap of every mirror.</p>
+</blockquote>
+<hr />
+<h2 id="1-scope-versioning">1. Scope &amp; versioning<a class="headerlink" href="#1-scope-versioning" title="Permanent link">&para;</a></h2>
+<p>This specification covers the read-side replication protocol between the
+canonical OVID server and self-hosted mirrors: the three <code>/v1/sync/*</code>
+endpoints, the diff record schema, the CC0 snapshot format, the bootstrap
+handshake, and the integrity/observability contract.</p>
+<ul>
+<li>The wire protocol version is carried as an integer <code>protocol_version</code>
+  field, currently <strong>1</strong>, in two places: the snapshot header line (§5) and
+  the <code>/v1/sync/head</code> response (§2.1).</li>
+<li>The <code>/v1</code> URL prefix is the human-facing version signal; <code>protocol_version</code>
+  is the machine-checked one.</li>
+<li>A mirror that observes <code>protocol_version</code> <strong>different from the version it
+  implements MUST refuse the feed</strong> with a clear error naming the advertised
+  and supported versions — it MUST NOT partially apply records from a
+  protocol it does not understand.</li>
+<li>A <code>/v1/sync/head</code> response with <strong>no</strong> <code>protocol_version</code> field comes from
+  a pre-v1 canonical; a v1 mirror MAY proceed (the v1 fields are additive
+  optional). A snapshot header without <code>protocol_version: 1</code> MUST be refused.</li>
+<li>All protocol evolution within v1 is <strong>additive-optional only</strong>: consumers
+  MUST ignore unknown fields, and missing optional fields MUST be treated as
+  their documented defaults.</li>
+</ul>
+<h2 id="2-endpoints">2. Endpoints<a class="headerlink" href="#2-endpoints" title="Permanent link">&para;</a></h2>
+<p>All three endpoints are unauthenticated (the data is CC0), read-only, and
+rate-limited. A rate-limited caller receives <strong>HTTP 429</strong> with a <code>Retry-After</code>
+header; the mirror's backoff loop (§9) covers this. The canonical server logs
+the <code>User-Agent</code> of every request to these endpoints (§10).</p>
+<h3 id="21-get-v1synchead">2.1 <code>GET /v1/sync/head</code><a class="headerlink" href="#21-get-v1synchead" title="Permanent link">&para;</a></h3>
+<p>Current sequence position, protocol version, and row-count parity reference —
+all computed in the same request so a mirror can pair them atomically with
+<code>seq</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Presence</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>seq</code></td>
+<td>integer</td>
+<td>always</td>
+<td>Current global sequence number (<code>0</code> if the counter row is absent).</td>
+</tr>
+<tr>
+<td><code>timestamp</code></td>
+<td>string</td>
+<td>always</td>
+<td>Server wall-clock, ISO-8601 UTC. Used as the staleness reference clock (§6).</td>
+</tr>
+<tr>
+<td><code>protocol_version</code></td>
+<td>integer</td>
+<td>always (v1 canonical)</td>
+<td>Wire protocol version; v1 canonicals emit <code>1</code>.</td>
+</tr>
+<tr>
+<td><code>counts</code></td>
+<td>object | absent</td>
+<td>optional (additive)</td>
+<td>Row-count parity reference; a pre-Phase-4 canonical omits it and the mirror MUST skip its parity check (§8).</td>
+</tr>
+</tbody>
+</table>
+<p><code>counts</code> object:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>discs</code></td>
+<td>integer</td>
+<td>Count of discs with <code>status != "rejected"</code>.</td>
+</tr>
+<tr>
+<td><code>titles</code></td>
+<td>integer</td>
+<td>Count of titles joined through non-rejected discs.</td>
+</tr>
+<tr>
+<td><code>chapters</code></td>
+<td>integer</td>
+<td>Count of chapters joined through non-rejected discs.</td>
+</tr>
+</tbody>
+</table>
+<p>All three counts use the <strong>same rejected-exclusion rule as snapshots</strong> (§5, §7)
+so a mirror can compare them against its own non-rejected rows (§8).</p>
+<h3 id="22-get-v1syncdiffsincenlimitk">2.2 <code>GET /v1/sync/diff?since={n}&amp;limit={k}</code><a class="headerlink" href="#22-get-v1syncdiffsincenlimitk" title="Permanent link">&para;</a></h3>
+<p>Paginated change feed of disc records, ordered by <code>seq_num</code> ascending,
+emitting exactly the discs with <code>seq_num &gt; since</code>.</p>
+<p>Query parameters:</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Required</th>
+<th>Default</th>
+<th>Constraints</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>since</code></td>
+<td>yes</td>
+<td>—</td>
+<td>integer ≥ 0; return records with <code>seq_num &gt; since</code>.</td>
+</tr>
+<tr>
+<td><code>limit</code></td>
+<td>no</td>
+<td><code>100</code></td>
+<td>integer ≥ 1; the server clamps it to <strong>1000</strong> regardless of the requested value.</td>
+</tr>
+</tbody>
+</table>
+<p>Response:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>records</code></td>
+<td>array of disc records</td>
+<td>Disc records (§3) with <code>seq_num &gt; since</code>, ascending, at most the effective limit.</td>
+</tr>
+<tr>
+<td><code>next_since</code></td>
+<td>integer</td>
+<td>Highest <code>seq_num</code> in <code>records</code>, or <code>since</code> when <code>records</code> is empty. The consumer advances its cursor to this value.</td>
+</tr>
+<tr>
+<td><code>has_more</code></td>
+<td>boolean</td>
+<td><code>true</code> when a full page was returned — keep paging with <code>since = next_since</code> until <code>false</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>The feed contains <strong>no <code>op</code> field and no delete records</strong> (that was the
+superseded §12 sketch). Removal is expressed through <code>status: "rejected"</code> on a
+disc record (§7). Every disc row visible to the feed has a non-null <code>seq_num</code>
+by construction (<code>seq_num &gt; since</code> never matches null).</p>
+<h3 id="23-get-v1syncsnapshot">2.3 <code>GET /v1/sync/snapshot</code><a class="headerlink" href="#23-get-v1syncsnapshot" title="Permanent link">&para;</a></h3>
+<p>Metadata for the newest published CC0 snapshot (§5). The canonical server
+stores this metadata in its <code>sync_state</code> key/value table.</p>
+<p>Response:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>snapshot_seq</code></td>
+<td>integer</td>
+<td>Global sequence number captured when the snapshot was generated.</td>
+</tr>
+<tr>
+<td><code>url</code></td>
+<td>string</td>
+<td>Absolute <code>https</code> URL of the <code>.ndjson.gz</code> artifact.</td>
+</tr>
+<tr>
+<td><code>size_bytes</code></td>
+<td>integer</td>
+<td>Size of the compressed <code>.gz</code> file.</td>
+</tr>
+<tr>
+<td><code>record_count</code></td>
+<td>integer</td>
+<td>Number of disc records in the snapshot body (header excluded).</td>
+</tr>
+<tr>
+<td><code>sha256</code></td>
+<td>string</td>
+<td>Lowercase hex SHA-256 over the <strong>compressed <code>.gz</code> file bytes</strong>. Authoritative for gate 1 (§6).</td>
+</tr>
+<tr>
+<td><code>generated_at</code></td>
+<td>string | null</td>
+<td>ISO-8601 UTC generation timestamp; <code>null</code> when the canonical predates the staleness key.</td>
+</tr>
+</tbody>
+</table>
+<p>Presence contract: the five fields <code>url</code>, <code>snapshot_seq</code>, <code>size_bytes</code>,
+<code>record_count</code>, and <code>sha256</code> are <strong>all-or-404</strong> — if any is missing from the
+canonical's <code>sync_state</code> (no snapshot generated yet, or partial metadata),
+the endpoint returns <strong>HTTP 404</strong> and the detail names the missing keys.
+<code>generated_at</code> is an optional sixth key: it is served when present and <code>null</code>
+otherwise; its absence MUST NOT by itself cause a 404.</p>
+<h2 id="3-record-schema">3. Record schema<a class="headerlink" href="#3-record-schema" title="Permanent link">&para;</a></h2>
+<p>Every disc record — in <code>/v1/sync/diff</code> responses <strong>and</strong> in snapshot body
+lines — has the identical shape below (field names verbatim, snake_case).
+Producers MUST emit every field (serializers include defaults); consumers
+MUST apply the listed default when a field is absent and MUST ignore unknown
+fields (§1, additive-only evolution).</p>
+<h3 id="31-disc-record">3.1 Disc record<a class="headerlink" href="#31-disc-record" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type</code></td>
+<td>string</td>
+<td><code>"disc"</code></td>
+<td>Record discriminator; v1 defines only <code>"disc"</code>.</td>
+</tr>
+<tr>
+<td><code>seq_num</code></td>
+<td>integer</td>
+<td>— (required)</td>
+<td>Canonical global sequence position of this disc's last write.</td>
+</tr>
+<tr>
+<td><code>fingerprint</code></td>
+<td>string</td>
+<td>— (required)</td>
+<td>Stable structural fingerprint; the mirror's upsert key.</td>
+</tr>
+<tr>
+<td><code>format</code></td>
+<td>string</td>
+<td>— (required)</td>
+<td>Disc format identifier (opaque to the protocol).</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>string</td>
+<td>— (required)</td>
+<td>Moderation status. <code>"rejected"</code> triggers the delete rule (§7); every other value is replicated verbatim.</td>
+</tr>
+<tr>
+<td><code>region_code</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>upc</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>disc_label</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>disc_side</code></td>
+<td>integer | null</td>
+<td><code>null</code></td>
+<td>DVD side (<code>1</code> = Side A, <code>2</code> = Side B).</td>
+</tr>
+<tr>
+<td><code>aspect_ratio</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td>Video aspect ratio (<code>"4:3"</code> or <code>"16:9"</code>).</td>
+</tr>
+<tr>
+<td><code>edition_name</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>disc_number</code></td>
+<td>integer</td>
+<td><code>1</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>total_discs</code></td>
+<td>integer</td>
+<td><code>1</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>disc_set_id</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td>Canonical UUID string of the set (legacy bare link; see §3.6).</td>
+</tr>
+<tr>
+<td><code>disc_set</code></td>
+<td>object | null</td>
+<td><code>null</code></td>
+<td>Nested set payload (§3.6).</td>
+</tr>
+<tr>
+<td><code>titles</code></td>
+<td>array of title records</td>
+<td><code>[]</code></td>
+<td>§3.2.</td>
+</tr>
+<tr>
+<td><code>release</code></td>
+<td>object | null</td>
+<td><code>null</code></td>
+<td>§3.5 — see the releases[0] limitation below.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Known v1 limitation (multi-release flattening):</strong> <code>release</code> carries at most
+<strong>one</strong> release — the first linked release on the canonical disc. A disc
+linked to two or more releases loses the rest in both the diff feed and
+snapshots. Fixing this changes the record shape and therefore requires a
+<code>protocol_version</code> bump (§1).</p>
+<h3 id="32-title-record">3.2 Title record<a class="headerlink" href="#32-title-record" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>title_index</code></td>
+<td>integer</td>
+<td>— (required)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>is_main_feature</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>title_type</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>display_name</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>duration_secs</code></td>
+<td>integer | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>chapter_count</code></td>
+<td>integer | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>tracks</code></td>
+<td>array of track records</td>
+<td><code>[]</code></td>
+<td>§3.3 — audio and subtitle tracks <strong>unsplit</strong>.</td>
+</tr>
+<tr>
+<td><code>chapters</code></td>
+<td>array of chapter records</td>
+<td><code>[]</code></td>
+<td>§3.4 — chapters travel nested, never as standalone records.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="33-track-record">3.3 Track record<a class="headerlink" href="#33-track-record" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>index</code></td>
+<td>integer</td>
+<td>— (required)</td>
+<td>Track index within the title.</td>
+</tr>
+<tr>
+<td><code>track_type</code></td>
+<td>string</td>
+<td>— (required)</td>
+<td>Observed values: <code>"audio"</code>, <code>"subtitle"</code>.</td>
+</tr>
+<tr>
+<td><code>language</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>codec</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>channels</code></td>
+<td>integer | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>is_default</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h3 id="34-chapter-record">3.4 Chapter record<a class="headerlink" href="#34-chapter-record" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>chapter_index</code></td>
+<td>integer</td>
+<td>— (required)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td>Community-supplied chapter name.</td>
+</tr>
+<tr>
+<td><code>start_time_secs</code></td>
+<td>integer | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Chapters have <strong>no <code>seq_num</code> of their own</strong> by design (Phase 3 D-06): they
+sync by nested inheritance inside their title, and titles sync inside their
+disc. There are no per-table sequence columns anywhere except <code>discs.seq_num</code>.</p>
+<h3 id="35-release-record-nested">3.5 Release record (nested)<a class="headerlink" href="#35-release-record-nested" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>title</code></td>
+<td>string</td>
+<td>— (required)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>year</code></td>
+<td>integer | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>content_type</code></td>
+<td>string</td>
+<td>— (required)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>tmdb_id</code></td>
+<td>integer | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>imdb_id</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>original_language</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h3 id="36-disc-set-record-nested">3.6 Disc-set record (nested)<a class="headerlink" href="#36-disc-set-record-nested" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Default</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>string</td>
+<td>— (required)</td>
+<td>Canonical UUID — the mirror MUST upsert the set by this id.</td>
+</tr>
+<tr>
+<td><code>edition_name</code></td>
+<td>string | null</td>
+<td><code>null</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>total_discs</code></td>
+<td>integer</td>
+<td><code>1</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Set membership application:
+- The mirror upserts the nested <code>disc_set</code> <strong>before</strong> writing the disc row
+  (foreign-key ordering: releases → disc_sets → discs).
+- A record carrying bare <code>disc_set_id</code> <strong>without</strong> the nested <code>disc_set</code>
+  object (older canonical) leaves the disc's local membership <strong>unchanged</strong> —
+  a mirror MUST NOT assign an unvalidated set id that could violate its own
+  foreign key.
+- A set create whose record carries no <code>release</code> (needed for the set's
+  release link) MAY be skipped with a warning; it MUST NOT crash the batch.</p>
+<h3 id="37-application-semantics-upsert-side">3.7 Application semantics (upsert side)<a class="headerlink" href="#37-application-semantics-upsert-side" title="Permanent link">&para;</a></h3>
+<p>A conformant mirror applies a non-rejected disc record (§7 takes precedence)
+as follows:</p>
+<ol>
+<li>Find-or-create the release: by <code>tmdb_id</code> when present, else by
+   (<code>title</code>, <code>year</code>, <code>content_type</code>); create when neither matches. Link the
+   disc to the release additively (never unlink).</li>
+<li>Upsert the nested <code>disc_set</code> (§3.6), then upsert the disc by
+   <code>fingerprint</code>, copying the scalar fields from the record.</li>
+<li><strong>Wholesale-replace</strong> the disc's titles: delete all existing titles for
+   the disc together with their tracks and chapters, then insert the payload
+   titles, tracks, and nested chapters verbatim. This is what makes canonical
+   deletions (a removed title, a removed chapter name) propagate; an
+   incremental merge is NOT conformant.</li>
+</ol>
+<h2 id="4-sequence-rules">4. Sequence rules<a class="headerlink" href="#4-sequence-rules" title="Permanent link">&para;</a></h2>
+<ul>
+<li>The canonical server maintains one global, monotonically increasing
+  sequence counter. Every write that changes a disc stamps it with the new
+  value; sequence numbers are never reused or decremented.</li>
+<li>Only the canonical server mints sequence numbers. A mirror MUST only
+  <strong>copy</strong> <code>seq_num</code> values from the feed; it MUST NOT generate its own.</li>
+<li>The diff feed emits records with <code>seq_num &gt; since</code> in ascending order
+  (§2.2), so a conformant feed never delivers an out-of-order record. A
+  mirror MUST still enforce monotonicity defensively.</li>
+<li><strong>Out-of-order rule (drop + re-pull):</strong> when a record's <code>seq_num</code> is less
+  than or equal to the highest sequence the mirror has accepted so far
+  (its persisted cursor, or a higher record earlier in the same batch), the
+  mirror MUST <strong>drop that record, log a warning naming its <code>seq_num</code>, and
+  finish the batch</strong>. One bad record MUST NEVER stop a mirror, abort the
+  batch, or crash the daemon. On the next cycle the mirror re-pulls from its
+  persisted cursor (<code>last_seq</code>), which only ever advances to values the
+  mirror accepted or the feed's <code>next_since</code>.</li>
+<li>The mirror's cursor persists durably in its own <code>sync_state</code> table under
+  key <code>last_seq</code> (Appendix A) and is committed after each diff page, so an
+  interrupted run resumes mid-feed.</li>
+</ul>
+<h2 id="5-snapshot-format">5. Snapshot format<a class="headerlink" href="#5-snapshot-format" title="Permanent link">&para;</a></h2>
+<p><strong>Artifact.</strong> One gzipped NDJSON file (<code>.ndjson.gz</code>):</p>
+<ul>
+<li><strong>Line 1 — header record</strong> (exact fields, snake_case):</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type</code></td>
+<td>string</td>
+<td>Always <code>"snapshot_header"</code>.</td>
+</tr>
+<tr>
+<td><code>protocol_version</code></td>
+<td>integer</td>
+<td>Wire protocol version (§1); v1 emits <code>1</code>.</td>
+</tr>
+<tr>
+<td><code>snapshot_seq</code></td>
+<td>integer</td>
+<td>Global sequence at generation time — bootstrap gate 3 sets the cursor to this (§6).</td>
+</tr>
+<tr>
+<td><code>generated_at</code></td>
+<td>string</td>
+<td>ISO-8601 UTC generation timestamp — the staleness input (§6).</td>
+</tr>
+<tr>
+<td><code>record_count</code></td>
+<td>integer</td>
+<td>Number of disc lines that follow.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Lines 2..N — disc records</strong>, one per line, each exactly the §3 shape
+  (byte-compatible with what <code>/v1/sync/diff</code> emits for the same disc). A
+  mirror MUST be able to import a snapshot line through the same code path
+  it uses for diff records.</li>
+<li>Body lines precede the header, the header is duplicated, or the header is
+  missing → the file is malformed and MUST be rejected.</li>
+<li><strong>Content policy:</strong> rejected discs are excluded (§7); disputed discs are
+  included with their status. Disc rows with a null <code>seq_num</code> cannot be
+  represented in the §3 shape and are excluded from snapshots, with a loud
+  warning at generation time — the diff feed cannot emit them either, so
+  snapshot/feed shape parity holds. <code>record_count</code> counts exactly the disc
+  lines written.</li>
+<li>Discs are emitted in ascending <code>seq_num</code> order.</li>
+</ul>
+<p><strong>Layout &amp; hosting.</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>https://snapshots.oviddb.org/&lt;YYYY&gt;/ovid-snapshot-&lt;YYYYMMDD&gt;.ndjson.gz
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>https://snapshots.oviddb.org/&lt;YYYY&gt;/ovid-snapshot-&lt;YYYYMMDD&gt;.ndjson.gz.sha256
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>https://snapshots.oviddb.org/latest          (symlink to the newest weekly)
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>https://snapshots.oviddb.org/&lt;YYYY&gt;/ovid-pgdump-&lt;YYYYMM&gt;.dump        (monthly)
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>https://snapshots.oviddb.org/&lt;YYYY&gt;/ovid-pgdump-&lt;YYYYMM&gt;.dump.sha256
+</code></pre></div>
+<ul>
+<li>Weekly cadence: a new dated <code>.ndjson.gz</code> each week; <code>/v1/sync/snapshot</code>
+  always points at the newest. Monthly, a formal CC0 release additionally
+  ships a PostgreSQL custom-format (<code>pg_dump -Fc</code>) file.</li>
+<li>Dated files are immutable; <code>/latest</code> always resolves to the newest weekly
+  artifact. Mirrors MAY pin an older dated file.</li>
+<li>Retention: the last <strong>8 weekly</strong> and last <strong>12 monthly</strong> artifacts.</li>
+<li>The file server MUST support HTTP Range requests (206 responses) so
+  downloads are resumable (§6).</li>
+<li><strong>Sidecars:</strong> every published artifact has a sibling <code>&lt;name&gt;.sha256</code> in
+  <code>sha256sum</code> format — <code>"&lt;hex digest&gt;  &lt;basename&gt;\n"</code> — computed over the
+  <strong>compressed file bytes</strong>. For the current snapshot, the
+  <code>/v1/sync/snapshot</code> <code>sha256</code> field is authoritative; sidecars serve
+  out-of-band verification of older/pinned files.</li>
+</ul>
+<h2 id="6-bootstrap-handshake">6. Bootstrap handshake<a class="headerlink" href="#6-bootstrap-handshake" title="Permanent link">&para;</a></h2>
+<p>A mirror bootstraps from a snapshot into an <strong>empty database only</strong>. The
+reference flow (<code>sync.py --bootstrap</code>), in order:</p>
+<ol>
+<li><strong>Empty-database gate.</strong> If the target database already contains any disc
+   rows, the mirror MUST refuse to bootstrap (clear error, non-zero exit).
+   There is no force flag; the operator wipes or points at a fresh database.</li>
+<li>Fetch <code>/v1/sync/snapshot</code> (§2.3). If it 404s, no snapshot exists — stop.</li>
+<li>The artifact <code>url</code> MUST use the <code>http</code> or <code>https</code> scheme; anything else
+   (e.g. <code>file://</code>) MUST be refused.</li>
+<li><strong>Staleness gate (before downloading).</strong> Compute the snapshot's age as
+   <code>head.timestamp − generated_at</code> — <strong>server clock to server clock</strong>, both
+   from the canonical server, so mirror clock skew cannot fake freshness —
+   and refuse the snapshot when the age exceeds the configured maximum
+   (default <strong>14 days</strong>, configurable). A mirror MUST NOT import a snapshot
+   older than that window; a dead snapshot cron must not silently pin
+   mirrors onto ancient data. When <code>generated_at</code> is absent there is no
+   verdict to make (not stale); when the head timestamp is unavailable
+   (older canonical) the mirror MAY fall back to its local clock, with a
+   warning that skew is possible.</li>
+<li><strong>Resumable download.</strong> Download the <code>.gz</code> to a local temp file whose
+   name is never derived from the URL. Resume with plain RFC 7233 Range
+   semantics: after an interruption, send <code>Range: bytes={size}-</code> with
+   <code>If-Range</code> carrying the previously observed <code>ETag</code>/<code>Last-Modified</code>
+   validator. Only a <strong>206</strong> response appends to the partial file; a <strong>200</strong>
+   response at nonzero offset (Range ignored, or <code>If-Range</code> mismatch meaning
+   the file was swapped mid-download) MUST truncate and restart from zero —
+   stitching two generations of bytes is forbidden. A <strong>416</strong> means the
+   partial file is at or past EOF and is treated as complete, with gate 1 as
+   the arbiter.</li>
+<li><strong>Gate 1 — integrity.</strong> SHA-256 over the downloaded compressed bytes MUST
+   equal the API <code>sha256</code> field. Mismatch: discard, non-zero exit, nothing
+   imported.</li>
+<li><strong>Transactional import.</strong> Import the body in <strong>one transaction</strong> through
+   the same record-application path used for diffs (§3.7, §7). Any failure
+   (malformed line, protocol error, gate failure) rolls the database back to
+   empty and exits non-zero; a re-run restarts cleanly.
+   <strong>Gate 2 — counts.</strong> After import, the local row counts MUST equal the
+   header's <code>record_count</code> for discs and the sums of the nested <code>titles</code> /
+   <code>chapters</code> arrays streamed from the file. Any inequality rolls back.</li>
+<li><strong>Gate 3 — cursor.</strong> Only after gates 1–2 pass, set the mirror's cursor
+   (<code>last_seq</code>) to the header's <code>snapshot_seq</code> and commit. Then fall through
+   to normal diff sync (§2.2) from that point.</li>
+</ol>
+<p>The three gates run in this order and gate 3 MUST NOT happen before gates 1
+and 2 pass. After bootstrap the mirror behaves exactly like a long-running
+mirror: scheduled diff polling, §4 guards, §8 parity.</p>
+<h2 id="7-rejected-exclusion-rule">7. Rejected-exclusion rule<a class="headerlink" href="#7-rejected-exclusion-rule" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Snapshots and monthly dumps <strong>exclude</strong> discs with <code>status: "rejected"</code>.</li>
+<li>The diff feed has no status filter: a disc rejected <em>after</em> a mirror
+  bootstrapped arrives as an ordinary record carrying <code>status: "rejected"</code>.</li>
+<li>On such a record the mirror MUST <strong>delete</strong> its local disc (cascading to
+  its titles, tracks, and chapters) and MUST NOT upsert it. The delete is
+  idempotent — applying the same record again (or for an unknown
+  fingerprint) is a no-op. This satisfies "not served, not resurrected".</li>
+<li>The delete check runs <strong>after</strong> the §4 out-of-order guard, so a replayed
+  stale rejected record can never delete a disc the canonical re-added at a
+  higher sequence.</li>
+<li>Discs with any other status — including <code>"disputed"</code> — are replicated
+  verbatim with their status; mirror-side consumers decide how to present
+  them.</li>
+</ul>
+<h2 id="8-parity-freeze">8. Parity &amp; freeze<a class="headerlink" href="#8-parity-freeze" title="Permanent link">&para;</a></h2>
+<p>Row-count integrity check between mirror and canonical:</p>
+<ul>
+<li>After each sync cycle that ends caught-up (including idle cycles), when
+  the head response carried <code>counts</code> (§2.1), the mirror compares its local
+  disc/title/chapter row counts — computed with the <strong>same
+  rejected-exclusion rule</strong> — against the canonical counts.</li>
+<li>A mismatch MUST be logged with both sides' counts and increment a
+  persisted consecutive-mismatch streak; a match resets the streak to zero.
+  A mismatch immediately after canonical writes is expected (in-flight
+  tolerance), so the mirror <strong>defers</strong> rather than freezes.</li>
+<li>After <strong>3 consecutive</strong> mismatched caught-up cycles (reference threshold),
+  the mirror MUST <strong>freeze</strong>: stop applying new diffs, keep serving the last
+  known-good data, record the freeze reason, and fire the dead-man fail ping
+  (§9). A frozen mirror applies nothing — it does not even fetch head/diff —
+  until an operator intervenes.</li>
+<li>There is <strong>no auto-wipe, no auto-re-bootstrap, and no auto-unfreeze.</strong> A
+  mirror serving knowingly-divergent data is worse than a stale one; the
+  operator decides between resume, targeted backfill, or wipe + re-bootstrap.
+  The reference affordance is <code>sync.py --unfreeze</code>, which clears the freeze
+  and the streak and nothing else.</li>
+</ul>
+<h2 id="9-error-handling-backoff-contract">9. Error handling &amp; backoff contract<a class="headerlink" href="#9-error-handling-backoff-contract" title="Permanent link">&para;</a></h2>
+<ul>
+<li>On transient failures (network errors, 5xx, rate limits) the daemon uses
+  <strong>exponential backoff starting at 1 minute, doubling per consecutive
+  failure, capped at 30 minutes</strong>, resetting to the normal poll interval
+  after any successful cycle. The daemon never gives up.</li>
+<li>The normal poll interval is configurable (reference default: 60 minutes).</li>
+<li><strong>Dead-man pings</strong> (monitoring, e.g. Healthchecks.io):</li>
+<li>Success URL: pinged after each healthy sync cycle (daemon) and after
+    each completed dump (canonical generator). A missed ping within the
+    check's period + grace means the process is dead.</li>
+<li>Fail URL (with a <code>/fail</code> suffix): fired immediately on conditions the
+    missing-success-ping would only catch late — mirror drift-freeze (§8),
+    unexpected non-network daemon errors, and monthly pg_dump failure.</li>
+<li>Ping URLs are bearer secrets: they travel <strong>only</strong> in environment
+    variables (§11), MUST NOT be committed or logged (logs name the env var
+    only), and a ping outage MUST NOT fail the sync or the dump — pings are
+    best-effort and their errors are swallowed after logging.</li>
+<li>An unset ping URL is a silent no-op (development default).</li>
+</ul>
+<h2 id="10-user-agent-convention">10. User-Agent convention<a class="headerlink" href="#10-user-agent-convention" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Every request a mirror makes to <code>/v1/sync/*</code> MUST carry:</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>User-Agent: ovid-sync-daemon/&lt;version&gt; (mirror; &lt;install-uuid&gt;)
+</code></pre></div>
+<p>where <code>&lt;version&gt;</code> is the daemon's software version and <code>&lt;install-uuid&gt;</code> is
+  an opaque, randomly generated per-install UUID with <strong>zero auth meaning</strong> —
+  a log-correlation label only.
+- The install UUID is generated once and persisted in the mirror's own
+  database (Appendix A) so identity survives container rebuilds.
+- The canonical server logs the <code>User-Agent</code> on every <code>/v1/sync/*</code> request.
+- There is <strong>no mirror registration endpoint</strong> and no mirror table; mirror
+  visibility is exactly this UA convention.</p>
+<h2 id="11-environment-variables-reference-implementation">11. Environment variables (reference implementation)<a class="headerlink" href="#11-environment-variables-reference-implementation" title="Permanent link">&para;</a></h2>
+<p>Canonical (snapshot generator):</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DATABASE_URL</code></td>
+<td>— (required)</td>
+<td>Canonical database.</td>
+</tr>
+<tr>
+<td><code>SNAPSHOT_BASE_URL</code></td>
+<td><code>https://snapshots.oviddb.org</code></td>
+<td>Prefix for published snapshot URLs.</td>
+</tr>
+<tr>
+<td><code>HEALTHCHECK_DUMP_PING_URL</code></td>
+<td>unset = no ping</td>
+<td>Dump dead-man (secret).</td>
+</tr>
+<tr>
+<td><code>OVID_COMPOSE_PROJECT_DIR</code></td>
+<td>repo root</td>
+<td>Where the monthly <code>pg_dump</code> runs its compose exec.</td>
+</tr>
+<tr>
+<td><code>OVID_DB_USER</code> / <code>OVID_DB_NAME</code></td>
+<td><code>ovid</code> / <code>ovid</code></td>
+<td>Monthly pg_dump target.</td>
+</tr>
+</tbody>
+</table>
+<p>Mirror:</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DATABASE_URL</code></td>
+<td>— (required)</td>
+<td>Mirror database.</td>
+</tr>
+<tr>
+<td><code>SYNC_SOURCE_URL</code></td>
+<td><code>https://api.oviddb.org</code></td>
+<td>Canonical API base URL.</td>
+</tr>
+<tr>
+<td><code>SYNC_INTERVAL_MINUTES</code></td>
+<td><code>60</code></td>
+<td>Poll interval (§9).</td>
+</tr>
+<tr>
+<td><code>SYNC_SNAPSHOT_MAX_AGE_DAYS</code></td>
+<td><code>14</code></td>
+<td>Staleness window (§6).</td>
+</tr>
+<tr>
+<td><code>HEALTHCHECK_SYNC_PING_URL</code></td>
+<td>unset = no ping</td>
+<td>Daemon success dead-man (secret).</td>
+</tr>
+<tr>
+<td><code>HEALTHCHECK_SYNC_FAIL_URL</code></td>
+<td>unset = no ping</td>
+<td>Daemon fail dead-man (secret).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="appendix-a-sync_state-keys">Appendix A — <code>sync_state</code> keys<a class="headerlink" href="#appendix-a-sync_state-keys" title="Permanent link">&para;</a></h2>
+<p>Both sides keep a key/value <code>sync_state</code> table (values ≤ 255 chars).</p>
+<p>Canonical keys written by the snapshot generator in <strong>one atomic commit</strong>
+after artifacts are fully written — the five required correspond 1:1 to
+<code>/v1/sync/snapshot</code> (§2.3), the sixth is optional:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>snapshot_url</code></td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>snapshot_seq</code></td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>snapshot_size_bytes</code></td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>snapshot_record_count</code></td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>snapshot_sha256</code></td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>snapshot_generated_at</code></td>
+<td>optional (staleness support)</td>
+</tr>
+</tbody>
+</table>
+<p>Mirror-local keys:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>last_seq</code></td>
+<td>Sync cursor (§4, §6 gate 3).</td>
+</tr>
+<tr>
+<td><code>install_uuid</code></td>
+<td>Per-install identity for the UA (§10).</td>
+</tr>
+<tr>
+<td><code>snapshot_dl_validator</code></td>
+<td>Cached <code>ETag</code>/<code>Last-Modified</code> for <code>If-Range</code> resume (§6).</td>
+</tr>
+<tr>
+<td><code>parity_mismatch_streak</code></td>
+<td>Consecutive mismatched parity cycles (§8).</td>
+</tr>
+<tr>
+<td><code>frozen_reason</code></td>
+<td>Present ⇔ mirror is frozen (§8); cleared only by the operator.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="appendix-b-erroredge-behavior-summary">Appendix B — Error/edge behavior summary<a class="headerlink" href="#appendix-b-erroredge-behavior-summary" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>Canonical response</th>
+<th>Conformant mirror behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No snapshot published (any required key missing)</td>
+<td><code>404</code>, detail names missing keys</td>
+<td>Stop bootstrap; try again later.</td>
+</tr>
+<tr>
+<td>Rate limited</td>
+<td><code>429</code> + <code>Retry-After</code></td>
+<td>Backoff (§9); never a hard error.</td>
+</tr>
+<tr>
+<td><code>protocol_version</code> ≠ supported</td>
+<td>(served; refusal is client-side)</td>
+<td>Refuse feed / refuse snapshot, non-zero exit (§1).</td>
+</tr>
+<tr>
+<td>Snapshot older than max age</td>
+<td>(served; refusal is client-side)</td>
+<td>Refuse before downloading (§6).</td>
+</tr>
+<tr>
+<td><code>status: "rejected"</code> in feed</td>
+<td>(normal record)</td>
+<td>Delete local disc, never upsert (§7).</td>
+</tr>
+<tr>
+<td><code>seq_num</code> ≤ cursor in feed</td>
+<td>(should not occur)</td>
+<td>Drop, warn, finish batch, re-pull next cycle (§4).</td>
+</tr>
+<tr>
+<td>Unknown/extra fields</td>
+<td>(additive evolution allowed)</td>
+<td>Ignore (§1).</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<p><em>This normative specification (Sync Protocol v1) was cross-checked against <code>api/app/schemas.py</code>, <code>api/app/routes/sync.py</code>, <code>api/app/sync.py</code>, <code>api/scripts/sync.py</code>, and <code>api/scripts/dump_cc0.py</code>. If code and this text ever disagree, treat a <code>protocol_version</code> mismatch as the stop signal and open an issue.</em></p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
