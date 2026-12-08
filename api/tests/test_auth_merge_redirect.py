@@ -155,3 +155,58 @@ class TestMergeOfferRedirect:
         assert data["pending_link_id"]
         assert "existing_user_id" not in data
         assert "token" not in data
+
+    def test_already_linked_with_web_redirect_uri_redirects_to_callback(
+        self, client: TestClient, db_session: Session
+    ):
+        """Browser link flow hitting ProviderAlreadyLinkedError redirects 302 to
+        web_redirect_uri?error=already_linked instead of raw 400 JSON."""
+        from starlette.responses import JSONResponse
+        from app.auth.jwt import create_access_token
+
+        owner = _seed_owner(db_session)
+        db_session.add(UserOAuthLink(user_id=owner.id, provider="google", provider_id="google.taken"))
+        linker = User(
+            username="linker",
+            email="linker@example.com",
+            display_name="Linker",
+            email_verified=True,
+            role="contributor",
+        )
+        db_session.add(linker)
+        db_session.commit()
+        db_session.refresh(linker)
+
+        _register_google_if_needed()
+        mock_login_oauth = MagicMock()
+        mock_login_oauth.google.authorize_redirect = AsyncMock(
+            return_value=JSONResponse(content={"ok": True})
+        )
+        token = create_access_token(linker.id)
+        with patch("app.auth.routes.oauth", mock_login_oauth), patch(
+            "app.auth.routes._GOOGLE_CLIENT_ID", "google_test_client_id"
+        ):
+            link_resp = client.post(
+                "/v1/auth/link/google?mode=json&web_redirect_uri=http://localhost:3000/auth/callback",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        assert link_resp.status_code == 200
+        # Follow the returned login_url (or call /login with web_redirect_uri) so session stores web_redirect_uri
+        login_url = link_resp.json()["authorize_url"]
+        parsed_login = urlparse(login_url)
+        with patch("app.auth.routes.oauth", mock_login_oauth), patch(
+            "app.auth.routes._GOOGLE_CLIENT_ID", "google_test_client_id"
+        ):
+            client.get(f"{parsed_login.path}?{parsed_login.query}")
+
+        mock_cb_oauth = _mock_google_callback_oauth(email="shared@example.com", sub="google.taken")
+        with patch("app.auth.routes._GOOGLE_CLIENT_ID", "google_test_client_id"), patch(
+            "app.auth.routes.oauth.google", mock_cb_oauth
+        ):
+            resp = client.get("/v1/auth/google/callback?code=abc", follow_redirects=False)
+
+        assert resp.status_code == 302
+        location = resp.headers["location"]
+        assert location.startswith("http://localhost:3000/auth/callback?")
+        qs = parse_qs(urlparse(location).query)
+        assert qs == {"error": ["already_linked"]}

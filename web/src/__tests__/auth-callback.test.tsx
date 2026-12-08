@@ -68,4 +68,15 @@ describe("AuthCallbackPage — error", () => {
     });
     expect(exchangeAuthCode).not.toHaveBeenCalled();
   });
+
+  it("performs full navigation to /settings with already_linked forwarded", async () => {
+    mockSearchParamsData = { error: "already_linked" };
+
+    render(<AuthCallbackPage />);
+
+    await waitFor(() => {
+      expect(assignMock).toHaveBeenCalledWith("/settings?error=already_linked");
+    });
+    expect(exchangeAuthCode).not.toHaveBeenCalled();
+  });
 });

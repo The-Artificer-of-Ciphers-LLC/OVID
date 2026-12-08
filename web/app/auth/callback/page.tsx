@@ -38,6 +38,9 @@ function CallbackHandler() {
         `/settings?error=email_conflict&pending_link_id=${encodeURIComponent(pendingLinkId)}`,
       );
     }
+    if (error === "already_linked") {
+      window.location.assign("/settings?error=already_linked");
+    }
   }, [searchParams]);
 
   if (errorMsg) {
