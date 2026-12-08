@@ -159,6 +159,45 @@ def _validate_web_redirect_uri(uri: str) -> None:
         )
 
 
+def _default_web_callback_uri() -> str:
+    """Return the deployment's web ``/auth/callback`` URL for browser error redirects."""
+    web_url = os.environ.get("OVID_WEB_URL", "").strip()
+    if web_url:
+        return f"{web_url.rstrip('/')}/auth/callback"
+    for origin in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(","):
+        cleaned = origin.strip()
+        if cleaned and cleaned != "*" and urlparse(cleaned).scheme in ("http", "https"):
+            return f"{cleaned.rstrip('/')}/auth/callback"
+    return ""
+
+
+def _callback_error_response(
+    request: Request,
+    *,
+    status_code: int,
+    error_code: str,
+    reason: str,
+):
+    """Redirect browser OAuth callback errors back to the web app; raise HTTPException for API callers."""
+    web_redirect_uri = request.session.pop("web_redirect_uri", "")
+    accept = request.headers.get("accept", "").lower()
+    sec_fetch_mode = request.headers.get("sec-fetch-mode", "").lower()
+    is_browser_nav = "text/html" in accept or sec_fetch_mode == "navigate"
+    target = web_redirect_uri or (_default_web_callback_uri() if is_browser_nav else "")
+    if target:
+        from starlette.responses import RedirectResponse
+
+        separator = "&" if "?" in target else "?"
+        return RedirectResponse(
+            url=f"{target}{separator}{urlencode({'error': error_code})}",
+            status_code=303,
+        )
+    raise HTTPException(
+        status_code=status_code,
+        detail={"error": error_code, "reason": reason},
+    )
+
+
 # ---------------------------------------------------------------------------
 # Shared auth callback helper
 # ---------------------------------------------------------------------------
@@ -200,31 +239,25 @@ def finalize_auth(
             pending_link_id=pending_link_id,
         )
     except ProviderAlreadyLinkedError:
-        web_redirect_uri = request.session.pop("web_redirect_uri", "")
-        if web_redirect_uri:
-            from starlette.responses import RedirectResponse
-            separator = "&" if "?" in web_redirect_uri else "?"
-            redirect_url = f"{web_redirect_uri}{separator}{urlencode({'error': 'already_linked'})}"
-            return RedirectResponse(url=redirect_url, status_code=302)
-        raise HTTPException(
+        return _callback_error_response(
+            request,
             status_code=400,
-            detail={"error": "already_linked", "reason": "Provider is linked to another account"},
+            error_code="already_linked",
+            reason="Provider is linked to another account",
         )
     except MergeReauthMismatchError:
-        raise HTTPException(
+        return _callback_error_response(
+            request,
             status_code=400,
-            detail={
-                "error": "merge_reauth_required",
-                "reason": "Re-authenticate through an already-linked provider to complete the merge",
-            },
+            error_code="merge_reauth_required",
+            reason="Re-authenticate through an already-linked provider to complete the merge",
         )
     except PendingLinkInvalidError:
-        raise HTTPException(
+        return _callback_error_response(
+            request,
             status_code=409,
-            detail={
-                "error": "pending_link_invalid",
-                "reason": "The merge request is invalid, expired, or already used",
-            },
+            error_code="pending_link_invalid",
+            reason="The merge request is invalid, expired, or already used",
         )
 
     # Verified-email match → a merge OFFER (never an attach). The merge only
@@ -405,35 +438,37 @@ async def github_callback(request: Request, db: Session = Depends(get_db)):
         token = await oauth.github.authorize_access_token(request)
     except OAuthError as e:
         logger.warning("auth_failed provider=github reason=oauth_error detail=%s", str(e))
-        raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": str(e)})
+        return _callback_error_response(request, status_code=401, error_code="auth_failed", reason=str(e))
     except Exception as e:
         logger.warning("auth_failed provider=github reason=token_exchange detail=%s", str(e))
-        raise HTTPException(status_code=502, detail={"error": "gateway_timeout", "reason": "Token exchange failed"})
+        return _callback_error_response(request, status_code=502, error_code="gateway_timeout", reason="Token exchange failed")
 
     if not token or "access_token" not in token:
         logger.warning("auth_failed provider=github reason=no_access_token")
-        raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "No access token received"})
+        return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="No access token received")
 
     # Fetch user profile from GitHub API
     try:
         resp = await oauth.github.get("user", token=token)
         if resp.status_code != 200:
             logger.warning("auth_failed provider=github reason=api_error status=%d", resp.status_code)
-            raise HTTPException(
+            return _callback_error_response(
+                request,
                 status_code=401 if resp.status_code == 401 else 502,
-                detail={"error": "provider_error", "reason": f"GitHub API returned {resp.status_code}"},
+                error_code="provider_error",
+                reason=f"GitHub API returned {resp.status_code}",
             )
         github_user = resp.json()
     except HTTPException:
         raise
     except Exception as e:
         logger.warning("auth_failed provider=github reason=api_fetch detail=%s", str(e))
-        raise HTTPException(status_code=502, detail={"error": "provider_error", "reason": "Failed to fetch user profile"})
+        return _callback_error_response(request, status_code=502, error_code="provider_error", reason="Failed to fetch user profile")
 
     github_id = github_user.get("id")
     if not github_id:
         logger.warning("auth_failed provider=github reason=malformed_response")
-        raise HTTPException(status_code=401, detail={"error": "provider_error", "reason": "Malformed GitHub response"})
+        return _callback_error_response(request, status_code=401, error_code="provider_error", reason="Malformed GitHub response")
 
     # Verified-email signal (D-05, Pitfall 2): GET /user's `email` is a display value
     # GitHub does NOT guarantee is verified. The trust signal is GET /user/emails'
@@ -622,7 +657,7 @@ async def apple_callback(request: Request, db: Session = Depends(get_db)):
         state = request.query_params.get("state")
 
     if not code:
-        raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "No authorization code"})
+        return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="No authorization code")
 
     now = datetime.now(timezone.utc)
     db_state = (
@@ -632,7 +667,7 @@ async def apple_callback(request: Request, db: Session = Depends(get_db)):
     )
     if db_state is not None:
         if db_state.used_at is not None or _ensure_utc(db_state.expires_at) <= now:
-            raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "State mismatch"})
+            return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="State mismatch")
         db_state.used_at = now
         db.commit()
         if db_state.web_redirect_uri and not request.session.get("web_redirect_uri"):
@@ -644,14 +679,14 @@ async def apple_callback(request: Request, db: Session = Depends(get_db)):
     else:
         expected_state = request.session.pop("apple_state", None)
         if not expected_state or state != expected_state:
-            raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "State mismatch"})
+            return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="State mismatch")
 
     # Generate the JWT client_secret Apple requires
     try:
         client_secret = generate_apple_client_secret()
     except Exception as e:
         logger.error("apple_client_secret_failed detail=%s", str(e))
-        raise HTTPException(status_code=502, detail={"error": "provider_error", "reason": "Failed to generate client secret"})
+        return _callback_error_response(request, status_code=502, error_code="provider_error", reason="Failed to generate client secret")
 
     redirect_uri = f"{_OVID_API_URL}/v1/auth/apple/callback"
 
@@ -671,20 +706,20 @@ async def apple_callback(request: Request, db: Session = Depends(get_db)):
             )
     except httpx.TimeoutException:
         logger.warning("auth_failed provider=apple reason=timeout")
-        raise HTTPException(status_code=502, detail={"error": "gateway_timeout", "reason": "Apple token exchange timed out"})
+        return _callback_error_response(request, status_code=502, error_code="gateway_timeout", reason="Apple token exchange timed out")
     except Exception as e:
         logger.warning("auth_failed provider=apple reason=token_exchange detail=%s", str(e))
-        raise HTTPException(status_code=502, detail={"error": "provider_error", "reason": "Token exchange failed"})
+        return _callback_error_response(request, status_code=502, error_code="provider_error", reason="Token exchange failed")
 
     if resp.status_code != 200:
         logger.warning("auth_failed provider=apple reason=token_error status=%d", resp.status_code)
-        raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "Apple token exchange failed"})
+        return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="Apple token exchange failed")
 
     token_data = resp.json()
     id_token = token_data.get("id_token")
     if not id_token:
         logger.warning("auth_failed provider=apple reason=no_id_token")
-        raise HTTPException(status_code=401, detail={"error": "provider_error", "reason": "No ID token in response"})
+        return _callback_error_response(request, status_code=401, error_code="provider_error", reason="No ID token in response")
 
     # Decode the ID token verifying against Apple's JWKS
     try:
@@ -700,15 +735,15 @@ async def apple_callback(request: Request, db: Session = Depends(get_db)):
         )
     except pyjwt.PyJWKClientError as e:
         logger.warning("auth_failed provider=apple reason=jwks_error detail=%s", str(e))
-        raise HTTPException(status_code=502, detail={"error": "provider_error", "reason": "Failed to fetch Apple JWKS"})
+        return _callback_error_response(request, status_code=502, error_code="provider_error", reason="Failed to fetch Apple JWKS")
     except pyjwt.InvalidTokenError as e:
         logger.warning("auth_failed provider=apple reason=invalid_id_token detail=%s", str(e))
-        raise HTTPException(status_code=401, detail={"error": "invalid_token", "reason": "Invalid Apple ID token"})
+        return _callback_error_response(request, status_code=401, error_code="invalid_token", reason="Invalid Apple ID token")
 
     apple_sub = claims.get("sub")
     if not apple_sub:
         logger.warning("auth_failed provider=apple reason=malformed_id_token")
-        raise HTTPException(status_code=401, detail={"error": "invalid_token", "reason": "ID token missing sub claim"})
+        return _callback_error_response(request, status_code=401, error_code="invalid_token", reason="ID token missing sub claim")
 
     apple_email = claims.get("email")
     # Apple returns email_verified from its already-JWKS-verified ID token, but as a
@@ -898,26 +933,26 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
         token = await oauth.google.authorize_access_token(request)
     except OAuthError as e:
         logger.warning("auth_failed provider=google reason=oauth_error detail=%s", str(e))
-        raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": str(e)})
+        return _callback_error_response(request, status_code=401, error_code="auth_failed", reason=str(e))
     except Exception as e:
         logger.warning("auth_failed provider=google reason=token_exchange detail=%s", str(e))
-        raise HTTPException(status_code=502, detail={"error": "gateway_timeout", "reason": "Token exchange failed"})
+        return _callback_error_response(request, status_code=502, error_code="gateway_timeout", reason="Token exchange failed")
 
     if not token:
         logger.warning("auth_failed provider=google reason=no_token")
-        raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "No token received"})
+        return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="No token received")
 
     # Since we use OpenID Connect, userinfo is parsed automatically by authlib
     # if we have server_metadata_url.
     userinfo = token.get("userinfo")
     if not userinfo:
         logger.warning("auth_failed provider=google reason=no_userinfo")
-        raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "No userinfo received"})
+        return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="No userinfo received")
 
     google_sub = userinfo.get("sub")
     if not google_sub:
         logger.warning("auth_failed provider=google reason=malformed_response")
-        raise HTTPException(status_code=401, detail={"error": "provider_error", "reason": "Malformed Google response"})
+        return _callback_error_response(request, status_code=401, error_code="provider_error", reason="Malformed Google response")
 
     # authlib's OIDC client already verified the id_token signature/iss/aud/nonce and
     # populated token["userinfo"] from those verified claims — read email_verified
@@ -992,21 +1027,21 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
     state = request.query_params.get("state")
     
     if not code:
-        raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "No authorization code"})
+        return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="No authorization code")
         
     expected_state = request.session.get("mastodon_state")
     domain = request.session.get("mastodon_domain")
     pinned_ip = request.session.get("mastodon_ip")
     
     if not expected_state or state != expected_state:
-        raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "State mismatch"})
+        return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="State mismatch")
         
     if not domain:
-        raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "Session missing domain"})
+        return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="Session missing domain")
         
     client = db.query(MastodonOAuthClient).filter_by(domain=domain).first()
     if not client:
-        raise HTTPException(status_code=500, detail={"error": "internal_error", "reason": "Client registration lost"})
+        return _callback_error_response(request, status_code=500, error_code="internal_error", reason="Client registration lost")
         
     redirect_uri = f"{_OVID_API_URL}/v1/auth/mastodon/callback"
 
@@ -1040,13 +1075,13 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
             
             if token_resp.status_code != 200:
                 logger.warning("auth_failed provider=mastodon reason=token_error status=%d", token_resp.status_code)
-                raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "Token exchange failed"})
+                return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="Token exchange failed")
                 
             token_data = token_resp.json()
             access_token = token_data.get("access_token")
             if not access_token:
                 logger.warning("auth_failed provider=mastodon reason=no_access_token")
-                raise HTTPException(status_code=401, detail={"error": "provider_error", "reason": "No access token received"})
+                return _callback_error_response(request, status_code=401, error_code="provider_error", reason="No access token received")
                 
             # Verify credentials
             verify_resp = await http_client.get(
@@ -1058,7 +1093,7 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
             
             if verify_resp.status_code != 200:
                 logger.warning("auth_failed provider=mastodon reason=verify_error status=%d", verify_resp.status_code)
-                raise HTTPException(status_code=502, detail={"error": "provider_error", "reason": "Failed to verify credentials"})
+                return _callback_error_response(request, status_code=502, error_code="provider_error", reason="Failed to verify credentials")
                 
             account_data = verify_resp.json()
             account_id = account_data.get("id")
@@ -1067,11 +1102,11 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
             
             if not account_id or not username:
                 logger.warning("auth_failed provider=mastodon reason=malformed_account")
-                raise HTTPException(status_code=502, detail={"error": "provider_error", "reason": "Malformed account data"})
+                return _callback_error_response(request, status_code=502, error_code="provider_error", reason="Malformed account data")
                 
     except httpx.TimeoutException:
         logger.warning("auth_failed provider=mastodon reason=timeout")
-        raise HTTPException(status_code=504, detail={"error": "gateway_timeout", "reason": "Communication with Mastodon instance timed out"})
+        return _callback_error_response(request, status_code=504, error_code="gateway_timeout", reason="Communication with Mastodon instance timed out")
     except Exception as e:
         if isinstance(e, HTTPException):
             raise e
@@ -1079,7 +1114,7 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
         # to the client can leak internal DNS/host/connection details for a
         # user-supplied Mastodon domain.
         logger.warning("auth_failed provider=mastodon reason=request_error detail=%s", str(e))
-        raise HTTPException(status_code=502, detail={"error": "bad_gateway", "reason": "Request to the Mastodon instance failed"})
+        return _callback_error_response(request, status_code=502, error_code="bad_gateway", reason="Request to the Mastodon instance failed")
 
     # Clean up session
     request.session.pop("mastodon_state", None)

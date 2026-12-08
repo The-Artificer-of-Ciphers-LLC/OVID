@@ -18,6 +18,8 @@ not just the pure resolver already covered by ``test_auth_merge.py``.
 """
 
 import uuid
+
+import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
@@ -205,8 +207,70 @@ class TestMergeOfferRedirect:
         ):
             resp = client.get("/v1/auth/google/callback?code=abc", follow_redirects=False)
 
-        assert resp.status_code == 302
+        assert resp.status_code == 303
         location = resp.headers["location"]
         assert location.startswith("http://localhost:3000/auth/callback?")
         qs = parse_qs(urlparse(location).query)
         assert qs == {"error": ["already_linked"]}
+
+
+class TestSafariAuthHardening:
+    """Middleware no-cache/prefetch guard + browser OAuth error redirects."""
+
+    def test_auth_routes_emit_no_cache_and_privacy_headers(self, client: TestClient):
+        resp = client.get("/v1/auth/github/login", follow_redirects=False)
+        assert resp.status_code in (302, 501)
+        assert resp.headers["cache-control"] == "no-store, no-cache, max-age=0, must-revalidate"
+        assert resp.headers["pragma"] == "no-cache"
+        assert resp.headers["x-robots-tag"] == "noindex, nofollow, noarchive"
+        assert resp.headers["referrer-policy"] == "no-referrer"
+
+    @pytest.mark.parametrize(
+        "header_name,header_val",
+        [
+            ("Sec-Purpose", "prefetch"),
+            ("Purpose", "preview"),
+        ],
+    )
+    def test_prefetch_or_preview_on_auth_callback_returns_204(
+        self, client: TestClient, header_name: str, header_val: str
+    ):
+        resp = client.get(
+            "/v1/auth/github/callback?code=stale&state=bad",
+            headers={header_name: header_val},
+            follow_redirects=False,
+        )
+        assert resp.status_code == 204
+        assert resp.headers["cache-control"] == "no-store, no-cache, max-age=0, must-revalidate"
+        assert resp.headers["x-robots-tag"] == "noindex, nofollow, noarchive"
+
+    def test_browser_github_callback_oauth_error_redirects_303_while_json_gets_401(
+        self, client: TestClient
+    ):
+        from authlib.integrations.starlette_client import OAuthError
+
+        mock_oauth = MagicMock()
+        mock_oauth.github.authorize_access_token = AsyncMock(
+            side_effect=OAuthError(error="mismatching_state")
+        )
+
+        with patch("app.auth.routes._GITHUB_CLIENT_ID", "gh_test_id"), patch(
+            "app.auth.routes.oauth", mock_oauth
+        ):
+            browser_resp = client.get(
+                "/v1/auth/github/callback?code=stale&state=bad",
+                headers={"Accept": "text/html"},
+                follow_redirects=False,
+            )
+            api_resp = client.get(
+                "/v1/auth/github/callback?code=stale&state=bad",
+                headers={"Accept": "application/json"},
+                follow_redirects=False,
+            )
+
+        assert browser_resp.status_code == 303
+        assert browser_resp.headers["location"] == "http://localhost:3000/auth/callback?error=auth_failed"
+        assert browser_resp.headers["cache-control"] == "no-store, no-cache, max-age=0, must-revalidate"
+
+        assert api_resp.status_code == 401
+        assert api_resp.json()["detail"]["error"] == "auth_failed"
