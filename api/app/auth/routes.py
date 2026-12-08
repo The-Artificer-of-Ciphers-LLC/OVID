@@ -789,7 +789,9 @@ async def indieauth_login(request: Request, url: str = "", web_redirect_uri: str
         raise HTTPException(status_code=400, detail={"error": "invalid_url", "reason": str(e)})
 
     try:
-        endpoints = await discover_endpoints(validated_url)
+        endpoints = await discover_endpoints(
+            validated_url, allow_localhost=config.ALLOW_LOCALHOST_BYPASS
+        )
     except DiscoveryError as e:
         raise HTTPException(status_code=400, detail={"error": "discovery_failed", "reason": str(e)})
 

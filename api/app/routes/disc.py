@@ -327,7 +327,8 @@ def _identify_existing_disc(
         db.commit()
     except VerificationTransitionError as exc:
         db.rollback()
-        return _error_response(request_id, "invalid_state", str(exc), 409)
+        logger.warning("verification_transition_failed fingerprint=%s detail=%s", existing.fingerprint, exc)
+        return _error_response(request_id, "invalid_state", "Invalid verification state transition", 409)
     except IntegrityError:
         # Consistent with the new-disc path (CR-01): a constraint violation
         # in the metadata inserts (e.g. a duplicate title_index) is a
@@ -780,7 +781,8 @@ async def resolve_dispute_endpoint(
     try:
         resolve_dispute(db, disc, current_user, body.action)
     except VerificationTransitionError as exc:
-        return _error_response(request_id, "invalid_state", str(exc), 409)
+        logger.warning("verification_transition_failed fingerprint=%s detail=%s", fingerprint, exc)
+        return _error_response(request_id, "invalid_state", "Invalid verification state transition", 409)
     if body.action == "verify":
         edit_note = f"Dispute resolved: marked verified by {current_user.username}"
     else:  # reject
