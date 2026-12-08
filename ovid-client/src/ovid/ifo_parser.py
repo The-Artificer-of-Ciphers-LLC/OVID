@@ -151,32 +151,25 @@ def parse_vmg(data: bytes) -> VMGInfo:
 # ---------------------------------------------------------------------------
 
 def _parse_audio_streams(data: bytes) -> list[AudioStream]:
-    """Parse audio stream attributes starting at VTS IFO offset 0x0200.
+    """Parse VTS_VOB audio stream attributes from VTSI_MAT.
 
-    Layout at 0x0200:
-        2 bytes: number of audio streams (BE)
-        Then 8 bytes per stream:
-            byte 0: high 3 bits = coding mode
-            bytes 2-3: language code (ISO 639-2, 2 ASCII chars)
-            byte 5 bits 2-0: quantization / DRC (we don't need this)
-            byte 1 bits 2-0: number of channels minus 1
+    DVD-Video spec (ECMA-267 / libdvdread vtsi_mat_t):
+        0x0200 (2 bytes): VTS_V_ATR (video attributes — NOT audio count)
+        0x0202 (2 bytes): VTS_AST_NBR (number of audio streams, max 8)
+        0x0204 (8 bytes each): audio stream attribute descriptors
+            byte 0 high 3 bits: coding mode
+            byte 1 low 3 bits: channels - 1
+            bytes 2-3: language code (ISO 639-1, 2 ASCII chars)
     """
-    if len(data) < 0x0202:
+    if len(data) < 0x0204:
         return []
 
-    stream_count = struct.unpack_from(">H", data, 0x0200)[0]
+    stream_count = min(struct.unpack_from(">H", data, 0x0202)[0], 8)
     if stream_count == 0:
         return []
 
     streams: list[AudioStream] = []
-    base = 0x0204  # first stream descriptor starts 4 bytes after count
-    # Actually in real IFO, the area at 0x0200 is:
-    #   2 bytes: number of streams
-    #   2 bytes: reserved
-    #   then 8 bytes per stream
-    # But many implementations treat offset 0x0202 as start with 8-byte stride.
-    # Let's use the standard layout: count at 0x0200, then 8*stream blocks starting at 0x0204.
-    # However, the DVD spec actually packs it as: 0x0200 = count(2) + reserved(2), then 8 bytes each.
+    base = 0x0204
 
     for i in range(stream_count):
         offset = base + i * 8
@@ -204,23 +197,22 @@ def _parse_audio_streams(data: bytes) -> list[AudioStream]:
 
 
 def _parse_subtitle_streams(data: bytes) -> list[SubtitleStream]:
-    """Parse subtitle stream attributes starting at VTS IFO offset 0x0254.
+    """Parse VTS_VOB subpicture (subtitle) stream attributes from VTSI_MAT.
 
-    Layout at 0x0254:
-        2 bytes: number of subtitle streams (BE)
-        2 bytes: reserved
-        Then 6 bytes per stream:
-            bytes 2-3: language code (ISO 639-2, 2 ASCII chars)
+    DVD-Video spec (ECMA-267 / libdvdread vtsi_mat_t):
+        0x0254 (2 bytes): VTS_SPST_NBR (number of subpicture streams, max 32)
+        0x0256 (6 bytes each): subpicture stream attribute descriptors
+            bytes 2-3: language code (ISO 639-1, 2 ASCII chars)
     """
     if len(data) < 0x0256:
         return []
 
-    stream_count = struct.unpack_from(">H", data, 0x0254)[0]
+    stream_count = min(struct.unpack_from(">H", data, 0x0254)[0], 32)
     if stream_count == 0:
         return []
 
     streams: list[SubtitleStream] = []
-    base = 0x0258  # after count(2) + reserved(2)
+    base = 0x0256
 
     for i in range(stream_count):
         offset = base + i * 6
