@@ -62,7 +62,7 @@ For each title set from `VTS_01_0.IFO` through `VTS_{VTS_count}_0.IFO`, in order
    - Number of audio streams (from VTS attributes)
    - For each stream: language code (ISO 639-2, e.g. `en`, `fr`, `es`)
    - Codec is parsed and stored for metadata but **excluded** from the canonical string
-   - Video aspect ratio (`4:3` / `16:9`, VTS `VTSI_MAT` offset `0x0200`) and DVD side (`A` / `B`, VMG `VMGM_MAT` offset `0x002A`) are likewise parsed for disc metadata and **excluded** from the canonical string
+   - Video aspect ratio (`4:3` / `16:9`, VTS `VTSI_MAT` offset `0x0200`) and DVD side (`1` = Side A, `2` = Side B, VMG `VMGM_MAT` offset `0x002A`) are likewise parsed for disc metadata and **excluded** from the canonical string
 
 3. **Subtitle streams:**
    - Number of subtitle streams
@@ -137,7 +137,7 @@ The frame rate flag and frame count are **not** included in the duration — onl
 | No audio or subtitle streams | Empty string in the corresponding canonical field position |
 | Region coding | Does NOT affect IFO structure — fingerprint is region-agnostic. Region is stored separately in the OVID database record. |
 | Dual-layer discs | IFO structure is identical regardless of physical layer count |
-| Double-sided DVDs | Side A and Side B have independent `VIDEO_TS` trees and produce distinct fingerprints. `disc_side` (`A`/`B`) and `aspect_ratio` (`4:3`/`16:9`) are stored on the disc record, excluded from the canonical hash. |
+| Double-sided DVDs | Side A and Side B have independent `VIDEO_TS` trees and produce distinct fingerprints. `disc_side` (`1` = Side A, `2` = Side B) and `aspect_ratio` (`4:3`/`16:9`) are stored on the disc record, excluded from the canonical hash. |
 | Hybrid DVD-Audio discs | Discs containing both `AUDIO_TS` and `VIDEO_TS` are fingerprinted from `VIDEO_TS` using the standard DVD algorithm. |
 
 ## Fingerprint Format Summary

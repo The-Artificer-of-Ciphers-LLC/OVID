@@ -78,7 +78,7 @@ When scanning an optical drive with `--wizard` and `Total discs > 1`, `ovid` aut
 
 **TMDB matching, DVD metadata & platform notes:**
 - `ovid scan --wizard` and `ovid submit` search TMDB via `/search/multi` (both movies and TV series) with progressive partial-title fallback, and also accept direct `movie:<id>`, `tv:<id>`, or full TMDB URLs. Set `TMDB_ACCESS_TOKEN` or `TMDB_API_KEY` to enable TMDB lookup.
-- DVD IFO parsing extracts `disc_side` (`A`/`B`, VMG `0x002A`) and `aspect_ratio` (`4:3`/`16:9`, VTS `0x0200`) automatically and submits them in the payload.
+- DVD IFO parsing extracts `disc_side` (`1` = Side A, `2` = Side B, VMG `0x002A`) and `aspect_ratio` (`4:3`/`16:9`, VTS `0x0200`) automatically and submits them in the payload.
 - **Hybrid DVD-Audio discs** (containing both `AUDIO_TS` and `VIDEO_TS`) are automatically fingerprinted from `VIDEO_TS` using the standard DVD pipeline.
 - On macOS, `ovid scan` reuses existing `/Volumes/...` mounts, retries transient drive spin-up errors, honors `--wait` when `--drive` is specified, and auto-discovers Homebrew `libdvdread.dylib`. If macOS blocks drive access with `EPERM`, grant Removable Volumes permission or mount the disc in Finder first (see [How to install ovid-client](installation.md)).
 

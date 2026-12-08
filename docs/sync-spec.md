@@ -142,7 +142,7 @@ fields (§1, additive-only evolution).
 | `region_code`  | string \| null          | `null`  | |
 | `upc`          | string \| null          | `null`  | |
 | `disc_label`   | string \| null          | `null`  | |
-| `disc_side`    | string \| null          | `null`  | DVD side (`"A"` or `"B"`). |
+| `disc_side`    | integer \| null         | `null`  | DVD side (`1` = Side A, `2` = Side B). |
 | `aspect_ratio` | string \| null          | `null`  | Video aspect ratio (`"4:3"` or `"16:9"`). |
 | `edition_name` | string \| null          | `null`  | |
 | `disc_number`  | integer                 | `1`     | |

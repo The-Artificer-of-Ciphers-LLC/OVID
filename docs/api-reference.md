@@ -44,12 +44,16 @@ Look up a disc by primary fingerprint or any registered alias (`dvd1-*`, `dvdrea
   "request_id": "req_...",
   "fingerprint": "dvdread1-...",
   "format": "DVD",
+  "status": "verified",
+  "confidence": "high",
   "region_code": "1",
+  "upc": "085391773725",
   "disc_label": "THE_MATRIX",
   "disc_side": null,
   "aspect_ratio": "16:9",
-  "status": "verified",
-  "confidence": "high",
+  "edition_name": "Widescreen",
+  "disc_number": 1,
+  "total_discs": 1,
   "submitted_by": "uuid",
   "verified_by": "uuid",
   "fingerprint_aliases": [
@@ -59,21 +63,27 @@ Look up a disc by primary fingerprint or any registered alias (`dvd1-*`, `dvdrea
     "id": "uuid",
     "edition_name": "2-Disc Special Edition",
     "total_discs": 2,
-    "disc_number": 1,
-    "siblings": [{"fingerprint": "...", "disc_number": 2, "format": "DVD", "status": "verified"}]
+    "siblings": [
+      {
+        "fingerprint": "...",
+        "disc_number": 2,
+        "format": "DVD",
+        "edition_name": "2-Disc Special Edition",
+        "disc_label": "THE_MATRIX_D2",
+        "disc_side": null,
+        "aspect_ratio": "16:9",
+        "main_title": "Special Features",
+        "duration_secs": 3600,
+        "track_count": 2
+      }
+    ]
   },
   "release": {
-    "id": "uuid",
     "title": "The Matrix",
     "year": 1999,
     "content_type": "movie",
     "tmdb_id": 603,
-    "imdb_id": "tt0133093",
-    "upc": "085391773725",
-    "edition_name": "Widescreen",
-    "disc_number": 1,
-    "total_discs": 1,
-    "original_language": "en"
+    "imdb_id": "tt0133093"
   },
   "titles": [
     {
@@ -106,7 +116,7 @@ Look up a disc by primary fingerprint or any registered alias (`dvd1-*`, `dvdrea
 Submit a new disc, attach metadata to a `pending_identification` disc, confirm an `unverified` disc (auto-promoting to `verified` on structural + release match), or flag a structural/release mismatch as `disputed`.
 
 - **Server primary selection:** When `fingerprint_aliases` includes `dvdread1-*` alongside `dvd1-*`, the server promotes `dvdread1-*` to primary on new disc creation.
-- **Request fields:** `fingerprint` (required), `format` (required), `region_code`, `disc_label`, `disc_side` (`"A"` | `"B"`), `aspect_ratio` (`"4:3"` | `"16:9"`), `upc`, `disc_set_id`, `fingerprint_aliases[]`, `release` (`title` required min 1 char, `year`, `content_type`, `tmdb_id`, `imdb_id`, `edition_name`, `disc_number`, `total_discs`, `original_language`), `titles[]` (optional; each with `title_index`, `title_type`, `duration_secs`, `chapter_count`, `is_main_feature`, `display_name`, `audio_tracks[]`, `subtitle_tracks[]`, `chapters[]`).
+- **Request fields:** `fingerprint` (required), `format` (required), `region_code`, `disc_label`, `disc_side` (`1` = Side A | `2` = Side B), `aspect_ratio` (`"16:9"` | `"4:3"`), `upc`, `edition_name`, `disc_number`, `total_discs`, `disc_set_id`, `fingerprint_aliases[]`, `release` (`title` required min 1 char, `year`, `content_type`, `tmdb_id`, `imdb_id`, `original_language`), `titles[]` (optional; each with `title_index`, `title_type`, `duration_secs`, `chapter_count`, `is_main_feature`, `display_name`, `audio_tracks[]`, `subtitle_tracks[]`, `chapters[]`).
 - **Responses:**
   - `201 Created`: new disc created (`status: "unverified"`).
   - `200 OK`: existing disc updated/verified/disputed (`verified`, `disputed`, or `unverified` after identifying `pending_identification`).
@@ -125,7 +135,7 @@ Register an untitled disc fingerprint (`status: "pending_identification"`, no `r
 
 ### `PATCH /v1/disc/{fingerprint}` *(Authenticated)*
 
-Update release metadata (`title`, `year`, `content_type`, `tmdb_id`, `imdb_id`, `upc`, `edition_name`, `original_language`), disc fields (`disc_label`, `region_code`, `disc_side`, `aspect_ratio`, `disc_set_id`, `disc_number`, `total_discs`), or title chapters (`chapters[]`). Passing explicit `null` for nullable fields (`edition_name`, `disc_label`, `disc_side`, `aspect_ratio`, `disc_set_id`) clears them. Records `disc_edits` audit entries.
+Update disc metadata (`edition_name`, `region_code`, `upc`, `disc_label`, `disc_side` (`1` | `2`), `aspect_ratio` (`"16:9"` | `"4:3"`), `disc_number`, `total_discs`, `disc_set_id`, `edit_note`). Passing explicit `null` for nullable fields (`edition_name`, `disc_label`, `disc_side`, `aspect_ratio`, `disc_set_id`) clears them. Records `disc_edits` audit entries.
 
 - **Responses:** `200 OK` (`DiscLookupResponse`) | `404 Not Found` (`disc` or `disc_set_id` not found) | `409 Conflict` (`integrity_error`) | `422 Unprocessable Entity`.
 
@@ -142,7 +152,7 @@ Paginated list of disputed discs (`?limit=50&offset=0`). Returns `DisputedDiscsR
 
 ### `POST /v1/disc/{fingerprint}/resolve` *(Authenticated, role `trusted` | `editor` | `admin`)*
 
-Resolve a `disputed` disc (`action`: `"verify"` → `verified`, or `"reject"` → `rejected`) with optional `reason`.
+Resolve a `disputed` disc (`action`: `"verify"` → `verified`, or `"reject"` → `unverified`) with optional `reason`.
 
 - **Responses:** `200 OK` | `403 Forbidden` (`forbidden`) | `404 Not Found` | `409 Conflict` (`invalid_state`).
 
@@ -168,11 +178,11 @@ Search sets by release title or edition name using multi-token and trigram/fuzzy
 
 ### `GET /v1/set/{set_id}`
 
-Fetch a set (`id`, `release_id`, `release_title`, `release_year`, `edition_name`, `total_discs`) and its member disc summaries (`fingerprint`, `format`, `disc_number`, `disc_side`, `aspect_ratio`, `disc_label`, `status`; unverified discs keep structural fields redacted). Returns `200 OK` | `404 Not Found` | `422 Unprocessable Entity`.
+Fetch a set (`id`, `release_id`, `release_title`, `release_year`, `edition_name`, `total_discs`) and its member disc summaries (`fingerprint`, `disc_number`, `format`, `edition_name`, `disc_label`, `disc_side`, `aspect_ratio`, `main_title`, `duration_secs`, `track_count`; unverified discs keep structural fields redacted). Returns `200 OK` | `404 Not Found` | `422 Unprocessable Entity`.
 
 ### `PATCH /v1/set/{set_id}` *(Authenticated)*
 
-Update `edition_name` (passing `null` clears it) or `total_discs` on a set. Returns `200 OK` | `404 Not Found` | `409 Conflict` | `422 Unprocessable Entity`.
+Update `edition_name` (passing `null` clears it), `total_discs`, `add_disc_fingerprint`, or `disc_number` on a set. Returns `200 OK` | `404 Not Found` | `409 Conflict` | `422 Unprocessable Entity`.
 
 ---
 
@@ -180,7 +190,7 @@ Update `edition_name` (passing `null` clears it) or `total_discs` on a set. Retu
 
 ### `GET /v1/stats`
 
-Returns privacy-preserving aggregate catalog counts (`total_movies`, `total_tv_shows`, `total_specials`, `total_discs`, `total_sets`, `total_titles`, `total_tracks`, `total_chapters`, `total_edits`), format/status breakdowns (`discs_by_format`, `discs_by_status`), and lookup counters (`total_lookups`, `disc_lookups`, `disc_lookup_hits`, `upc_lookups`). On mirror instances (`OVID_MODE=mirror`), lookup counters are not incremented.
+Returns privacy-preserving aggregate catalog counts (`movies_count`, `tv_shows_count`, `specials_count`, `total_discs`, `total_sets`, `total_titles`, `total_tracks`, `total_chapters`, `total_edits`), format/status breakdowns (`discs_by_format`, `discs_by_status`), and lookup counters (`total_lookups`, `disc_lookups`, `disc_lookup_hits`, `upc_lookups`). On mirror instances (`OVID_MODE=mirror`), lookup counters are not incremented.
 
 ---
 
