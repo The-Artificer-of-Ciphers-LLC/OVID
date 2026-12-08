@@ -237,7 +237,7 @@ def test_patch_set_updates_total_discs_and_validates_lower_bound(
 
 
 def test_submit_patch_and_set_expose_disc_side_aspect_and_label(
-    client, db_session: Session, auth_header: dict[str, str]
+    client, db_session, auth_header: dict[str, str]
 ) -> None:
     """disc_side, aspect_ratio, and disc_label persist across submit/patch/set endpoints."""
     base_release = {
