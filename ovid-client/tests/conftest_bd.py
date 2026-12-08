@@ -90,81 +90,55 @@ def _build_stream_entry(
     channels: int = 0,
     pid: int = 0x1011,
 ) -> bytes:
-    """Build a single stream entry for the STN_table.
+    """Build a BD-ROM (stream_entry + stream_attributes) pair for the STN_table."""
+    stream_entry = bytes([3, 1]) + struct.pack(">H", pid)
 
-    Returns bytes for: entry_length(1) + stream_type(1) + PID(2) +
-                        attr_length(1) + coding_type(1) + format(1) + language(3)
-    """
-    # Stream type 1 = primary stream with 2-byte PID
-    stream_type = 1
-    pid_bytes = struct.pack(">H", pid)
-
-    # Build attributes block
-    #   coding_type (1 byte)
-    #   format+sample_rate or char_code (1 byte)
-    #   language (3 bytes)
     lang_bytes = language.encode("ascii").ljust(3, b"\x00")[:3]
+    if coding_type in (0x01, 0x02, 0x1B, 0x24):
+        attr_data = bytes([coding_type, 0x10])
+    elif coding_type == 0x90:
+        attr_data = bytes([0x90]) + lang_bytes
+    elif coding_type == 0x92:
+        attr_data = bytes([0x92, 0x01]) + lang_bytes
+    else:
+        channel_layout_map = {1: 0x01, 2: 0x03, 6: 0x06, 8: 0x0C}
+        channel_layout = channel_layout_map.get(channels, 0x03)
+        format_byte = (channel_layout << 4) | 0x01  # sample_rate = 1 (48kHz)
+        attr_data = bytes([coding_type, format_byte]) + lang_bytes
 
-    # For audio: format byte = (channel_layout << 4) | sample_rate
-    # Channel layout encoding: 1=mono, 3=stereo, 6=5.1, 0x0C=7.1
-    channel_layout_map = {1: 0x01, 2: 0x03, 6: 0x06, 8: 0x0C}
-    channel_layout = channel_layout_map.get(channels, 0x03)
-
-    format_byte = (channel_layout << 4) | 0x01  # sample_rate = 1 (48kHz)
-
-    attr_data = bytes([coding_type, format_byte]) + lang_bytes
-    attr_length = len(attr_data)
-
-    # Entry payload: stream_type(1) + PID(2) + attr_length(1) + attr_data
-    entry_payload = bytes([stream_type]) + pid_bytes + bytes([attr_length]) + attr_data
-    entry_length = len(entry_payload)
-
-    return bytes([entry_length]) + entry_payload
+    stream_attributes = bytes([len(attr_data)]) + attr_data
+    return stream_entry + stream_attributes
 
 
 def _build_stn_table(
     audio_streams: list[tuple[int, str, int]] | None = None,
     subtitle_streams: list[tuple[int, str]] | None = None,
+    video_streams: list[int] | None = None,
 ) -> bytes:
-    """Build an STN_table for a PlayItem.
-
-    Args:
-        audio_streams: List of (coding_type, language_3char, channels).
-            coding_type: 0x81=AC3, 0x83=TrueHD, 0x86=DTS-HD MA, etc.
-        subtitle_streams: List of (coding_type, language_3char).
-            coding_type: 0x90=PGS, 0x92=Text.
-    """
+    """Build an STN_table for a PlayItem (14-byte header + stream pairs)."""
     if audio_streams is None:
         audio_streams = []
     if subtitle_streams is None:
         subtitle_streams = []
+    if video_streams is None:
+        video_streams = []
 
-    # Stream counts header (10 bytes after length+reserved)
-    n_video = 0
+    n_video = len(video_streams)
     n_audio = len(audio_streams)
     n_pg = len(subtitle_streams)
-    n_ig = 0
-    n_sec_audio = 0
-    n_sec_video = 0
-    n_sec_pg = 0
-    n_dv = 0
 
-    header = bytes([
-        0, 0,  # reserved
-        n_video,
-        n_audio,
-        n_pg,
-        n_ig,
-        n_sec_audio,
-        n_sec_video,
-        n_sec_pg,
-        n_dv,
-    ])
+    header = (
+        bytes([0, 0, n_video, n_audio, n_pg, 0, 0, 0, 0, 0])
+        + b"\x00\x00\x00\x00"
+    )
 
-    # Build stream entries
     entries = b""
-    pid_counter = 0x1100
+    pid_counter = 0x1011
+    for v_coding in video_streams:
+        entries += _build_stream_entry(v_coding, "", 0, pid_counter)
+        pid_counter += 1
 
+    pid_counter = 0x1100
     for coding_type, lang, channels in audio_streams:
         entries += _build_stream_entry(coding_type, lang, channels, pid_counter)
         pid_counter += 1
@@ -174,7 +148,6 @@ def _build_stn_table(
         pid_counter += 1
 
     stn_body = header + entries
-    # STN_table: 2-byte length + body
     stn_length = len(stn_body)
     return struct.pack(">H", stn_length) + stn_body
 
@@ -185,8 +158,10 @@ def _build_play_item(
     out_time_seconds: float = 0.0,
     audio_streams: list[tuple[int, str, int]] | None = None,
     subtitle_streams: list[tuple[int, str]] | None = None,
+    video_streams: list[int] | None = None,
+    is_multi_angle: bool = False,
 ) -> bytes:
-    """Build a single PlayItem binary block.
+    """Build a single PlayItem binary block matching BD-ROM Part 3 offsets.
 
     Returns bytes for: item_length(2) + item_data
     """
@@ -196,25 +171,26 @@ def _build_play_item(
     in_time = _seconds_to_ticks(in_time_seconds)
     out_time = _seconds_to_ticks(out_time_seconds)
 
-    # Fixed fields before STN_table (34 bytes total from start of item data)
+    # Fixed fields before STN_table (32 bytes total from start of item data)
     item_data = bytearray()
-    item_data += clip_id_bytes                        # 0-4: clip_id (5 bytes)
-    item_data += codec_id                             # 5-8: codec_id (4 bytes)
-    item_data += b"\x00\x00"                          # 9-10: reserved/connection
-    item_data += b"\x00"                              # 11: ref_to_STC_id
-    item_data += b"\x00\x00"                          # 12-13: padding to align IN_time at +14
-    item_data += struct.pack(">I", in_time)           # 14-17: IN_time
-    item_data += struct.pack(">I", out_time)          # 18-21: OUT_time
-    item_data += b"\x00" * 8                          # 22-29: UO_mask_table
-    item_data += b"\x00"                              # 30: random_access_flag
-    item_data += b"\x00"                              # 31: still_mode
-    item_data += b"\x00\x00"                          # 32-33: still_time
+    item_data += clip_id_bytes                          # 0-4: clip_id (5 bytes)
+    item_data += codec_id                               # 5-8: codec_id (4 bytes)
+    item_data += b"\x00\x10" if is_multi_angle else b"\x00\x00"  # 9-10: flags/connection
+    item_data += b"\x00"                                # 11: ref_to_STC_id
+    item_data += struct.pack(">I", in_time)             # 12-15: IN_time
+    item_data += struct.pack(">I", out_time)            # 16-19: OUT_time
+    item_data += b"\x00" * 8                            # 20-27: UO_mask_table
+    item_data += b"\x00"                                # 28: random_access_flag
+    item_data += b"\x00"                                # 29: still_mode
+    item_data += b"\x00\x00"                            # 30-31: still_time
 
-    # STN_table at offset 34
-    stn = _build_stn_table(audio_streams, subtitle_streams)
+    if is_multi_angle:
+        item_data += bytes([2, 0]) + (b"\x00" * 10)     # num_angles=2 + 1 extra angle entry
+
+    # STN_table at offset 32 (or 44 if 2-angle multi-angle)
+    stn = _build_stn_table(audio_streams, subtitle_streams, video_streams)
     item_data += stn
 
-    # PlayItem: 2-byte length + data
     item_length = len(item_data)
     return struct.pack(">H", item_length) + bytes(item_data)
 
@@ -274,6 +250,8 @@ def make_mpls_file(
             out_time_seconds=pi.get("out_time", 0.0),
             audio_streams=pi.get("audio_streams"),
             subtitle_streams=pi.get("subtitle_streams"),
+            video_streams=pi.get("video_streams"),
+            is_multi_angle=pi.get("is_multi_angle", False),
         )
 
     # PlayList section: length(4) + reserved(2) + n_items(2) + n_subpaths(2) + items
