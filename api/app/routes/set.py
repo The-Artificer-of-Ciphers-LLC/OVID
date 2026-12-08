@@ -8,13 +8,14 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.auth.deps import get_current_user
 from app.deps import get_db
 from app.disc_identity import redact_sibling_summary, resolve_disc_identity
 from app.models import Disc, DiscEdit, DiscSet, DiscTitle, Release, User
-from app.search_utils import normalize_search_text, score_match, tokenize_query
+from app.search_utils import escape_like, normalize_search_text, score_match, tokenize_query
 from app.rate_limit import AUTH_WRITE_LIMIT, _dynamic_limit, limiter
 from app.schemas import (
     DiscSetCreate,
@@ -167,6 +168,14 @@ def search_sets(
 
     query_norm = normalize_search_text(q)
     query_tokens = tokenize_query(q)
+    if not query_tokens:
+        return DiscSetSearchResponse(
+            request_id=request_id,
+            results=[],
+            page=page,
+            total_pages=0,
+            total_results=0,
+        ).model_dump()
 
     base_query = (
         db.query(DiscSet)
@@ -179,19 +188,17 @@ def search_sets(
         )
     )
 
-    candidates: list[DiscSet] = []
-    if query_tokens:
-        token_clauses = []
-        for tok in query_tokens:
-            pat = f"%{tok}%"
-            token_clauses.append(Release.title.ilike(pat))
-            token_clauses.append(DiscSet.edition_name.ilike(pat))
-            token_clauses.append(DiscSet.discs.any(Disc.edition_name.ilike(pat)))
-            token_clauses.append(DiscSet.discs.any(Disc.disc_label.ilike(pat)))
-        candidates = base_query.filter(or_(*token_clauses)).all()
+    token_clauses = []
+    for tok in query_tokens:
+        pat = f"%{escape_like(tok)}%"
+        token_clauses.append(Release.title.ilike(pat, escape="\\"))
+        token_clauses.append(DiscSet.edition_name.ilike(pat, escape="\\"))
+        token_clauses.append(DiscSet.discs.any(Disc.edition_name.ilike(pat, escape="\\")))
+        token_clauses.append(DiscSet.discs.any(Disc.disc_label.ilike(pat, escape="\\")))
+    candidates = base_query.filter(or_(*token_clauses)).all()
 
     if not candidates:
-        candidates = base_query.all()
+        candidates = base_query.limit(500).all()
 
     scored: list[tuple[float, DiscSet]] = []
     for ds in candidates:
@@ -261,9 +268,11 @@ def patch_set(
         return _error_response(request_id, "not_found", "Disc set not found", 404)
 
     changed = False
-    if body.edition_name is not None and body.edition_name != disc_set.edition_name:
-        disc_set.edition_name = body.edition_name.strip() or None
-        changed = True
+    if "edition_name" in body.model_fields_set:
+        new_edition = body.edition_name.strip() or None if body.edition_name is not None else None
+        if new_edition != disc_set.edition_name:
+            disc_set.edition_name = new_edition
+            changed = True
     if body.total_discs is not None and body.total_discs != disc_set.total_discs:
         member_discs = db.query(Disc).filter(Disc.disc_set_id == disc_set.id).all()
         max_linked = max((d.disc_number for d in member_discs), default=0)
@@ -290,17 +299,27 @@ def patch_set(
             return _error_response(
                 request_id, "validation_error", "disc_number cannot exceed set total_discs", 422
             )
+        old_set_id = str(disc.disc_set_id) if disc.disc_set_id else None
         disc.disc_set_id = disc_set.id
         disc.disc_number = disc_num
         disc.total_discs = disc_set.total_discs
-        disc.seq_num = next_seq(db)
+        try:
+            disc.seq_num = next_seq(db)
+        except IntegrityError:
+            db.rollback()
+            return _error_response(
+                request_id,
+                "conflict",
+                "Disc number is already assigned in this set",
+                409,
+            )
         db.add(
             DiscEdit(
                 disc_id=disc.id,
                 user_id=current_user.id,
                 edit_type="edit",
                 field_changed="disc_set_id",
-                old_value=None,
+                old_value=old_set_id,
                 new_value=str(disc_set.id),
                 edit_note=f"Linked to set via /v1/set/{set_id}",
             )
@@ -308,8 +327,17 @@ def patch_set(
         changed = True
 
     if changed:
-        disc_set.seq_num = next_seq(db)
-        db.commit()
+        try:
+            disc_set.seq_num = next_seq(db)
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return _error_response(
+                request_id,
+                "conflict",
+                "Disc number is already assigned in this set",
+                409,
+            )
 
     refreshed = (
         db.query(DiscSet)

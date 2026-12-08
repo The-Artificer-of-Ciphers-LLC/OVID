@@ -429,6 +429,7 @@ def _indieauth_callback_patches(token_response=None, token_status=200, token_err
     mock_client.__aexit__ = AsyncMock(return_value=False)
     mock_client.post = mock_post
 
+    stack.enter_context(patch("app.auth.indieauth.resolve_public_ip", return_value="93.184.216.34"))
     stack.enter_context(patch("app.auth.routes.httpx.AsyncClient", return_value=mock_client))
     return stack
 

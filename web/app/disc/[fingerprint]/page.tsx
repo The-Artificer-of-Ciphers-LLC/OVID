@@ -117,7 +117,7 @@ export default async function DiscDetailPage({ params }: Props) {
           <div className="mt-2 flex gap-3 text-sm">
             {release.tmdb_id && (
               <a
-                href={`https://www.themoviedb.org/${release.content_type === "tv" ? "tv" : "movie"}/${release.tmdb_id}`}
+                href={`https://www.themoviedb.org/${release.content_type === "tv_series" || release.content_type === "tv" ? "tv" : "movie"}/${release.tmdb_id}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-blue-600 hover:underline"

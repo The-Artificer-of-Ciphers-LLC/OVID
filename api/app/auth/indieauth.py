@@ -119,6 +119,9 @@ def _build_pinned_request(
     return pinned_url, {"Host": host_header}, extensions
 
 
+build_pinned_request = _build_pinned_request
+
+
 async def discover_endpoints(url: str, *, allow_localhost: bool = False) -> dict[str, str]:
     """Fetch *url* and discover IndieAuth endpoints from HTML link rels.
 

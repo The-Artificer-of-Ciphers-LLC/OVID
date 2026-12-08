@@ -140,6 +140,8 @@ def build_sync_disc(disc: Disc) -> SyncDiffRecord:
         region_code=disc.region_code,
         upc=disc.upc,
         disc_label=disc.disc_label,
+        disc_side=disc.disc_side,
+        aspect_ratio=disc.aspect_ratio,
         edition_name=disc.edition_name,
         disc_number=disc.disc_number,
         total_discs=disc.total_discs,

@@ -219,3 +219,17 @@ class TestSearch:
 
         typo_bmg = client.get("/v1/search", params={"q": "Blueman Group"}).json()["results"]
         assert any(r["title"] == "Blue Man Group" for r in typo_bmg)
+
+    def test_search_punctuation_only_and_wildcard_escaping(self, client, db_session):
+        """Punctuation-only queries return empty; % wildcard does not match everything."""
+        rel = _seed_release(db_session, title="The Matrix", year=1999)
+        _link_disc_to_release(db_session, rel, "dvd-matrix")
+        db_session.commit()
+
+        punct_resp = client.get("/v1/search", params={"q": "!!!"})
+        assert punct_resp.status_code == 200
+        assert punct_resp.json()["results"] == []
+
+        wild_resp = client.get("/v1/search", params={"q": "%"})
+        assert wild_resp.status_code == 200
+        assert wild_resp.json()["results"] == []

@@ -291,3 +291,75 @@ def test_submit_patch_and_set_expose_disc_side_aspect_and_label(
     assert patched["disc_side"] == 2
     assert patched["aspect_ratio"] == "4:3"
     assert patched["disc_label"] is None
+
+
+def test_patch_set_clear_edition_and_conflict_handling(
+    client, db_session, auth_header: dict[str, str]
+) -> None:
+    """PATCH /v1/set clears edition_name on explicit null and returns 409 on slot collision."""
+    from app.models import Disc
+    from app.sync import build_sync_disc
+
+    rel = {"title": "Set Test", "year": 2001, "content_type": "movie", "tmdb_id": 1001}
+    r1 = client.post(
+        "/v1/disc",
+        json={
+            "fingerprint": "dvd1-slot-1",
+            "format": "DVD",
+            "disc_side": 1,
+            "aspect_ratio": "16:9",
+            "edition_name": "Limited",
+            "disc_number": 1,
+            "total_discs": 2,
+            "release": rel,
+            "titles": [],
+        },
+        headers=auth_header,
+    )
+    assert r1.status_code == 201
+    set_id = client.get("/v1/disc/dvd1-slot-1").json()["disc_set"]["id"]
+
+    # Clearing edition_name explicitly works
+    clear_resp = client.patch(
+        f"/v1/set/{set_id}",
+        json={"edition_name": None},
+        headers=auth_header,
+    )
+    assert clear_resp.status_code == 200
+    assert clear_resp.json()["edition_name"] is None
+
+    # Unknown disc_set_id on PATCH /v1/disc -> 404
+    missing_set = client.patch(
+        "/v1/disc/dvd1-slot-1",
+        json={"disc_set_id": str(uuid.uuid4())},
+        headers=auth_header,
+    )
+    assert missing_set.status_code == 404
+
+    # Slot collision on PATCH /v1/set -> 409 (not 500)
+    r2 = client.post(
+        "/v1/disc",
+        json={
+            "fingerprint": "dvd1-slot-other",
+            "format": "DVD",
+            "disc_number": 1,
+            "total_discs": 1,
+            "release": rel,
+            "titles": [],
+        },
+        headers=auth_header,
+    )
+    assert r2.status_code == 201
+    conflict = client.patch(
+        f"/v1/set/{set_id}",
+        json={"add_disc_fingerprint": "dvd1-slot-other", "disc_number": 1},
+        headers=auth_header,
+    )
+    assert conflict.status_code == 409
+
+    # Sync record preserves disc_side and aspect_ratio
+    db_session.expire_all()
+    disc = db_session.query(Disc).filter(Disc.fingerprint == "dvd1-slot-1").first()
+    sync_rec = build_sync_disc(disc)
+    assert sync_rec.disc_side == 1
+    assert sync_rec.aspect_ratio == "16:9"

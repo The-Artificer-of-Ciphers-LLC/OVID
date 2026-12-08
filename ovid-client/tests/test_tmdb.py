@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ovid.tmdb import TMDBAuthError, get_movie, has_tmdb_credentials, search_movies
+from ovid.tmdb import TMDBAuthError, get_movie, get_tv, has_tmdb_credentials, search_movies
 
 
 def _mock_response(status_code: int = 200, payload: dict | None = None) -> MagicMock:
@@ -207,3 +207,18 @@ def test_search_movies_direct_tv_ref_and_url(monkeypatch) -> None:
         url_results = search_movies("https://www.themoviedb.org/movie/78-blade-runner")
     assert len(url_results) == 1
     assert url_results[0]["title"] == "Blade Runner"
+
+
+def test_get_movie_and_get_tv_return_none_on_404(monkeypatch) -> None:
+    import requests
+
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    err_resp = MagicMock(status_code=404)
+    http_err = requests.HTTPError("404 Not Found", response=err_resp)
+    mock_resp = MagicMock()
+    mock_resp.status_code = 404
+    mock_resp.raise_for_status.side_effect = http_err
+
+    with patch("ovid.tmdb.requests.get", return_value=mock_resp):
+        assert get_movie(99999999) is None
+        assert get_tv(99999999) is None

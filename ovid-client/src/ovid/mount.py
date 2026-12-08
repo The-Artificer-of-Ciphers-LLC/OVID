@@ -122,6 +122,27 @@ def _darwin_drive_has_media(device: str) -> bool:
     return "no media" not in proc.stdout.lower()
 
 
+def _linux_drive_has_media(device: str) -> bool:
+    """Return True if udev reports loaded media on *device* (fail-open if udevadm missing)."""
+    try:
+        proc = subprocess.run(
+            ["udevadm", "info", "--query=property", f"--name={device}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except FileNotFoundError:
+        return True
+    except subprocess.TimeoutExpired:
+        return False
+    if proc.returncode != 0:
+        return False
+    for line in proc.stdout.splitlines():
+        if line.startswith("ID_CDROM_MEDIA="):
+            return line.split("=", 1)[1].strip() == "1"
+    return False
+
+
 def select_drive(explicit_drive: str | None = None, wait: bool = False, poll_secs: float = 1.0, max_wait: float = 60.0) -> str:
     """Resolve a single optical drive path, optionally waiting for disc insertion."""
     if explicit_drive:
@@ -131,9 +152,14 @@ def select_drive(explicit_drive: str | None = None, wait: bool = False, poll_sec
             return explicit_drive
 
         deadline = time.monotonic() + max(0.0, max_wait)
-        is_darwin = platform.system() == "Darwin"
+        system = platform.system()
         while True:
-            if os.path.exists(explicit_drive) and (not is_darwin or _darwin_drive_has_media(explicit_drive)):
+            ready = os.path.exists(explicit_drive)
+            if ready and system == "Darwin":
+                ready = _darwin_drive_has_media(explicit_drive)
+            elif ready and system == "Linux":
+                ready = _linux_drive_has_media(explicit_drive)
+            if ready:
                 return explicit_drive
             remaining = deadline - time.monotonic()
             if remaining <= 0:
