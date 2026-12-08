@@ -195,3 +195,27 @@ def test_build_submit_payload_rounds_float_durations_and_chapter_starts() -> Non
     assert isinstance(payload["titles"][0]["chapters"][0]["start_time_secs"], int)
     assert payload["titles"][0]["chapters"][1]["start_time_secs"] == 121
     assert isinstance(payload["titles"][0]["chapters"][1]["start_time_secs"], int)
+
+
+def test_build_submit_payload_includes_disc_side_and_aspect_ratio() -> None:
+    structure = NormalizedDiscStructure(
+        fingerprint="dvd1-flipper",
+        format="DVD",
+        source_type="FolderReader",
+        titles=[],
+        disc_side=2,
+        aspect_ratio="4:3",
+    )
+    metadata = ContributorMetadata(
+        title="Blade Runner",
+        year=1982,
+        tmdb_id=78,
+        imdb_id="tt0083658",
+        edition_name="The Director's Cut",
+        disc_number=2,
+        total_discs=2,
+    )
+
+    payload = build_submit_payload(structure, metadata)
+    assert payload["disc_side"] == 2
+    assert payload["aspect_ratio"] == "4:3"

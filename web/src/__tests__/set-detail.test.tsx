@@ -26,23 +26,25 @@ beforeEach(() => {
 describe("SetDetailPage — Edit Set Details", () => {
   it("edits total_discs from 3 to 2 via PATCH /v1/set/{id}", async () => {
     vi.mocked(getSet).mockResolvedValueOnce({
+      request_id: "req-1",
       id: "set-uuid-1",
       release_id: "rel-uuid-1",
       edition_name: "Blu-Ray + DVD + Digital Copy",
       total_discs: 3,
       discs: [
-        { fingerprint: "bd2-111", format: "Blu-ray", disc_number: 1, status: "unverified" },
-        { fingerprint: "dvd1-222", format: "DVD", disc_number: 2, status: "unverified" },
+        { fingerprint: "bd2-111", format: "Blu-ray", disc_number: 1, main_title: null, duration_secs: null, track_count: null },
+        { fingerprint: "dvd1-222", format: "DVD", disc_number: 2, main_title: null, duration_secs: null, track_count: null },
       ],
     });
     vi.mocked(patchSet).mockResolvedValueOnce({
+      request_id: "req-2",
       id: "set-uuid-1",
       release_id: "rel-uuid-1",
       edition_name: "Blu-Ray + DVD + Digital Copy",
       total_discs: 2,
       discs: [
-        { fingerprint: "bd2-111", format: "Blu-ray", disc_number: 1, status: "unverified" },
-        { fingerprint: "dvd1-222", format: "DVD", disc_number: 2, status: "unverified" },
+        { fingerprint: "bd2-111", format: "Blu-ray", disc_number: 1, main_title: null, duration_secs: null, track_count: null },
+        { fingerprint: "dvd1-222", format: "DVD", disc_number: 2, main_title: null, duration_secs: null, track_count: null },
       ],
     });
 
@@ -64,5 +66,53 @@ describe("SetDetailPage — Edit Set Details", () => {
 
     await screen.findByText("2 of 2 discs linked");
     expect(screen.getByText("Set details saved.")).toBeInTheDocument();
+  });
+
+  it("renders release title, Double-sided badge, and side/aspect/label badges", async () => {
+    vi.mocked(getSet).mockResolvedValueOnce({
+      request_id: "req-1",
+      id: "set-uuid-1",
+      release_id: "rel-uuid-1",
+      release_title: "Blade Runner",
+      release_year: 1982,
+      edition_name: "The Director's Cut",
+      total_discs: 2,
+      discs: [
+        {
+          fingerprint: "dvdread1-aaa",
+          format: "DVD",
+          disc_number: 1,
+          disc_side: 1,
+          aspect_ratio: "16:9",
+          disc_label: "Part 1",
+          main_title: null,
+          duration_secs: null,
+          track_count: null,
+        },
+        {
+          fingerprint: "dvdread1-bbb",
+          format: "DVD",
+          disc_number: 2,
+          disc_side: 2,
+          aspect_ratio: "4:3",
+          disc_label: "Part 2",
+          main_title: null,
+          duration_secs: null,
+          track_count: null,
+        },
+      ],
+    });
+
+    render(<SetDetailPage />);
+
+    await screen.findByText("Blade Runner (1982)");
+    expect(screen.getByText("The Director's Cut")).toBeInTheDocument();
+    expect(screen.getByText("Double-sided")).toBeInTheDocument();
+    expect(screen.getByText("Side A")).toBeInTheDocument();
+    expect(screen.getByText("Side B")).toBeInTheDocument();
+    expect(screen.getByText("Widescreen (16:9)")).toBeInTheDocument();
+    expect(screen.getByText("Full Screen (4:3)")).toBeInTheDocument();
+    expect(screen.getByText("Part 1")).toBeInTheDocument();
+    expect(screen.getByText("Part 2")).toBeInTheDocument();
   });
 });

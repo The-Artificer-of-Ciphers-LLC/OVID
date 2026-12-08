@@ -101,6 +101,13 @@ export default async function DiscDetailPage({ params }: Props) {
           {disc.format}
           {release?.year ? ` · ${release.year}` : ""}
           {disc.region_code ? ` · Region ${disc.region_code}` : ""}
+          {disc.disc_side === 1 ? " · Side A" : disc.disc_side === 2 ? " · Side B" : ""}
+          {disc.aspect_ratio === "16:9"
+            ? " · Widescreen (16:9)"
+            : disc.aspect_ratio === "4:3"
+              ? " · Full Screen (4:3)"
+              : ""}
+          {disc.disc_label ? ` · ${disc.disc_label}` : ""}
           {disc.edition_name ? ` · ${disc.edition_name}` : ""}
           {disc.total_discs > 1 ? ` · Disc ${disc.disc_number} of ${disc.total_discs}` : ""}
         </p>

@@ -16,6 +16,11 @@ export default function DiscActions({ disc }: { disc: DiscLookupResponse }) {
   const [editionName, setEditionName] = useState(disc.edition_name ?? "");
   const [regionCode, setRegionCode] = useState(disc.region_code ?? "");
   const [upc, setUpc] = useState(disc.upc ?? "");
+  const [discLabel, setDiscLabel] = useState(disc.disc_label ?? "");
+  const [discSide, setDiscSide] = useState(
+    disc.disc_side != null ? String(disc.disc_side) : "",
+  );
+  const [aspectRatio, setAspectRatio] = useState(disc.aspect_ratio ?? "");
   const [editNote, setEditNote] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -38,6 +43,9 @@ export default function DiscActions({ disc }: { disc: DiscLookupResponse }) {
           edition_name: editionName.trim() || null,
           region_code: regionCode.trim() || null,
           upc: upc.trim() || null,
+          disc_label: discLabel.trim() || null,
+          disc_side: discSide ? Number(discSide) : null,
+          aspect_ratio: aspectRatio || null,
           edit_note: editNote.trim() || null,
         },
         token,
@@ -128,6 +136,40 @@ export default function DiscActions({ disc }: { disc: DiscLookupResponse }) {
                 value={upc}
                 onChange={(e) => setUpc(e.target.value)}
               />
+            </Field>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <Field id="edit-disc-label" label="Disc Label">
+              <Input
+                id="edit-disc-label"
+                value={discLabel}
+                onChange={(e) => setDiscLabel(e.target.value)}
+                placeholder="e.g. Part 1, Bonus Features"
+              />
+            </Field>
+            <Field id="edit-disc-side" label="Disc Side">
+              <select
+                id="edit-disc-side"
+                value={discSide}
+                onChange={(e) => setDiscSide(e.target.value)}
+                className="w-full rounded border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+              >
+                <option value="">Unspecified</option>
+                <option value="1">Side A</option>
+                <option value="2">Side B</option>
+              </select>
+            </Field>
+            <Field id="edit-aspect-ratio" label="Aspect Ratio">
+              <select
+                id="edit-aspect-ratio"
+                value={aspectRatio}
+                onChange={(e) => setAspectRatio(e.target.value)}
+                className="w-full rounded border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+              >
+                <option value="">Unspecified</option>
+                <option value="16:9">Widescreen (16:9)</option>
+                <option value="4:3">Full Screen (4:3)</option>
+              </select>
             </Field>
           </div>
           <Field id="edit-note" label="Edit Note">

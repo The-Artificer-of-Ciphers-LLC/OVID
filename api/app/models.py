@@ -74,6 +74,8 @@ class Disc(Base):
     region_code: Mapped[str | None] = mapped_column(String(10))
     upc: Mapped[str | None] = mapped_column(String(20))
     disc_label: Mapped[str | None] = mapped_column(String(100))
+    disc_side: Mapped[int | None] = mapped_column(SmallInteger)
+    aspect_ratio: Mapped[str | None] = mapped_column(String(16))
     disc_number: Mapped[int] = mapped_column(SmallInteger, default=1)
     total_discs: Mapped[int] = mapped_column(SmallInteger, default=1)
     edition_name: Mapped[str | None] = mapped_column(String(200))

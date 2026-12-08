@@ -7,7 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.auth.deps import get_current_user
 from app.deps import get_db
@@ -118,6 +118,7 @@ def get_set(
     disc_set = (
         db.query(DiscSet)
         .options(
+            joinedload(DiscSet.release),
             selectinload(DiscSet.discs)
             .joinedload(Disc.titles)
             .joinedload(DiscTitle.tracks),
@@ -135,6 +136,8 @@ def get_set(
         request_id=request_id,
         id=str(disc_set.id),
         release_id=str(disc_set.release_id),
+        release_title=disc_set.release.title if disc_set.release else None,
+        release_year=disc_set.release.year if disc_set.release else None,
         edition_name=disc_set.edition_name,
         total_discs=disc_set.total_discs,
         discs=discs,
@@ -168,6 +171,7 @@ def search_sets(
             | DiscSet.edition_name.ilike(f"%{q}%")
         )
         .options(
+            joinedload(DiscSet.release),
             selectinload(DiscSet.discs)
             .joinedload(Disc.titles)
             .joinedload(DiscTitle.tracks),
@@ -187,6 +191,8 @@ def search_sets(
                 request_id=request_id,
                 id=str(ds.id),
                 release_id=str(ds.release_id),
+                release_title=ds.release.title if ds.release else None,
+                release_year=ds.release.year if ds.release else None,
                 edition_name=ds.edition_name,
                 total_discs=ds.total_discs,
                 discs=discs,
@@ -281,6 +287,7 @@ def patch_set(
     refreshed = (
         db.query(DiscSet)
         .options(
+            joinedload(DiscSet.release),
             selectinload(DiscSet.discs)
             .joinedload(Disc.titles)
             .joinedload(DiscTitle.tracks),
@@ -293,6 +300,8 @@ def patch_set(
         request_id=request_id,
         id=str(refreshed.id),
         release_id=str(refreshed.release_id),
+        release_title=refreshed.release.title if refreshed.release else None,
+        release_year=refreshed.release.year if refreshed.release else None,
         edition_name=refreshed.edition_name,
         total_discs=refreshed.total_discs,
         discs=[redact_sibling_summary(d) for d in refreshed.discs],

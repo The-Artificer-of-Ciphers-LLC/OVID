@@ -65,6 +65,10 @@ def build_submit_payload(
     if structure.region_code:
         # Region the bdmt variant was selected with (IN-02) → Disc.region_code.
         payload["region_code"] = structure.region_code
+    if structure.disc_side is not None:
+        payload["disc_side"] = structure.disc_side
+    if structure.aspect_ratio is not None:
+        payload["aspect_ratio"] = structure.aspect_ratio
     return payload
 
 

@@ -101,12 +101,37 @@ export default function SetDetailPage() {
   }
 
   const minTotalDiscs = Math.max(1, ...setObj.discs.map((d) => d.disc_number));
+  const isDoubleSided =
+    setObj.discs.some((d) => d.disc_side === 1) &&
+    setObj.discs.some((d) => d.disc_side === 2);
+  const heading = setObj.release_title
+    ? `${setObj.release_title}${setObj.release_year ? ` (${setObj.release_year})` : ""}`
+    : (setObj.edition_name ?? "Disc Set");
+
+  const formatSide = (side?: number | null) =>
+    side === 1 ? "Side A" : side === 2 ? "Side B" : null;
+  const formatAspect = (aspect?: string | null) =>
+    aspect === "16:9"
+      ? "Widescreen (16:9)"
+      : aspect === "4:3"
+        ? "Full Screen (4:3)"
+        : null;
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
-      <h1 className="text-2xl font-bold tracking-tight mb-1">
-        {setObj.edition_name ?? "Disc Set"}
-      </h1>
+      <div className="flex flex-wrap items-center gap-2 mb-1">
+        <h1 className="text-2xl font-bold tracking-tight">{heading}</h1>
+        {isDoubleSided && (
+          <span className="rounded bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-800 dark:bg-purple-900 dark:text-purple-200">
+            Double-sided
+          </span>
+        )}
+      </div>
+      {setObj.release_title && setObj.edition_name && (
+        <p className="text-sm font-medium text-neutral-600 dark:text-neutral-300 mb-1">
+          {setObj.edition_name}
+        </p>
+      )}
       <p className="text-sm text-neutral-500 mb-6">
         {setObj.discs.length} of {setObj.total_discs} discs linked
       </p>
@@ -120,20 +145,46 @@ export default function SetDetailPage() {
           <p className="text-sm text-neutral-500">No discs linked to this set yet.</p>
         ) : (
           <ul className="space-y-2">
-            {setObj.discs.map((d) => (
-              <li
-                key={d.fingerprint}
-                className="flex items-center justify-between rounded border border-neutral-200 p-3 text-sm dark:border-neutral-800"
-              >
-                <Link
-                  href={`/disc/${encodeURIComponent(d.fingerprint)}`}
-                  className="font-mono text-blue-600 hover:underline"
+            {setObj.discs.map((d) => {
+              const sideLabel = formatSide(d.disc_side);
+              const aspectLabel = formatAspect(d.aspect_ratio);
+              return (
+                <li
+                  key={d.fingerprint}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-neutral-200 p-3 text-sm dark:border-neutral-800"
                 >
-                  Disc {d.disc_number}: {d.fingerprint}
-                </Link>
-                <span className="text-xs text-neutral-500">{d.format}</span>
-              </li>
-            ))}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/disc/${encodeURIComponent(d.fingerprint)}`}
+                      className="font-mono text-blue-600 hover:underline"
+                    >
+                      Disc {d.disc_number}: {d.fingerprint}
+                    </Link>
+                    {sideLabel && (
+                      <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+                        {sideLabel}
+                      </span>
+                    )}
+                    {d.disc_label && (
+                      <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+                        {d.disc_label}
+                      </span>
+                    )}
+                    {aspectLabel && (
+                      <span className="rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                        {aspectLabel}
+                      </span>
+                    )}
+                    {d.edition_name && d.edition_name !== setObj.edition_name && (
+                      <span className="text-xs text-neutral-500">
+                        {d.edition_name}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-xs text-neutral-500">{d.format}</span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

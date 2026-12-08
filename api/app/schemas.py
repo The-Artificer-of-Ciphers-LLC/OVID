@@ -97,6 +97,9 @@ class DiscLookupResponse(BaseModel):
     confidence: str
     region_code: str | None = None
     upc: str | None = None
+    disc_label: str | None = None
+    disc_side: int | None = None
+    aspect_ratio: str | None = None
     edition_name: str | None = None
     disc_number: int = 1
     total_discs: int = 1
@@ -176,6 +179,8 @@ class DiscPatchRequest(BaseModel):
     region_code: str | None = None
     upc: str | None = None
     disc_label: str | None = None
+    disc_side: int | None = Field(default=None, ge=1, le=2)
+    aspect_ratio: Literal["16:9", "4:3"] | None = None
     disc_number: int | None = Field(default=None, ge=1)
     total_discs: int | None = Field(default=None, ge=1)
     disc_set_id: str | None = None
@@ -204,6 +209,8 @@ class DiscSubmitRequest(BaseModel):
     region_code: str | None = None
     upc: str | None = None
     disc_label: str | None = None
+    disc_side: int | None = Field(default=None, ge=1, le=2)
+    aspect_ratio: Literal["16:9", "4:3"] | None = None
     edition_name: str | None = None
     disc_number: int = Field(default=1, ge=1)
     total_discs: int = Field(default=1, ge=1)
@@ -355,6 +362,8 @@ class SyncDiffRecord(BaseModel):
     region_code: str | None = None
     upc: str | None = None
     disc_label: str | None = None
+    disc_side: int | None = Field(default=None, ge=1, le=2)
+    aspect_ratio: Literal["16:9", "4:3"] | None = None
     edition_name: str | None = None
     disc_number: int = 1
     total_discs: int = 1
@@ -411,6 +420,10 @@ class SiblingDiscSummary(BaseModel):
     fingerprint: str
     disc_number: int
     format: str
+    edition_name: str | None = None
+    disc_label: str | None = None
+    disc_side: int | None = None
+    aspect_ratio: str | None = None
     main_title: str | None = None
     duration_secs: int | None = None
     track_count: int | None = None
@@ -442,6 +455,8 @@ class DiscSetDetailResponse(BaseModel):
     request_id: str
     id: str
     release_id: str
+    release_title: str | None = None
+    release_year: int | None = None
     edition_name: str | None = None
     total_discs: int
     discs: list[SiblingDiscSummary] = Field(default_factory=list)

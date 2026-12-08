@@ -303,6 +303,10 @@ def _identify_existing_disc(
         # otherwise) — an already-verified/disputed disc's submitter is
         # never touched by this function.
         existing.submitted_by = current_user.id
+        if body.disc_side is not None:
+            existing.disc_side = body.disc_side
+        if body.aspect_ratio is not None:
+            existing.aspect_ratio = body.aspect_ratio
 
         # Assign sync sequence numbers so mirrors can track this change
         seq = next_seq(db)
@@ -461,7 +465,8 @@ def _handle_existing_disc(
             transitioned = verify(db, existing, current_user)
         except VerificationTransitionError as exc:
             db.rollback()
-            return _error_response(request_id, "invalid_state", str(exc), 409)
+            logger.warning("verification_transition_failed fingerprint=%s detail=%s", existing.fingerprint, exc)
+            return _error_response(request_id, "invalid_state", "Invalid verification state transition", 409)
         if transitioned:
             existing.seq_num = next_seq(db)
             db.add(
@@ -667,6 +672,9 @@ def _disc_to_response(disc: Disc, request_id: str) -> DiscLookupResponse:
         confidence=confidence,
         region_code=disc.region_code,
         upc=disc.upc,
+        disc_label=disc.disc_label,
+        disc_side=disc.disc_side,
+        aspect_ratio=disc.aspect_ratio,
         edition_name=disc.edition_name,
         disc_number=disc.disc_number,
         total_discs=disc.total_discs,
@@ -1056,6 +1064,8 @@ def submit_disc(
                 region_code=body.region_code,
                 upc=body.upc,
                 disc_label=body.disc_label,
+                disc_side=body.disc_side,
+                aspect_ratio=body.aspect_ratio,
                 disc_number=body.disc_number,
                 total_discs=body.total_discs,
                 edition_name=body.edition_name,
@@ -1287,11 +1297,14 @@ def patch_disc(
     if new_disc_num > new_total:
         return _error_response(request_id, "validation_error", "disc_number cannot exceed total_discs", 422)
 
-    editable = ("edition_name", "region_code", "upc", "disc_label", "disc_number", "total_discs")
+    nullable_editable = {"edition_name", "region_code", "upc", "disc_label", "disc_side", "aspect_ratio"}
+    editable = ("edition_name", "region_code", "upc", "disc_label", "disc_side", "aspect_ratio", "disc_number", "total_discs")
     changed = False
     for field in editable:
         val = getattr(body, field)
-        if val is not None and getattr(disc, field) != val:
+        if val is None and field not in (nullable_editable & body.model_fields_set):
+            continue
+        if getattr(disc, field) != val:
             old_val = getattr(disc, field)
             setattr(disc, field, val)
             db.add(
@@ -1301,7 +1314,7 @@ def patch_disc(
                     edit_type="edit",
                     field_changed=field,
                     old_value=str(old_val) if old_val is not None else None,
-                    new_value=str(val),
+                    new_value=str(val) if val is not None else None,
                     edit_note=body.edit_note,
                 )
             )
