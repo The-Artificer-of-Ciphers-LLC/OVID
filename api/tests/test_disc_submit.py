@@ -967,3 +967,46 @@ class TestDiscSubmitChapters:
         data = lookup.json()
         assert data["titles"][0]["duration_secs"] == 2732
         assert data["titles"][0]["chapters"][0]["start_time_secs"] == 121
+
+    def test_submit_multidisc_reuses_single_release_row(self, client, db_session, auth_header):
+        """Submitting Disc 1 and Disc 2 with the same tmdb_id/disc_set_id reuses one Release row."""
+        from app.models import Release
+
+        p1 = {
+            **VALID_PAYLOAD,
+            "fingerprint": "bd-DEDUPREL-001",
+            "disc_number": 1,
+            "total_discs": 2,
+            "release": {
+                "title": "Alice in Wonderland",
+                "year": 2010,
+                "content_type": "movie",
+                "tmdb_id": 12155,
+                "imdb_id": "tt1014759",
+            },
+        }
+        r1 = client.post("/v1/disc", json=p1, headers=auth_header)
+        assert r1.status_code == 201, r1.text
+
+        lookup1 = client.get("/v1/disc/bd-DEDUPREL-001").json()
+        set_id = lookup1["disc_set"]["id"]
+
+        p2 = {
+            **VALID_PAYLOAD,
+            "fingerprint": "dvd1-DEDUPREL-002",
+            "format": "DVD",
+            "disc_number": 2,
+            "total_discs": 2,
+            "disc_set_id": set_id,
+            "release": {
+                "title": "Alice in Wonderland",
+                "year": 2010,
+                "content_type": "movie",
+                "tmdb_id": 12155,
+                "imdb_id": "tt1014759",
+            },
+        }
+        r2 = client.post("/v1/disc", json=p2, headers=auth_header)
+        assert r2.status_code == 201, r2.text
+
+        assert db_session.query(Release).filter(Release.tmdb_id == 12155).count() == 1
