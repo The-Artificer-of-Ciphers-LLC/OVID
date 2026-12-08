@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+import math
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+
+def _round_optional_secs(value: Any) -> Any:
+    if isinstance(value, float) and not isinstance(value, bool):
+        if not math.isfinite(value):
+            raise ValueError("Duration/timestamp must be a finite number")
+        return int(round(value))
+    return value
 
 FingerprintString = Annotated[str, Field(min_length=1)]
 
@@ -116,6 +125,11 @@ class ChapterCreate(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     start_time_secs: int | None = Field(default=None, ge=0)
 
+    @field_validator("start_time_secs", mode="before")
+    @classmethod
+    def _coerce_start_time_secs(cls, value: Any) -> Any:
+        return _round_optional_secs(value)
+
 
 class TitleCreate(BaseModel):
     title_index: int = Field(ge=0)
@@ -127,6 +141,11 @@ class TitleCreate(BaseModel):
     audio_tracks: list[TrackCreate] = Field(default_factory=list)
     subtitle_tracks: list[TrackCreate] = Field(default_factory=list)
     chapters: list[ChapterCreate] = Field(default_factory=list)
+
+    @field_validator("duration_secs", mode="before")
+    @classmethod
+    def _coerce_duration_secs(cls, value: Any) -> Any:
+        return _round_optional_secs(value)
 
 
 class ReleaseCreate(BaseModel):

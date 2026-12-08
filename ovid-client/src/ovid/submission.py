@@ -72,7 +72,7 @@ def _title_payload(title: NormalizedTitle) -> dict[str, Any]:
     result: dict[str, Any] = {
         "title_index": title.title_index,
         "is_main_feature": title.is_main_feature,
-        "duration_secs": title.duration_secs,
+        "duration_secs": int(round(title.duration_secs)) if title.duration_secs is not None else None,
         "chapter_count": title.chapter_count,
         "audio_tracks": [
             {
@@ -100,7 +100,7 @@ def _title_payload(title: NormalizedTitle) -> dict[str, Any]:
             {
                 "chapter_index": chapter.chapter_index,
                 "name": chapter.name,
-                "start_time_secs": chapter.start_time_secs,
+                "start_time_secs": int(round(chapter.start_time_secs)) if chapter.start_time_secs is not None else None,
             }
             for chapter in title.chapters
         ]

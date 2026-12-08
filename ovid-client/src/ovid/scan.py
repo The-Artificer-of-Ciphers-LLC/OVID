@@ -134,8 +134,8 @@ def run_wizard(
     total_discs = IntPrompt.ask("Total discs", default=1)
 
     disc_set_id = None
-    if click.confirm("Part of a multi-disc set?", default=False):
-        search_query = click.prompt("Search for existing set (release title or edition)", default="", show_default=False)
+    if click.confirm("Part of a multi-disc set?", default=(total_discs > 1)):
+        search_query = click.prompt("Search for existing set (release title or edition)", default=title)
         set_results = None
         if search_query.strip():
             set_results = client.search_sets(search_query)
@@ -158,10 +158,12 @@ def run_wizard(
             if search_query.strip() and set_results and set_results.get("results"):
                 _release_id = set_results["results"][0].get("release_id")
             if _release_id is None:
-                con.print("[yellow]No release found — submit the disc first, then link it to a set.[/yellow]")
+                if total_discs <= 1:
+                    total_discs = click.prompt("Total discs in set", type=int, default=2)
+                con.print("[dim]A new multi-disc set will be created automatically when this disc is submitted.[/dim]")
             else:
-                new_edition = click.prompt("Edition name (optional)", default="", show_default=False)
-                new_total = click.prompt("Total discs in set", type=int, default=2)
+                new_edition = click.prompt("Edition name (optional)", default=edition_name)
+                new_total = click.prompt("Total discs in set", type=int, default=max(total_discs, 2))
                 try:
                     new_set = client.create_set(
                         release_id=_release_id,

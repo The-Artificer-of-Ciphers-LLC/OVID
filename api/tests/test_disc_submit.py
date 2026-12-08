@@ -938,3 +938,32 @@ class TestDiscSubmitChapters:
         resp = client.post("/v1/disc", json=payload, headers=auth_header)
         assert resp.status_code == 400
         assert "Duplicate chapter_index" in resp.json()["message"]
+
+    def test_submit_rounds_float_duration_and_chapter_start(self, client, auth_header, second_auth_header):
+        """POST with float duration_secs / start_time_secs rounds cleanly to int (Blu-ray MPLS)."""
+        payload = {
+            **VALID_PAYLOAD,
+            "fingerprint": "bd-FLOATDUR-001",
+            "titles": [
+                {
+                    "title_index": 0,
+                    "title_type": "main_feature",
+                    "duration_secs": 2732.123,
+                    "is_main_feature": True,
+                    "audio_tracks": [],
+                    "subtitle_tracks": [],
+                    "chapters": [
+                        {"chapter_index": 1, "name": "Ch1", "start_time_secs": 120.7},
+                    ],
+                }
+            ],
+        }
+        resp = client.post("/v1/disc", json=payload, headers=auth_header)
+        assert resp.status_code == 201, resp.text
+        verify_resp = client.post("/v1/disc", json=payload, headers=second_auth_header)
+        assert verify_resp.status_code == 200, verify_resp.text
+        lookup = client.get("/v1/disc/bd-FLOATDUR-001")
+        assert lookup.status_code == 200, lookup.text
+        data = lookup.json()
+        assert data["titles"][0]["duration_secs"] == 2732
+        assert data["titles"][0]["chapters"][0]["start_time_secs"] == 121

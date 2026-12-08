@@ -254,3 +254,41 @@ def test_non_volume_eperm_keeps_default_fix_hint(monkeypatch) -> None:
     assert res.exit_code == EXIT_UNREADABLE
     data = json.loads(res.output)
     assert data["error"]["fix"] == "Verify the disc/ISO is readable."
+
+
+def test_run_wizard_brand_new_multidisc_relies_on_implicit_set(tmp_path: Path, monkeypatch) -> None:
+    from io import StringIO
+    from rich.console import Console
+    from ovid.cli import _open_disc
+    from ovid.scan import run_wizard
+
+    iso_path = make_test_iso(tmp_path)
+    disc = _open_disc(iso_path)
+    mock_client = MagicMock()
+    mock_client.search_sets.return_value = {"results": []}
+    mock_client.submit.return_value = {"status": "unverified", "fingerprint": disc.fingerprint}
+
+    monkeypatch.setattr(
+        "ovid.cli._tmdb_search_flow",
+        lambda con, search_fn: {"id": 12155, "title": "Alice in Wonderland", "year": "2010"},
+    )
+    monkeypatch.setattr("ovid.tmdb.get_movie", lambda tmdb_id: {"imdb_id": "tt1014759"})
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: "Blu-Ray DVD and Digital Copy")
+    int_answers = iter([1, 3])
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: next(int_answers))
+
+    confirm_answers = iter([True, True])
+    monkeypatch.setattr("click.confirm", lambda *args, **kwargs: next(confirm_answers))
+    monkeypatch.setattr("click.prompt", lambda *args, **kwargs: "Alice in Wonderland")
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False)
+    out = run_wizard(disc, mock_client, console=con)
+
+    assert out["status"] == "unverified"
+    output_text = buf.getvalue()
+    assert "No release found" not in output_text
+    assert "created automatically when this disc is submitted" in output_text
+    submitted_payload = mock_client.submit.call_args[0][0]
+    assert submitted_payload["total_discs"] == 3
+    assert "disc_set_id" not in submitted_payload
