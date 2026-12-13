@@ -95,7 +95,7 @@ jobs:
     name: Publish to npm
     runs-on: ubuntu-latest
     needs: test
-    if: startsWith(github.ref, 'refs/tags/ovid-client-js-v')
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/ovid-client-js-v')
     permissions:
       contents: read
       id-token: write
@@ -108,8 +108,22 @@ jobs:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
 
+      - name: Check if version is already published
+        id: check
+        working-directory: js-client
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if npm view "@oviddb/client@${PKG_VERSION}" version >/dev/null 2>&1; then
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+            echo "@oviddb/client@${PKG_VERSION} is already published on npm — skipping."
+          else
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build and publish to npm
-        run: cd js-client && npm ci && npm run build && npm publish --provenance --access public
+        if: steps.check.outputs.already_published != 'true'
+        working-directory: js-client
+        run: npm ci && npm run build && npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
