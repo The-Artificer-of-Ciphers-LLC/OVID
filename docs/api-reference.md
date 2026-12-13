@@ -165,9 +165,22 @@ Paginated list of disputed discs (`?limit=50&offset=0`). Returns `DisputedDiscsR
 
 ### `POST /v1/disc/{fingerprint}/resolve` *(Authenticated, role `trusted` | `editor` | `admin`)*
 
-Resolve a `disputed` disc (`action`: `"verify"` → `verified`, or `"reject"` → `unverified`) with optional `reason`.
+Resolve a `disputed` disc (`action`: `"verify"` → `verified`, or `"reject"` → `unverified`) with optional `reason`. Closes any open community votes in the active `dispute_round`.
 
 - **Responses:** `200 OK` | `403 Forbidden` (`forbidden`) | `404 Not Found` | `409 Conflict` (`invalid_state`).
+
+### `POST /v1/disc/{fingerprint}/vote` *(Authenticated)*
+
+Cast or update a community vote (`"approve"`, `"reject"`, or `"abstain"`) with an optional `rationale` on a `disputed` disc in the active `dispute_round`. Weighted by voter role (`contributor` = `1`, `trusted` = `2`, `editor`/`admin` = `3`; `abstain` = `0`). Automatically resolves the disc when `total_voters >= 3` non-abstaining voters and winning weight `>= 4` with `>= 2×` opposing weight (see [ADR-0003](adr/0003-community-edit-voting.md)). Returns `DiscVoteSummaryResponse`.
+
+- **Body:** `{ "vote": "approve" | "reject" | "abstain", "rationale": "..." }` (`rationale` optional).
+- **Responses:** `200 OK` (`DiscVoteSummaryResponse`) | `401 Unauthorized` (`unauthorized`) | `403 Forbidden` (`self_vote_forbidden` when the original submitter `submitted_by` votes `approve`) | `404 Not Found` (`not_found`) | `409 Conflict` (`invalid_state` when the disc is not `disputed`) | `422 Unprocessable Entity` (invalid vote choice or schema failure).
+
+### `GET /v1/disc/{fingerprint}/votes`
+
+Return the current `dispute_round` vote tally and individual `DiscVoteItem` records for a disc (`DiscVoteSummaryResponse`: `fingerprint`, `status`, `dispute_round`, `approve_weight`, `reject_weight`, `total_voters`, `abstain_count`, `votes` list of `DiscVoteItem`).
+
+- **Responses:** `200 OK` (`DiscVoteSummaryResponse`) | `404 Not Found` (`not_found`).
 
 ### `GET /v1/disc/{fingerprint}/edits`
 
@@ -285,7 +298,7 @@ OVID returns JSON errors in one of three shapes depending on the layer:
 2. **Auth & Sync FastAPI `HTTPException`s:** `{ "detail": "..." }`
 3. **Mirror read-only middleware (`OVID_MODE=mirror`):** HTTP `405` `{ "error": "mirror_mode", "message": "..." }`
 
-Common status codes: `400` (`invalid_submission`, `validation_error`, `link_requires_domain`, `cannot_unlink_last`), `401` (`unauthorized`), `403` (`forbidden`, `insufficient_trust`), `404` (`not_found`), `405` (`mirror_mode`), `409` (`identity_conflict`, `invalid_state`, `email_conflict`, `pending_link_invalid`), `422` (Pydantic validation), `429` (`rate_limited`), `501` (provider not configured), `504` (`gateway_timeout`).
+Common status codes: `400` (`invalid_submission`, `validation_error`, `link_requires_domain`, `cannot_unlink_last`), `401` (`unauthorized`), `403` (`forbidden`, `insufficient_trust`, `self_vote_forbidden`), `404` (`not_found`), `405` (`mirror_mode`), `409` (`identity_conflict`, `invalid_state`, `email_conflict`, `pending_link_invalid`), `422` (Pydantic validation), `429` (`rate_limited`), `501` (provider not configured), `504` (`gateway_timeout`).
 
 ---
 

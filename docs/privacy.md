@@ -25,11 +25,15 @@ Fingerprints, titles, chapters, track layouts, and region codes are factual
 data about physical discs, not personal data. All disc metadata is released
 under [CC0 1.0](data-license.md).
 
-### Edit history
+### Edit history and community votes
 
 Every create, update, confirm ("verify"), and dispute action is logged in an
 audit table (`disc_edits`) tied to the acting user's account, so data quality
-issues can be traced and reverted if needed.
+issues can be traced and reverted if needed. Similarly, community dispute votes
+(`approve`, `reject`, `abstain`, optional rationale, and weight) are stored in
+`disc_votes` tied to the voting user's account. Both `disc_edits` and
+`disc_votes` are excluded from public monthly `pg_dump` exports (see
+[Data Dump Format](dump-format.md)).
 
 ### Aggregate catalog statistics
 

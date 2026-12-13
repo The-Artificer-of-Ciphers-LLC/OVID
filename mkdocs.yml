@@ -59,6 +59,7 @@ nav:
     - Architecture Decisions:
       - ADR-0001 libdvdread Migration: adr/0001-stage-libdvdread-disc-identity-migration.md
       - ADR-0002 Post-Quantum Cryptography: adr/0002-post-quantum-cryptography-posture.md
+      - ADR-0003 Community Edit Voting: adr/0003-community-edit-voting.md
 
 markdown_extensions:
   - admonition
