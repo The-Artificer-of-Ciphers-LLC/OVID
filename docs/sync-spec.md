@@ -70,6 +70,9 @@ all computed in the same request so a mirror can pair them atomically with
 | `timestamp`        | string            | always                 | Server wall-clock, ISO-8601 UTC. Used as the staleness reference clock (§6). |
 | `protocol_version` | integer           | always (v1 canonical)  | Wire protocol version; v1 canonicals emit `1`. |
 | `counts`           | object \| absent  | optional (additive)    | Row-count parity reference; a pre-Phase-4 canonical omits it and the mirror MUST skip its parity check (§8). |
+| `schema_revision`  | string \| null    | optional (additive)    | Current Alembic schema revision of the upstream server. |
+| `min_schema_revision` | string \| null | optional (additive)    | Minimum Alembic schema revision required for a mirror to sync from this upstream (reference: `"900000000014"`). |
+| `node_id`          | string \| null    | optional (additive)    | Upstream node's `install_uuid` from `sync_state` (`null` if unset). A mirror whose local `install_uuid` matches `node_id` MUST refuse sync to prevent self-sync loops. |
 
 `counts` object:
 
@@ -270,6 +273,11 @@ as follows:
   batch, or crash the daemon. On the next cycle the mirror re-pulls from its
   persisted cursor (`last_seq`), which only ever advances to values the
   mirror accepted or the feed's `next_since`.
+- **Pagination progress guard:** On each `/v1/sync/diff` page, a mirror MUST
+  verify `next_since >= since` and, when `has_more` is `true`, `next_since > since`.
+  If pagination regresses (`next_since < since`) or stalls (`has_more` with
+  `next_since <= since`), the mirror MUST roll back any uncommitted transaction
+  and abort the cycle rather than looping or regressing its cursor.
 - The mirror's cursor persists durably in its own `sync_state` table under
   key `last_seq` (Appendix A) and is committed after each diff page, so an
   interrupted run resumes mid-feed.
@@ -402,6 +410,14 @@ polling, §4 guards, §8 parity.
   its titles, tracks, and chapters) and MUST NOT upsert it. The delete is
   idempotent — applying the same record again (or for an unknown
   fingerprint) is a no-op. This satisfies "not served, not resurrected".
+- **Tier-2 cascading tombstones (`sync_tombstones`):** When a mirror processes a
+  `status: "rejected"` record, it also upserts a row in `sync_tombstones`
+  (`fingerprint`, `format`, `seq_num`, `rejected_at`). When that mirror serves
+  `/v1/sync/diff` to a downstream Tier-2 mirror, `sync_tombstones` rows with
+  `seq_num > since` are merged into the feed as `status: "rejected"` records
+  (with live `discs` rows taking precedence on equal `seq_num`), so rejections
+  propagate through Tier-2 cascades without retaining `discs` rows. Upserting a
+  non-rejected disc deletes any prior tombstone for that `fingerprint`.
 - The delete check runs **after** the §4 out-of-order guard, so a replayed
   stale rejected record can never delete a disc the canonical re-added at a
   higher sequence.
@@ -426,6 +442,11 @@ Row-count integrity check between mirror and canonical:
   known-good data, record the freeze reason, and fire the dead-man fail ping
   (§9). A frozen mirror applies nothing — it does not even fetch head/diff —
   until an operator intervenes.
+- **Upstream sequence regression freeze:** If `head.seq < last_seq`, the mirror
+  MUST freeze immediately (`frozen_reason` set to
+  `"upstream seq regression: head_seq=<head> < last_seq=<last>"`), fire the
+  dead-man fail ping (§9), and refuse to apply diffs until operator
+  intervention (`sync.py --unfreeze`).
 - There is **no auto-wipe, no auto-re-bootstrap, and no auto-unfreeze.** A
   mirror serving knowingly-divergent data is worse than a stale one; the
   operator decides between resume, targeted backfill, or wipe + re-bootstrap.
@@ -541,6 +562,10 @@ Mirror-local keys:
 | Gate 0 `.sig.json` missing/invalid or missing pubkey bundle with `--require-signature` | (served; refusal is client-side) | Fail closed (exit code `1`), discard untrusted download, leave DB empty (§6). |
 | `status: "rejected"` in feed | (normal record) | Delete local disc, never upsert (§7). |
 | `seq_num` ≤ cursor in feed | (should not occur) | Drop, warn, finish batch, re-pull next cycle (§4). |
+| `head.seq < last_seq` (upstream regression) | (served; client-side freeze) | Freeze (`frozen_reason`), fire fail ping, refuse diffs until `--unfreeze` (§8). |
+| `/v1/sync/diff` pagination regresses or stalls | (malformed feed) | Roll back transaction and abort cycle (§4). |
+| Local or upstream `schema_revision` incompatible | (served; client-side refusal) | Refuse sync/bootstrap (`SchemaVersionError`), non-zero exit (§2.1). |
+| `head.node_id` matches local `install_uuid` | (self-sync loop) | Refuse sync (`SyncLoopError`), non-zero exit (§2.1). |
 | Unknown/extra fields | (additive evolution allowed) | Ignore (§1). |
 
 ---

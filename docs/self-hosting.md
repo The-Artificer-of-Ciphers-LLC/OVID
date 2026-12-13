@@ -190,6 +190,16 @@ docker compose exec api alembic upgrade head
 
 The sync worker will automatically pick up any schema changes after the migration runs.
 
+### Safely upgrading a mirror (schema-skew protection)
+
+`sync.py` validates the local `alembic_version` before every sync or bootstrap run and refuses to start (`SchemaVersionError` / `sync_refused_local_schema_mismatch`) if the database is unmigrated or behind the running code. If the `sync` container restarts before `alembic upgrade head` finishes, it exits non-zero without touching `discs` or advancing `last_seq`:
+
+1. Pull and recreate the containers (`docker compose --profile mirror up -d --build`).
+2. Run `docker compose exec api alembic upgrade head`.
+3. Verify `sync` resumes cleanly (`docker compose --profile mirror logs sync --tail 20`).
+
+For manual or cron-triggered runs, `sync.py` also acquires a PostgreSQL session advisory lock (`pg_try_advisory_lock`). Concurrent `sync.py --once` invocations skip cleanly (`sync_skipped reason=advisory_lock_held`) rather than racing or corrupting state.
+
 ---
 
 ## Promoting to dvdread1-* Primary (One-Time Cutover)

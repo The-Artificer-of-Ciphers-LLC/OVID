@@ -15,10 +15,17 @@ Scenarios:
   6. Outage / Auth Failure Recovery & Idempotency (fed-1)
   7. Tier-2 Cascading Replication (primary -> mirror-1 -> cascade-1)
   8. Concurrent Scale Burst & 10-Server Parity Matrix
+  9. Multi-Iteration Soak & Mutation Chaos (3 internal iterations)
+ 10. Lower-Version DB / Schema-Skew Corruption Guard (mirror-5)
+ 11. Upstream Seq Regression Freeze & --unfreeze Recovery (mirror-3)
+ 12. Parity Drift Freeze (3-Strike D-19) & Recovery (mirror-2)
+ 13. Concurrent Sync Lock Contention (PostgreSQL Advisory Lock, mirror-4)
+ 14. Tier-2 Cascading Rejection Tombstone & Final 10-Node Parity Matrix
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import os
 import signal
@@ -48,6 +55,7 @@ os.environ.setdefault(
 )
 
 from app.auth.jwt import create_access_token  # noqa: E402
+from app.sync import next_seq  # noqa: E402
 from app.models import (  # noqa: E402
     Disc,
     DiscChapter,
@@ -110,11 +118,12 @@ class ScenarioResult:
 
 
 class QaContext:
-    """Shared state across the 8 QA scenarios."""
+    """Shared state across the 14 QA scenarios."""
 
     def __init__(self) -> None:
         self.tokens: dict[str, str] = {}
         self.user_ids: dict[str, uuid.UUID] = {}
+        self.chaos_iter: int = 1
         self.engines = {
             n.name: create_engine(n.db_url, pool_pre_ping=True) for n in NODES
         }
@@ -160,6 +169,38 @@ def run_alembic_upgrade(node: NodeInfo) -> None:
         raise RuntimeError(
             f"alembic upgrade head failed on {node.name}: {res.stderr or res.stdout}"
         )
+
+
+def run_alembic_downgrade(node: NodeInfo, revision: str) -> None:
+    res = subprocess.run(
+        [sys.executable, "-m", "alembic", "downgrade", revision],
+        cwd=_APP_DIR,
+        env=_node_env(node),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(
+            f"alembic downgrade {revision} failed on {node.name}: {res.stderr or res.stdout}"
+        )
+
+
+def run_sync_allow_fail(
+    node: NodeInfo,
+    args: list[str],
+    extra_env: dict[str, str] | None = None,
+    timeout: int = 120,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "scripts/sync.py", *args],
+        cwd=_APP_DIR,
+        env=_node_env(node, extra_env),
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
 
 
 def run_sync(
@@ -255,11 +296,29 @@ def run_dump_cc0(primary: NodeInfo) -> subprocess.CompletedProcess[str]:
 
 
 def get_sql_counts(ctx: QaContext, node_name: str) -> dict[str, int]:
-    """Query exact SQL row counts and sequence cursor for a node."""
+    """Query exact non-rejected SQL row counts and sequence cursor for a node."""
     with ctx.sessions[node_name]() as db:
-        discs = db.query(func.count(Disc.id)).scalar() or 0
-        titles = db.query(func.count(DiscTitle.id)).scalar() or 0
-        chapters = db.query(func.count(DiscChapter.id)).scalar() or 0
+        discs = (
+            db.query(func.count(Disc.id))
+            .filter(Disc.status != "rejected")
+            .scalar()
+            or 0
+        )
+        titles = (
+            db.query(func.count(DiscTitle.id))
+            .join(Disc, DiscTitle.disc_id == Disc.id)
+            .filter(Disc.status != "rejected")
+            .scalar()
+            or 0
+        )
+        chapters = (
+            db.query(func.count(DiscChapter.id))
+            .join(DiscTitle, DiscChapter.disc_title_id == DiscTitle.id)
+            .join(Disc, DiscTitle.disc_id == Disc.id)
+            .filter(Disc.status != "rejected")
+            .scalar()
+            or 0
+        )
         sets = db.query(func.count(DiscSet.id)).scalar() or 0
         if node_name == "primary":
             row = db.query(GlobalSeq).filter(GlobalSeq.id == 1).first()
@@ -403,6 +462,8 @@ def make_tv_disc_payload(
     total_discs: int,
     episodes: list[tuple[int, int, str]],
     disc_set_id: str | None = None,
+    disc_side: int | None = None,
+    aspect_ratio: str | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "fingerprint": fp,
@@ -450,6 +511,10 @@ def make_tv_disc_payload(
     }
     if disc_set_id is not None:
         payload["disc_set_id"] = disc_set_id
+    if disc_side is not None:
+        payload["disc_side"] = disc_side
+    if aspect_ratio is not None:
+        payload["aspect_ratio"] = aspect_ratio
     return payload
 
 
@@ -869,8 +934,49 @@ def scenario_8_concurrent_scale_and_matrix(ctx: QaContext) -> str:
     run_sync(NODE_MAP["cascade-1"], ["--once"])
 
     wall_s = time.monotonic() - t0
+    p_counts = _print_and_assert_parity_matrix(ctx)
+    return (
+        f"20 concurrent discs converged across 10/10 SQL servers in {wall_s:.2f}s "
+        f"(total={p_counts['discs']} discs)"
+    )
 
-    # Build and print 10-server parity matrix
+
+def _sync_cluster_round(ctx: QaContext) -> None:
+    """Run one full Tier-1 push/pull + Tier-2 cascade sync across all 9 downstream nodes."""
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futs = [
+            pool.submit(
+                run_sync,
+                NODE_MAP[fed],
+                ["--once"],
+                {"SYNC_UPSTREAM_TOKEN": ctx.tokens[f"{fed}_sync"]},
+            )
+            for fed in ("fed-1", "fed-2", "fed-3")
+        ]
+        for fut in as_completed(futs):
+            fut.result()
+
+    tier1_downstream = [n.name for n in NODES if n.name not in ("primary", "cascade-1")]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futs = [
+            pool.submit(
+                run_sync,
+                NODE_MAP[name],
+                ["--once"],
+                {"SYNC_UPSTREAM_TOKEN": ctx.tokens[f"{name}_sync"]}
+                if name.startswith("fed-")
+                else None,
+            )
+            for name in tier1_downstream
+        ]
+        for fut in as_completed(futs):
+            fut.result()
+
+    run_sync(NODE_MAP["cascade-1"], ["--once"])
+
+
+def _print_and_assert_parity_matrix(ctx: QaContext) -> dict[str, int]:
+    """Print the 10-server SQL parity matrix and assert 9/9 downstream PARITY_OK."""
     p_counts = get_sql_counts(ctx, "primary")
     header = (
         f"{'Node':<12} {'Mode':<12} {'Discs':>6} {'Titles':>7} "
@@ -899,9 +1005,343 @@ def scenario_8_concurrent_scale_and_matrix(ctx: QaContext) -> str:
     print("=" * len(header) + "\n")
 
     assert all_downstream_ok, "One or more downstream nodes failed parity check!"
+    return p_counts
+
+
+def scenario_9_soak_and_mutation_chaos(ctx: QaContext) -> str:
+    """3-iteration soak: submit across primary+fed-1..3, mutate primary disc, sync twice, assert 10/10."""
+    write_targets = [
+        ("primary", ctx.tokens["primary_contrib"]),
+        ("fed-1", ctx.tokens["fed-1_contrib"]),
+        ("fed-2", ctx.tokens["fed-2_contrib"]),
+        ("fed-3", ctx.tokens["fed-3_contrib"]),
+    ]
+    run_tag = ctx.chaos_iter
+
+    for it in range(1, 4):
+        for idx, (node_name, tok) in enumerate(write_targets):
+            fp = f"bdmv1-qa-s9-r{run_tag}-i{it}-{idx}"
+            payload = make_movie_payload(
+                fp,
+                f"QA Soak R{run_tag} I{it} {node_name}",
+                2024,
+                920000 + run_tag * 100 + it * 10 + idx,
+                chapters=2,
+            )
+            submit_disc(ctx.http, NODE_MAP[node_name], tok, payload)
+
+        # Mutate an existing disc's metadata & chapter on primary and bump seq_num
+        expected_label = f"QA_INCEPTION_R{run_tag}_I{it}"
+        expected_chapter = f"Chapter 1 R{run_tag} I{it}"
+        with ctx.sessions["primary"]() as db:
+            target = db.query(Disc).filter(Disc.fingerprint == "bdmv1-qa-s2-001").one()
+            target.disc_label = expected_label
+            if target.titles and target.titles[0].chapters:
+                target.titles[0].chapters[0].name = expected_chapter
+            target.seq_num = next_seq(db)
+            db.commit()
+
+        # Run Tier-1 + Tier-2 sync TWICE to prove idempotency
+        _sync_cluster_round(ctx)
+        _sync_cluster_round(ctx)
+
+        p_counts = get_sql_counts(ctx, "primary")
+        for node in NODES:
+            if node.name == "primary":
+                continue
+            n_counts = get_sql_counts(ctx, node.name)
+            assert n_counts == p_counts, (
+                f"Soak iter {it} parity mismatch on {node.name}: {n_counts} != {p_counts}"
+            )
+
+        with ctx.sessions["cascade-1"]() as db:
+            cascaded = db.query(Disc).filter(Disc.fingerprint == "bdmv1-qa-s2-001").one()
+            assert cascaded.disc_label == expected_label, (
+                f"Expected mutated label {expected_label!r} on cascade-1, got {cascaded.disc_label!r}"
+            )
+            assert cascaded.titles[0].chapters[0].name == expected_chapter, (
+                f"Expected mutated chapter {expected_chapter!r} on cascade-1"
+            )
+
+    final_counts = get_sql_counts(ctx, "primary")
     return (
-        f"20 concurrent discs converged across 10/10 SQL servers in {wall_s:.2f}s "
-        f"(total={p_counts['discs']} discs)"
+        f"3 soak+mutation iterations synced twice idempotently; "
+        f"10/10 SQL parity verified each iteration (discs={final_counts['discs']})"
+    )
+
+
+def scenario_10_schema_skew_guard(ctx: QaContext) -> str:
+    """Downgrade mirror-5 to 900000000012, verify sync refuses without corruption, upgrade & catch up."""
+    mirror5 = NODE_MAP["mirror-5"]
+    primary = NODE_MAP["primary"]
+    fp = f"bdmv1-qa-s10-tv-{ctx.chaos_iter}"
+
+    run_alembic_downgrade(mirror5, "900000000012")
+    try:
+        pre_counts = get_sql_counts(ctx, "mirror-5")
+
+        payload = make_tv_disc_payload(
+            fp,
+            "QA Schema Skew Series",
+            2024,
+            910000 + ctx.chaos_iter,
+            disc_number=1,
+            total_discs=1,
+            episodes=[(1, 1, "Pilot Skew"), (1, 2, "Second Skew")],
+            disc_side=1,
+            aspect_ratio="16:9",
+        )
+        submit_disc(ctx.http, primary, ctx.tokens["primary_contrib"], payload)
+
+        res = run_sync_allow_fail(mirror5, ["--once"])
+        combined = f"{res.stdout}\n{res.stderr}"
+        assert res.returncode != 0, (
+            f"Expected non-zero exit on schema-skewed mirror-5, got rc=0:\n{combined}"
+        )
+        assert (
+            "sync_refused_local_schema_mismatch" in combined
+            or "SchemaVersionError" in combined
+        ), f"Expected schema mismatch error in output, got:\n{combined}"
+
+        post_fail_counts = get_sql_counts(ctx, "mirror-5")
+        assert post_fail_counts["last_seq"] == pre_counts["last_seq"], (
+            f"mirror-5 last_seq advanced during refused sync: "
+            f"{post_fail_counts['last_seq']} != {pre_counts['last_seq']}"
+        )
+        assert post_fail_counts["discs"] == pre_counts["discs"], (
+            f"mirror-5 disc count changed during refused sync: "
+            f"{post_fail_counts['discs']} != {pre_counts['discs']}"
+        )
+    finally:
+        run_alembic_upgrade(mirror5)
+
+    run_sync(mirror5, ["--once"])
+    p_counts = get_sql_counts(ctx, "primary")
+    m5_counts = get_sql_counts(ctx, "mirror-5")
+    assert m5_counts == p_counts, (
+        f"mirror-5 post-upgrade parity mismatch: {m5_counts} != {p_counts}"
+    )
+
+    with ctx.sessions["mirror-5"]() as db:
+        disc = db.query(Disc).filter(Disc.fingerprint == fp).one()
+        assert disc.disc_side == 1, f"Expected disc_side=1, got {disc.disc_side}"
+        assert disc.aspect_ratio == "16:9", (
+            f"Expected aspect_ratio='16:9', got {disc.aspect_ratio}"
+        )
+        ep_names = {t.episode_name for t in disc.titles}
+        assert ep_names == {"Pilot Skew", "Second Skew"}, (
+            f"Unexpected episode names on mirror-5: {ep_names}"
+        )
+
+    return (
+        "Downgraded mirror-5 refused sync cleanly (0 corruption), "
+        "upgraded to head and caught up to PARITY_OK with disc_side=1, 16:9, and TV episodes"
+    )
+
+
+def scenario_11_upstream_seq_regression_freeze(ctx: QaContext) -> str:
+    """Bump mirror-3 last_seq past primary, verify freeze, diff refusal, and --unfreeze recovery."""
+    mirror3 = NODE_MAP["mirror-3"]
+    primary = NODE_MAP["primary"]
+
+    # Ensure mirror-3 is caught up before testing regression
+    run_sync(mirror3, ["--once"])
+    pre_counts = get_sql_counts(ctx, "mirror-3")
+    pre_last_seq = pre_counts["last_seq"]
+    primary_seq = get_sql_counts(ctx, "primary")["last_seq"]
+
+    with ctx.sessions["mirror-3"]() as db:
+        row = db.query(SyncState).filter(SyncState.key == "last_seq").first()
+        assert row is not None, "mirror-3 missing last_seq row"
+        row.value = str(primary_seq + 100)
+        db.commit()
+
+    run_sync(mirror3, ["--once"])
+    with ctx.sessions["mirror-3"]() as db:
+        frozen_row = db.query(SyncState).filter(SyncState.key == "frozen_reason").first()
+        assert frozen_row is not None and "upstream seq regression" in frozen_row.value, (
+            f"Expected upstream seq regression freeze, got {frozen_row.value if frozen_row else None!r}"
+        )
+
+    fp = f"bdmv1-qa-s11-{ctx.chaos_iter}"
+    submit_disc(
+        ctx.http,
+        primary,
+        ctx.tokens["primary_contrib"],
+        make_movie_payload(fp, f"QA Seq Reg {ctx.chaos_iter}", 2024, 930000 + ctx.chaos_iter, chapters=2),
+    )
+
+    run_sync(mirror3, ["--once"])
+    with ctx.sessions["mirror-3"]() as db:
+        frozen_row = db.query(SyncState).filter(SyncState.key == "frozen_reason").first()
+        assert frozen_row is not None, "mirror-3 unexpectedly unfroze"
+        assert db.query(Disc).filter(Disc.fingerprint == fp).count() == 0, (
+            "Frozen mirror-3 should not have applied new disc"
+        )
+
+        seq_row = db.query(SyncState).filter(SyncState.key == "last_seq").one()
+        seq_row.value = str(pre_last_seq)
+        db.commit()
+
+    run_sync(mirror3, ["--unfreeze"])
+    run_sync(mirror3, ["--once"])
+
+    p_counts = get_sql_counts(ctx, "primary")
+    m3_counts = get_sql_counts(ctx, "mirror-3")
+    assert m3_counts == p_counts, (
+        f"mirror-3 recovery parity mismatch: {m3_counts} != {p_counts}"
+    )
+
+    return (
+        f"mirror-3 froze on upstream seq regression (head={primary_seq} < last_seq={primary_seq + 100}), "
+        f"refused diff while frozen, and recovered to PARITY_OK via --unfreeze"
+    )
+
+
+def scenario_12_parity_drift_freeze(ctx: QaContext) -> str:
+    """Delete 1 disc on mirror-2, verify 3-strike freeze, diff refusal, and last_seq=0 + --unfreeze heal."""
+    mirror2 = NODE_MAP["mirror-2"]
+    primary = NODE_MAP["primary"]
+
+    # Catch mirror-2 up first so next 3 cycles hit head_seq == last_seq parity check
+    run_sync(mirror2, ["--once"])
+
+    with ctx.sessions["mirror-2"]() as db:
+        victim = (
+            db.query(Disc)
+            .filter(Disc.status != "rejected")
+            .order_by(Disc.seq_num.desc())
+            .first()
+        )
+        assert victim is not None, "No disc found on mirror-2 to simulate drift"
+        victim_fp = victim.fingerprint
+        db.delete(victim)
+        db.commit()
+
+    for strike in range(1, 4):
+        run_sync(mirror2, ["--once"])
+        with ctx.sessions["mirror-2"]() as db:
+            frozen_row = db.query(SyncState).filter(SyncState.key == "frozen_reason").first()
+            if strike < 3:
+                assert frozen_row is None, (
+                    f"mirror-2 froze early on strike {strike}: {frozen_row.value}"
+                )
+            else:
+                assert (
+                    frozen_row is not None
+                    and "parity mismatch 3 consecutive cycles" in frozen_row.value
+                ), (
+                    f"Expected 3-strike parity freeze, got {frozen_row.value if frozen_row else None!r}"
+                )
+
+    fp = f"bdmv1-qa-s12-{ctx.chaos_iter}"
+    submit_disc(
+        ctx.http,
+        primary,
+        ctx.tokens["primary_contrib"],
+        make_movie_payload(fp, f"QA Drift {ctx.chaos_iter}", 2024, 940000 + ctx.chaos_iter, chapters=2),
+    )
+
+    run_sync(mirror2, ["--once"])
+    with ctx.sessions["mirror-2"]() as db:
+        assert db.query(Disc).filter(Disc.fingerprint == fp).count() == 0, (
+            "Frozen mirror-2 applied diff while frozen"
+        )
+        seq_row = db.query(SyncState).filter(SyncState.key == "last_seq").one()
+        seq_row.value = "0"
+        db.commit()
+
+    run_sync(mirror2, ["--unfreeze"])
+    run_sync(mirror2, ["--once"])
+
+    p_counts = get_sql_counts(ctx, "primary")
+    m2_counts = get_sql_counts(ctx, "mirror-2")
+    assert m2_counts == p_counts, (
+        f"mirror-2 heal parity mismatch: {m2_counts} != {p_counts}"
+    )
+
+    return (
+        f"mirror-2 froze on strike 3 after deleting {victim_fp}, refused diff, "
+        f"and healed to PARITY_OK via last_seq=0 + --unfreeze"
+    )
+
+
+def scenario_13_concurrent_lock_contention(ctx: QaContext) -> str:
+    """Submit 5 discs, launch 3 simultaneous sync.py --once on mirror-4, verify 0 crashes & parity."""
+    primary = NODE_MAP["primary"]
+    mirror4 = NODE_MAP["mirror-4"]
+    fps = [f"bdmv1-qa-s13-{ctx.chaos_iter}-{i:03d}" for i in range(5)]
+
+    for i, fp in enumerate(fps):
+        submit_disc(
+            ctx.http,
+            primary,
+            ctx.tokens["primary_contrib"],
+            make_movie_payload(
+                fp,
+                f"QA Lock Burst {ctx.chaos_iter}-{i}",
+                2024,
+                950000 + ctx.chaos_iter * 10 + i,
+                chapters=2,
+            ),
+        )
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futs = [pool.submit(run_sync, mirror4, ["--once"]) for _ in range(3)]
+        for fut in as_completed(futs):
+            res = fut.result()
+            assert res.returncode == 0
+
+    run_sync(mirror4, ["--once"])
+    p_counts = get_sql_counts(ctx, "primary")
+    m4_counts = get_sql_counts(ctx, "mirror-4")
+    assert m4_counts == p_counts, (
+        f"mirror-4 post-contention parity mismatch: {m4_counts} != {p_counts}"
+    )
+
+    with ctx.sessions["mirror-4"]() as db:
+        for fp in fps:
+            cnt = db.query(Disc).filter(Disc.fingerprint == fp).count()
+            assert cnt == 1, f"Expected 1 row for {fp} on mirror-4, got {cnt}"
+
+    return (
+        "3 concurrent sync.py --once processes on mirror-4 exited 0 with "
+        "advisory lock protection and converged cleanly to PARITY_OK"
+    )
+
+
+def scenario_14_rejection_tombstone_and_final_matrix(ctx: QaContext) -> str:
+    """Reject a disc on primary, sync Tier-1 + Tier-2 cascade-1, verify tombstones & 10/10 matrix."""
+    target_fp = f"bdmv1-qa-s13-{ctx.chaos_iter}-004"
+    with ctx.sessions["primary"]() as db:
+        disc = db.query(Disc).filter(Disc.fingerprint == target_fp).one()
+        disc.status = "rejected"
+        disc.seq_num = next_seq(db)
+        db.commit()
+
+    _sync_cluster_round(ctx)
+
+    for node_name in ("mirror-1", "cascade-1"):
+        with ctx.sessions[node_name]() as db:
+            disc_count = db.query(Disc).filter(Disc.fingerprint == target_fp).count()
+            assert disc_count == 0, (
+                f"Rejected disc {target_fp} was not hard-deleted on {node_name}"
+            )
+            tomb_count = (
+                db.execute(
+                    text("SELECT count(*) FROM sync_tombstones WHERE fingerprint = :fp"),
+                    {"fp": target_fp},
+                ).scalar()
+                or 0
+            )
+            assert tomb_count == 1, (
+                f"Expected 1 sync_tombstones row for {target_fp} on {node_name}, got {tomb_count}"
+            )
+
+    p_counts = _print_and_assert_parity_matrix(ctx)
+    return (
+        f"Rejected {target_fp} hard-deleted & tombstoned on mirror-1 + cascade-1; "
+        f"10/10 SQL servers PARITY_OK (non-rejected discs={p_counts['discs']})"
     )
 
 
@@ -909,9 +1349,20 @@ def scenario_8_concurrent_scale_and_matrix(ctx: QaContext) -> str:
 # Entrypoint
 # ---------------------------------------------------------------------------
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="10-node live replication QA runner for OVID.")
+    parser.add_argument(
+        "--iterations",
+        type=int,
+        default=1,
+        help="Number of soak/chaos cycles (Scenarios 9-14) to run after baseline Scenarios 1-8 (default: 1).",
+    )
+    args = parser.parse_args(argv)
+    if args.iterations < 1:
+        parser.error("--iterations must be >= 1")
+
     ctx = QaContext()
-    scenarios = [
+    baseline_scenarios = [
         ("1. Boot & Schema Check", scenario_1_boot_and_schema),
         ("2. Primary -> Direct Delta Fan-Out", scenario_2_direct_delta_fanout),
         ("3. CC0 Snapshot & Bootstrap", scenario_3_snapshot_and_bootstrap),
@@ -921,10 +1372,20 @@ def main() -> int:
         ("7. Tier-2 Cascading Replication", scenario_7_tier2_cascade),
         ("8. Concurrent Burst & 10-Node Matrix", scenario_8_concurrent_scale_and_matrix),
     ]
+    chaos_scenarios = [
+        ("9. Multi-Iteration Soak & Mutation Chaos", scenario_9_soak_and_mutation_chaos),
+        ("10. Schema-Skew Corruption Guard", scenario_10_schema_skew_guard),
+        ("11. Upstream Seq Regression Freeze & Recovery", scenario_11_upstream_seq_regression_freeze),
+        ("12. Parity Drift Freeze (3-Strike) & Recovery", scenario_12_parity_drift_freeze),
+        ("13. Concurrent Sync Lock Contention", scenario_13_concurrent_lock_contention),
+        ("14. Tier-2 Rejection Tombstone & Final Matrix", scenario_14_rejection_tombstone_and_final_matrix),
+    ]
 
     results: list[ScenarioResult] = []
+    total = len(baseline_scenarios) + args.iterations * len(chaos_scenarios)
     try:
-        for title, fn in scenarios:
+        aborted = False
+        for title, fn in baseline_scenarios:
             t0 = time.monotonic()
             print(f"[RUN ] {title} ...", flush=True)
             try:
@@ -937,12 +1398,30 @@ def main() -> int:
                 results.append(ScenarioResult(title, False, dur, str(exc)))
                 print(f"[FAIL] {title} ({dur:.2f}s): {exc}", flush=True)
                 if title.startswith("1."):
+                    aborted = True
                     break
+
+        if not aborted:
+            for iteration in range(1, args.iterations + 1):
+                ctx.chaos_iter = iteration
+                iter_suffix = f" [iter {iteration}/{args.iterations}]" if args.iterations > 1 else ""
+                for base_title, fn in chaos_scenarios:
+                    title = f"{base_title}{iter_suffix}"
+                    t0 = time.monotonic()
+                    print(f"[RUN ] {title} ...", flush=True)
+                    try:
+                        detail = fn(ctx)
+                        dur = time.monotonic() - t0
+                        results.append(ScenarioResult(title, True, dur, detail))
+                        print(f"[PASS] {title} ({dur:.2f}s): {detail}", flush=True)
+                    except Exception as exc:
+                        dur = time.monotonic() - t0
+                        results.append(ScenarioResult(title, False, dur, str(exc)))
+                        print(f"[FAIL] {title} ({dur:.2f}s): {exc}", flush=True)
     finally:
         ctx.close()
 
     passed = sum(1 for r in results if r.passed)
-    total = len(scenarios)
     print(f"\nQA SUMMARY: {passed}/{total} scenarios passed")
     return 0 if passed == total else 1
 
