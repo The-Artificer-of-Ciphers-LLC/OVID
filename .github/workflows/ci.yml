@@ -148,7 +148,7 @@ jobs:
         run: pip install -e ovid-client pytest
 
       - name: Run cross-language parity tests
-        run: PYTHONPATH=api:ovid-client/src python -m pytest tests/test_js_parity.py -v --tb=short
+        run: PYTHONPATH=ovid-client/src python -m pytest --noconftest tests/test_js_parity.py -v --tb=short
 
   docs-build:
     name: Documentation build

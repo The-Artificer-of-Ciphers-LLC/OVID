@@ -62,7 +62,11 @@ export class OvidClient {
 
   constructor(options: OvidClientOptions = {}) {
     const rawBase = options.baseUrl ?? DEFAULT_BASE_URL;
-    this.baseUrl = rawBase.replace(/\/+$/, "");
+    let end = rawBase.length;
+    while (end > 0 && rawBase.charCodeAt(end - 1) === 47) {
+      end--;
+    }
+    this.baseUrl = rawBase.slice(0, end);
     this.token = options.token;
     this.fetchImpl = options.fetch ?? globalThis.fetch;
     this.userAgent = options.userAgent ?? "@oviddb/client/0.4.0";
