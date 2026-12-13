@@ -148,6 +148,39 @@ describe("DiscStructure & DiscDetailPage — episode badges", () => {
     expect(screen.queryByTestId("episode-badge-3")).toBeNull();
   });
 
+  it("renders title-type badges without Unmapped pill for labeled non-TMDB titles", () => {
+    const titles: TitleResponse[] = [
+      makeTitle({
+        title_index: 1,
+        season_number: 23,
+        episode_number: 1,
+        episode_name: "The Mysterious Planet (Part 1)",
+      }),
+      makeTitle({
+        title_index: 2,
+        title_type: "extra",
+        display_name: "Studio & Location Footage",
+      }),
+      makeTitle({
+        title_index: 3,
+        title_type: "documentary",
+        display_name: "Making-of Documentary",
+      }),
+      makeTitle({
+        title_index: 4,
+        title_type: "behind_the_scenes",
+        display_name: "Behind the Sofa",
+      }),
+    ];
+
+    render(<DiscStructure titles={titles} />);
+
+    expect(screen.getByTestId("title-type-badge-2")).toHaveTextContent("Extra");
+    expect(screen.getByTestId("title-type-badge-3")).toHaveTextContent("Documentary");
+    expect(screen.getByTestId("title-type-badge-4")).toHaveTextContent("Behind the Scenes");
+    expect(screen.queryByText("Unmapped")).toBeNull();
+  });
+
   it("renders episode badges and EpisodeMapper on DiscDetailPage when verified with titles", async () => {
     const disc = makeDisc();
     mockGetDisc.mockResolvedValueOnce(disc);
@@ -413,6 +446,66 @@ describe("EpisodeMapper", () => {
               episode_number: 2,
               episode_end_number: null,
               episode_name: "Newly Mapped Ep",
+            },
+          ],
+          edit_note: null,
+        },
+        "tok-tv-123",
+      );
+    });
+  });
+
+  it("edits display_name and title_type for non-TMDB titles in EpisodeMapper", async () => {
+    const titles = [
+      makeTitle({
+        title_index: 1,
+        display_name: "Title 1",
+        title_type: "episode",
+        season_number: 23,
+        episode_number: 1,
+        episode_name: "Part 1",
+      }),
+      makeTitle({
+        title_index: 2,
+        display_name: null,
+        title_type: null,
+      }),
+    ];
+    mockPatchDiscTitles.mockResolvedValueOnce(makeDisc());
+
+    render(<EpisodeMapper fingerprint="bd2-tv-s01d01" titles={titles} />);
+    fireEvent.click(screen.getByTestId("episode-mapper-toggle"));
+
+    fireEvent.change(screen.getByLabelText("Display name for title 2"), {
+      target: { value: "Making-of Documentary" },
+    });
+    fireEvent.change(screen.getByLabelText("Title type for title 2"), {
+      target: { value: "documentary" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Episode Mappings" }));
+
+    await waitFor(() => {
+      expect(mockPatchDiscTitles).toHaveBeenCalledWith(
+        "bd2-tv-s01d01",
+        {
+          titles: [
+            {
+              title_index: 1,
+              title_type: "episode",
+              season_number: 23,
+              episode_number: 1,
+              episode_end_number: null,
+              episode_name: "Part 1",
+            },
+            {
+              title_index: 2,
+              title_type: "documentary",
+              display_name: "Making-of Documentary",
+              season_number: null,
+              episode_number: null,
+              episode_end_number: null,
+              episode_name: null,
             },
           ],
           edit_note: null,

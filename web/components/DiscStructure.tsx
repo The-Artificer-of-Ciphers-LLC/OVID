@@ -4,6 +4,33 @@ import { useState } from "react";
 import type { TitleResponse } from "@/lib/api";
 import ChapterList from "./ChapterList";
 
+const TITLE_TYPE_LABELS: Record<string, string> = {
+  extra: "Extra",
+  documentary: "Documentary",
+  featurette: "Featurette",
+  commentary: "Commentary",
+  deleted_scenes: "Deleted Scenes",
+  interview: "Interview",
+  behind_the_scenes: "Behind the Scenes",
+  trailer: "Trailer",
+  menu: "Menu",
+  special: "Special",
+  combined_episode: "Combined",
+  play_all: "Play All",
+  main_feature: "Main Feature",
+  episode: "Episode",
+};
+
+export function formatTitleType(titleType: string): string {
+  const mapped = TITLE_TYPE_LABELS[titleType];
+  if (mapped) return mapped;
+  return titleType
+    .split("_")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 export function formatEpisodeCode(
   seasonNumber: number | null | undefined,
   episodeNumber: number | null | undefined,
@@ -50,6 +77,8 @@ export default function DiscStructure({ titles }: { titles: TitleResponse[] }) {
 
   const isMapped = (t: TitleResponse) =>
     t.season_number != null && t.episode_number != null;
+  const isLabeled = (t: TitleResponse) =>
+    Boolean(t.title_type || t.display_name);
   const mappedCount = titles.filter(isMapped).length;
   const unmappedCount = titles.length - mappedCount;
   const visibleTitles = showUnmapped ? titles : titles.filter(isMapped);
@@ -86,16 +115,21 @@ export default function DiscStructure({ titles }: { titles: TitleResponse[] }) {
           <tbody>
             {visibleTitles.map((title) => {
               const mapped = isMapped(title);
+              const labeled = isLabeled(title);
               const episodeCode = formatEpisodeCode(
                 title.season_number,
                 title.episode_number,
                 title.episode_end_number,
               );
+              const showTypeBadge =
+                Boolean(title.title_type) &&
+                !(title.title_type === "main_feature" && title.is_main_feature) &&
+                !(title.title_type === "episode" && episodeCode);
               return (
                 <tr
                   key={title.title_index}
                   className={`border-b border-neutral-100 dark:border-neutral-800/50 ${
-                    mappedCount > 0 && !mapped ? "opacity-60" : ""
+                    mappedCount > 0 && !mapped && !labeled ? "opacity-60" : ""
                   }`}
                   data-testid="title-row"
                 >
@@ -115,7 +149,15 @@ export default function DiscStructure({ titles }: { titles: TitleResponse[] }) {
                         {episodeCode}
                       </span>
                     )}
-                    {mappedCount > 0 && !mapped && (
+                    {showTypeBadge && title.title_type && (
+                      <span
+                        className="ml-2 rounded bg-teal-100 px-1.5 py-0.5 text-xs text-teal-800 dark:bg-teal-900 dark:text-teal-200"
+                        data-testid={`title-type-badge-${title.title_index}`}
+                      >
+                        {formatTitleType(title.title_type)}
+                      </span>
+                    )}
+                    {mappedCount > 0 && !mapped && !labeled && (
                       <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
                         Unmapped
                       </span>

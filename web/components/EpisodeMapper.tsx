@@ -14,7 +14,8 @@ import Input from "@/components/Input";
 
 interface EpisodeRowState {
   title_index: number;
-  display_name: string | null;
+  display_name: string;
+  initial_display_name: string;
   duration_secs: number | null;
   title_type: string;
   season_number: string;
@@ -31,8 +32,15 @@ const TITLE_TYPES = [
   "play_all",
   "main_feature",
   "extra",
-  "menu",
+  "documentary",
+  "featurette",
+  "commentary",
+  "deleted_scenes",
+  "interview",
+  "behind_the_scenes",
   "trailer",
+  "menu",
+  "special",
 ];
 
 function formatDuration(secs: number | null): string {
@@ -50,7 +58,8 @@ function isRowMapped(row: EpisodeRowState): boolean {
 function toRowStates(titles: TitleResponse[]): EpisodeRowState[] {
   return titles.map((t) => ({
     title_index: t.title_index,
-    display_name: t.display_name,
+    display_name: t.display_name ?? "",
+    initial_display_name: t.display_name ?? "",
     duration_secs: t.duration_secs ?? null,
     title_type: t.title_type ?? "",
     season_number: t.season_number != null ? String(t.season_number) : "",
@@ -98,7 +107,7 @@ export default function EpisodeMapper({
 
   function updateRow(
     titleIndex: number,
-    field: keyof Omit<EpisodeRowState, "title_index" | "display_name" | "duration_secs">,
+    field: keyof Omit<EpisodeRowState, "title_index" | "initial_display_name" | "duration_secs">,
     value: string,
   ) {
     setRows((prev) =>
@@ -146,14 +155,18 @@ export default function EpisodeMapper({
         }
       }
 
-      payload.push({
+      const patchItem: TitleEpisodePatch = {
         title_index: row.title_index,
         title_type: row.title_type.trim() || null,
         season_number: season,
         episode_number: episode,
         episode_end_number: episodeEnd,
         episode_name: row.episode_name.trim() || null,
-      });
+      };
+      if (row.display_name.trim() !== row.initial_display_name.trim()) {
+        patchItem.display_name = row.display_name.trim() || null;
+      }
+      payload.push(patchItem);
     }
 
     setSaving(true);
@@ -240,7 +253,8 @@ export default function EpisodeMapper({
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500 dark:border-neutral-800">
-                  <th className="py-2 pr-2">Title</th>
+                  <th className="py-2 pr-2">#</th>
+                  <th className="py-2 pr-2">Display Name</th>
                   <th className="py-2 pr-2">Duration</th>
                   <th className="py-2 pr-2">Type</th>
                   <th className="py-2 pr-2">Season</th>
@@ -253,7 +267,7 @@ export default function EpisodeMapper({
                 {visibleRows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={8}
                       className="py-4 text-center text-sm text-neutral-500 dark:text-neutral-400"
                     >
                       No {filter === "mapped" ? "mapped" : "unmapped"} titles.
@@ -272,7 +286,19 @@ export default function EpisodeMapper({
                         data-testid={`episode-mapper-row-${row.title_index}`}
                       >
                         <td className="py-2 pr-2 font-medium whitespace-nowrap">
-                          {row.display_name ?? `Title ${row.title_index}`}
+                          {`Title ${row.title_index}`}
+                        </td>
+                        <td className="py-2 pr-2 min-w-44">
+                          <Input
+                            type="text"
+                            maxLength={200}
+                            aria-label={`Display name for title ${row.title_index}`}
+                            value={row.display_name}
+                            onChange={(e) =>
+                              updateRow(row.title_index, "display_name", e.target.value)
+                            }
+                            placeholder={`Title ${row.title_index} (extra / custom name)`}
+                          />
                         </td>
                         <td className="py-2 pr-2 tabular-nums whitespace-nowrap text-neutral-600 dark:text-neutral-400">
                           {formatDuration(row.duration_secs)}

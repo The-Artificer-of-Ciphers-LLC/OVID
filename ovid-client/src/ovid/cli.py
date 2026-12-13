@@ -76,8 +76,18 @@ def lookup(fingerprint: str, api_url: str | None, token: str | None) -> None:
     default=None,
     help="Disc region code; selects the bdmt language variant for Blu-rays (D-09).",
 )
+@click.option(
+    "--label-titles",
+    is_flag=True,
+    default=False,
+    help="Interactively label non-TMDB titles (extras, documentaries, etc.) in wizard mode.",
+)
 def submit(
-    path: str, api_url: str | None, token: str | None, region: str | None
+    path: str,
+    api_url: str | None,
+    token: str | None,
+    region: str | None,
+    label_titles: bool,
 ) -> None:
     """Submit disc metadata to the OVID database via an interactive wizard.
 
@@ -99,7 +109,9 @@ def submit(
         sys.exit(1)
 
     try:
-        result = run_wizard(disc, client, region=region, console=console)
+        result = run_wizard(
+            disc, client, region=region, console=console, label_titles=label_titles
+        )
         console.print(
             f"\n[green]✓[/green] Disc submitted — "
             f"status: {result.get('status', 'unknown')}"
@@ -135,6 +147,12 @@ def submit(
     default=None,
     help="Comma-separated TV layout rules (e.g. 'same-episode-alternates,combined-dup').",
 )
+@click.option(
+    "--label-titles",
+    is_flag=True,
+    default=False,
+    help="Interactively label non-TMDB titles (extras, documentaries, etc.) in wizard mode.",
+)
 def scan(
     path: str | None,
     api_url: str | None,
@@ -150,6 +168,7 @@ def scan(
     no_eject: bool,
     region: str | None,
     tv_layout: str | None,
+    label_titles: bool,
 ) -> None:
     """Scan a disc, ISO, or folder, check OVID, and submit if unknown."""
     from rich.console import Console
@@ -219,6 +238,7 @@ def scan(
             wizard=wizard,
             progress_cb=(None if output_json else (lambda msg: click.echo(msg, err=True))),
             tv_layout=parsed_tv_layout,
+            label_titles=label_titles,
         )
     except ScanError as exc:
         if output_json:
