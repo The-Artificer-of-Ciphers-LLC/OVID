@@ -69,6 +69,7 @@ if [ "$MODE" = "monthly" ]; then
     --exclude-table=mastodon_oauth_clients \
     --exclude-table=disc_edits \
     --exclude-table=disc_votes \
+    --exclude-table=federation_outbox \
     "${OVID_DB_NAME:-ovid}" > "${DUMP_PATH}.tmp"
   mv -f "${DUMP_PATH}.tmp" "$DUMP_PATH"
   (cd "$YEAR_DIR" && (sha256sum "$(basename "$DUMP_PATH")" || shasum -a 256 "$(basename "$DUMP_PATH")") > "$(basename "$DUMP_PATH").sha256")

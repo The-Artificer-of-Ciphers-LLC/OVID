@@ -402,6 +402,7 @@ class TestMonthly:
             "mastodon_oauth_clients",
             "disc_edits",
             "disc_votes",
+            "federation_outbox",
         ):
             assert f"--exclude-table={private_tbl}" in cmd
 

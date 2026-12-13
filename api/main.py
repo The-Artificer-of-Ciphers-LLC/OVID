@@ -13,6 +13,7 @@ from app.auth.routes import auth_router, indieauth_router
 from app.middleware import AuthHardeningMiddleware, MirrorModeMiddleware, RequestIdMiddleware
 from app.rate_limit import UNAUTH_LIMIT, limiter, rate_limit_exceeded_handler
 from app.routes.disc import router as disc_router
+from app.routes.federation import router as federation_router
 from app.routes.set import router as set_router
 from app.routes.stats import router as stats_router
 from app.routes.sync import router as sync_router
@@ -83,6 +84,7 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 
 app.include_router(disc_router)
+app.include_router(federation_router)
 app.include_router(set_router)
 app.include_router(stats_router)
 app.include_router(sync_router)

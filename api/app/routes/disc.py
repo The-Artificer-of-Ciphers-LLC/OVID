@@ -19,6 +19,7 @@ from app.anti_sybil import (
 )
 from app.auth.deps import get_current_user
 from app.deps import get_db
+from app.federation import enqueue_federated_submission
 from app.disc_identity import (
     DiscIdentityConflict,
     attach_lookup_aliases,
@@ -489,6 +490,12 @@ def _handle_existing_disc(
                     edit_note="auto-verified by second contributor",
                 )
             )
+            enqueue_federated_submission(
+                db,
+                disc_id=existing.id,
+                fingerprint=existing.fingerprint,
+                payload=body.model_dump(mode="json"),
+            )
         db.commit()
         logger.info("disc_auto_verified fingerprint=%s", existing.fingerprint)
         return JSONResponse(
@@ -513,6 +520,12 @@ def _handle_existing_disc(
                 edit_note="metadata conflict on second submission",
                 new_value=json.dumps(body.release.model_dump()),
             )
+        )
+        enqueue_federated_submission(
+            db,
+            disc_id=existing.id,
+            fingerprint=existing.fingerprint,
+            payload=body.model_dump(mode="json"),
         )
         db.commit()
         logger.info("disc_disputed fingerprint=%s", existing.fingerprint)
@@ -1248,6 +1261,13 @@ def submit_disc(
                 edit_type="create",
                 ip_hash=client_ip_hash(request),
             )
+        )
+
+        enqueue_federated_submission(
+            db,
+            disc_id=disc.id,
+            fingerprint=disc.fingerprint,
+            payload=body.model_dump(mode="json"),
         )
 
         db.commit()
