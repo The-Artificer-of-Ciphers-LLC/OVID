@@ -236,6 +236,44 @@ class TestAppleCallback:
         assert user is not None
         assert "noemail.placeholder" in user.email
 
+    def test_callback_post_parses_user_display_name(self, client: TestClient, db_session: Session):
+        """POST /apple/callback extracts name.firstName + name.lastName from form user JSON."""
+        import json
+
+        with _apple_patches():
+            state = _apple_login_and_get_state(client)
+            resp = client.post(
+                "/v1/auth/apple/callback",
+                data={
+                    "code": "auth_code_123",
+                    "state": state,
+                    "user": json.dumps({"name": {"firstName": "Ada", "lastName": "Lovelace"}}),
+                },
+            )
+
+        assert resp.status_code == 200
+        user = db_session.query(User).filter(User.username == "apple_apple.user.001").first()
+        assert user is not None
+        assert user.display_name == "Ada Lovelace"
+
+    def test_callback_post_malformed_user_json_falls_back_to_none(self, client: TestClient, db_session: Session):
+        """POST /apple/callback ignores malformed user JSON without failing login."""
+        with _apple_patches():
+            state = _apple_login_and_get_state(client)
+            resp = client.post(
+                "/v1/auth/apple/callback",
+                data={
+                    "code": "auth_code_123",
+                    "state": state,
+                    "user": "{not-valid-json",
+                },
+            )
+
+        assert resp.status_code == 200
+        user = db_session.query(User).filter(User.username == "apple_apple.user.001").first()
+        assert user is not None
+        assert user.display_name is None
+
 
 # ---------------------------------------------------------------------------
 # Apple callback — error paths
@@ -252,6 +290,18 @@ class TestAppleCallbackErrors:
         """Apple login returns 501 when not configured."""
         resp = client.get("/v1/auth/apple/login")
         assert resp.status_code == 501
+
+    def test_login_not_configured_with_web_redirect_uri_redirects_303(self, client: TestClient):
+        """Apple login with web_redirect_uri when unconfigured redirects 303 with error=provider_not_configured."""
+        resp = client.get(
+            "/v1/auth/apple/login",
+            params={"web_redirect_uri": "http://localhost:3000/auth/callback?next=/settings"},
+            follow_redirects=False,
+        )
+        assert resp.status_code == 303
+        location = resp.headers["location"]
+        assert location.startswith("http://localhost:3000/auth/callback?next=/settings&")
+        assert "error=provider_not_configured" in location
 
     def test_no_code_returns_401(self, client: TestClient):
         """Missing authorization code → 401."""

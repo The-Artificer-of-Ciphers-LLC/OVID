@@ -430,6 +430,51 @@ class TestExplicitLinkUnlink:
         assert resp.status_code == 400
         assert resp.json()["detail"]["error"] == "link_requires_domain"
 
+    def test_link_mastodon_with_domain_and_login_consumes_link_token(self, client: TestClient, db_session: Session):
+        """POST /link/mastodon?domain=...&mode=json returns authorize_url with domain + link_token,
+        and GET /mastodon/login consumes link_token."""
+        from types import SimpleNamespace
+        from urllib.parse import parse_qs, urlparse
+
+        user, _ = _create_user_with_link(db_session, provider="github", provider_id="gh_1")
+
+        with patch("app.auth.routes.validate_mastodon_domain", return_value=("mastodon.social", "93.184.216.34")):
+            resp = client.post(
+                "/v1/auth/link/mastodon",
+                params={"domain": "mastodon.social", "mode": "json"},
+                headers=_auth_header(user),
+            )
+
+        assert resp.status_code == 200
+        authorize_url = resp.json()["authorize_url"]
+        parsed = urlparse(authorize_url)
+        qs = parse_qs(parsed.query)
+        assert parsed.path == "/v1/auth/mastodon/login"
+        assert qs["domain"] == ["mastodon.social"]
+        assert "link_token" in qs and len(qs["link_token"][0]) > 0
+
+        fake_client = SimpleNamespace(client_id="masto_cid", client_secret="masto_csec")
+        with ExitStack() as stack:
+            stack.enter_context(patch("app.auth.routes.validate_mastodon_domain", return_value=("mastodon.social", "93.184.216.34")))
+            stack.enter_context(patch("app.auth.routes.get_or_register_client", new=AsyncMock(return_value=fake_client)))
+            login_resp = client.get(
+                parsed.path,
+                params={"domain": qs["domain"][0], "link_token": qs["link_token"][0]},
+                follow_redirects=False,
+            )
+
+        assert login_resp.status_code in (302, 307)
+        assert login_resp.headers["location"].startswith("https://mastodon.social/oauth/authorize?")
+
+        # Invalid link_token is rejected by mastodon_login
+        bad_login_resp = client.get(
+            "/v1/auth/mastodon/login",
+            params={"domain": "mastodon.social", "link_token": "tampered-token"},
+            follow_redirects=False,
+        )
+        assert bad_login_resp.status_code == 400
+        assert bad_login_resp.json()["detail"]["error"] == "invalid_link_token"
+
     def test_link_invalid_provider_returns_400(self, client: TestClient, db_session: Session):
         """POST /link/{provider} with an unsupported provider name should 400."""
         user, _ = _create_user_with_link(db_session, provider="github", provider_id="gh_1")
