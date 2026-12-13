@@ -579,3 +579,152 @@ class TestStalenessGate:
         monkeypatch.setenv("SYNC_SNAPSHOT_MAX_AGE_DAYS", "1")
         stale, age = sync_daemon.check_snapshot_staleness(gen.isoformat(), head_ts)
         assert stale is True and 1.9 < age < 2.1
+
+
+# ---------------------------------------------------------------------------
+# Gate 0: Hybrid PQC signature verification tests (ADR-0002)
+# ---------------------------------------------------------------------------
+
+def _mock_signed_bootstrap_client(
+    meta: dict,
+    gz_bytes: bytes,
+    sig_envelope: dict | None = None,
+    sig_status: int = 200,
+    sig_invalid_json: bool = False,
+) -> MagicMock:
+    client = _mock_bootstrap_client(meta, gz_bytes)
+
+    def _get(url, **kwargs):
+        if url.endswith(".sig.json"):
+            resp = MagicMock(spec=httpx.Response)
+            resp.status_code = sig_status
+            if sig_invalid_json:
+                resp.json.side_effect = ValueError("bad json")
+            else:
+                resp.json.return_value = sig_envelope or {}
+            resp.raise_for_status = MagicMock()
+            return resp
+        return _mock_response(meta)
+
+    client.get.side_effect = _get
+    return client
+
+
+class TestGate0SignatureVerification:
+    def test_gate0_require_signature_missing_bundle_fails_closed(self, tmp_path, db_session):
+        canon_url, _ = _seed_canonical_db(tmp_path / "canonical.db")
+        gz_path = tmp_path / "ovid-snapshot-test.ndjson.gz"
+        dump_cc0.dump_discs(canon_url, str(gz_path))
+
+        meta = _snapshot_meta(_read_sync_state(canon_url))
+        client = _mock_bootstrap_client(meta, gz_path.read_bytes())
+
+        with pytest.raises(SystemExit) as excinfo:
+            sync_daemon.bootstrap(
+                "http://canonical.test",
+                db_session,
+                client=client,
+                pubkey_bundle_path=None,
+                require_signature=True,
+            )
+
+        assert excinfo.value.code == 1
+        assert db_session.query(Disc).count() == 0
+        assert sync_daemon.get_last_seq(db_session) == 0
+
+    def test_gate0_404_sig_fails_closed_before_gate1(self, tmp_path, db_session):
+        canon_url, _ = _seed_canonical_db(tmp_path / "canonical.db")
+        gz_path = tmp_path / "ovid-snapshot-test.ndjson.gz"
+        dump_cc0.dump_discs(canon_url, str(gz_path))
+
+        bundle = tmp_path / "pubkey-bundle.json"
+        bundle.write_text('{"version": 1}')
+
+        meta = _snapshot_meta(_read_sync_state(canon_url))
+        client = _mock_signed_bootstrap_client(meta, gz_path.read_bytes(), sig_status=404)
+
+        with pytest.raises(SystemExit) as excinfo:
+            sync_daemon.bootstrap(
+                "http://canonical.test",
+                db_session,
+                client=client,
+                pubkey_bundle_path=str(bundle),
+                require_signature=True,
+            )
+
+        assert excinfo.value.code == 1
+        assert db_session.query(Disc).count() == 0
+        assert sync_daemon.get_last_seq(db_session) == 0
+
+    def test_gate0_tampered_sig_fails_closed(self, tmp_path, db_session, monkeypatch):
+        from app.pqc_signing import SignatureVerificationError, generate_hybrid_keypair, sign_file, supports_mldsa87
+
+        canon_url, _ = _seed_canonical_db(tmp_path / "canonical.db")
+        gz_path = tmp_path / "ovid-snapshot-test.ndjson.gz"
+        dump_cc0.dump_discs(canon_url, str(gz_path))
+        gz_bytes = gz_path.read_bytes()
+        meta = _snapshot_meta(_read_sync_state(canon_url))
+
+        if supports_mldsa87():
+            keys = generate_hybrid_keypair(tmp_path / "keys", key_id="gate0-test")
+            envelope = sign_file(gz_path, keys["mldsa87_private_key"], keys["ed25519_private_key"], key_id="gate0-test")
+            envelope["ed25519_sig"] = "AAAA"
+            bundle_path = keys["pubkey_bundle"]
+        else:
+            bundle_file = tmp_path / "pubkey-bundle.json"
+            bundle_file.write_text('{"version": 1}')
+            bundle_path = str(bundle_file)
+            envelope = {"version": 1, "algorithm": "ML-DSA-87+Ed25519", "key_id": "gate0-test"}
+
+            def _fail_verify(*args, **kwargs):
+                raise SignatureVerificationError("tampered")
+
+            monkeypatch.setattr(sync_daemon, "verify_file_signature", _fail_verify)
+
+        client = _mock_signed_bootstrap_client(meta, gz_bytes, sig_envelope=envelope)
+        with pytest.raises(SystemExit) as excinfo:
+            sync_daemon.bootstrap(
+                "http://canonical.test",
+                db_session,
+                client=client,
+                pubkey_bundle_path=bundle_path,
+                require_signature=True,
+            )
+
+        assert excinfo.value.code == 1
+        assert db_session.query(Disc).count() == 0
+        assert sync_daemon.get_last_seq(db_session) == 0
+        assert not (tmp_path / "ovid-bootstrap" / "snapshot.ndjson.gz").exists()
+
+    def test_gate0_pass_imports_snapshot(self, tmp_path, db_session, monkeypatch):
+        from app.pqc_signing import generate_hybrid_keypair, sign_file, supports_mldsa87
+
+        canon_url, _ = _seed_canonical_db(tmp_path / "canonical.db")
+        gz_path = tmp_path / "ovid-snapshot-test.ndjson.gz"
+        dump_cc0.dump_discs(canon_url, str(gz_path))
+        gz_bytes = gz_path.read_bytes()
+        meta = _snapshot_meta(_read_sync_state(canon_url))
+
+        if supports_mldsa87():
+            keys = generate_hybrid_keypair(tmp_path / "keys", key_id="gate0-test")
+            envelope = sign_file(gz_path, keys["mldsa87_private_key"], keys["ed25519_private_key"], key_id="gate0-test")
+            bundle_path = keys["pubkey_bundle"]
+        else:
+            bundle_file = tmp_path / "pubkey-bundle.json"
+            bundle_file.write_text('{"version": 1}')
+            bundle_path = str(bundle_file)
+            envelope = {"version": 1, "algorithm": "ML-DSA-87+Ed25519", "key_id": "gate0-test"}
+            monkeypatch.setattr(sync_daemon, "verify_file_signature", lambda *a, **kw: envelope)
+
+        client = _mock_signed_bootstrap_client(meta, gz_bytes, sig_envelope=envelope)
+        imported = sync_daemon.bootstrap(
+            "http://canonical.test",
+            db_session,
+            client=client,
+            pubkey_bundle_path=bundle_path,
+            require_signature=True,
+        )
+
+        assert imported == 1
+        assert db_session.query(Disc).count() == 1
+        assert sync_daemon.get_last_seq(db_session) == 7

@@ -324,7 +324,9 @@ https://snapshots.oviddb.org/<YYYY>/ovid-pgdump-<YYYYMM>.dump.sha256
   `sha256sum` format — `"<hex digest>  <basename>\n"` — computed over the
   **compressed file bytes**. For the current snapshot, the
   `/v1/sync/snapshot` `sha256` field is authoritative; sidecars serve
-  out-of-band verification of older/pinned files.
+  out-of-band verification of older/pinned files. When snapshot signing is
+  configured, each artifact also has an optional `<name>.sig.json` detached
+  hybrid `ML-DSA-87+Ed25519` signature sidecar (verified by Gate 0 in §6).
 
 ## 6. Bootstrap handshake
 
@@ -357,23 +359,39 @@ reference flow (`sync.py --bootstrap`), in order:
    stitching two generations of bytes is forbidden. A **416** means the
    partial file is at or past EOF and is treated as complete, with gate 1 as
    the arbiter.
-6. **Gate 1 — integrity.** SHA-256 over the downloaded compressed bytes MUST
+6. **Gate 0 — hybrid PQC signature verification (optional / fail-closed when enabled).**
+   Controlled by `--pubkey-bundle` (`SYNC_VERIFY_PUBKEY_BUNDLE`) and
+   `--require-signature` (`SYNC_REQUIRE_SIGNATURE`) in `sync.py --bootstrap`:
+   - If `--require-signature` (or truthy `SYNC_REQUIRE_SIGNATURE`) is set and
+     no public key bundle path is configured, fail closed immediately with exit
+     code `1` (nothing imported, untrusted partial file discarded).
+   - When `--pubkey-bundle` / `SYNC_VERIFY_PUBKEY_BUNDLE` is configured, fetch
+     `<snapshot_url>.sig.json` and verify both **FIPS 204 `ML-DSA-87`** and
+     **`Ed25519`** signatures over the downloaded `.gz` raw bytes against the
+     trusted `pubkey-bundle.json` (plus `version == 1`, `algorithm == "ML-DSA-87+Ed25519"`,
+     `key_id` match when present in the bundle, and `sha256` match).
+   - Any non-200 HTTP response for `.sig.json`, invalid JSON, signature/digest
+     mismatch, or unavailable OpenSSL 3.5+ `ML-DSA-87` support MUST fail
+     closed with exit code `1`, discard the untrusted download, and leave the
+     database empty.
+7. **Gate 1 — integrity.** SHA-256 over the downloaded compressed bytes MUST
    equal the API `sha256` field. Mismatch: discard, non-zero exit, nothing
    imported.
-7. **Transactional import.** Import the body in **one transaction** through
+8. **Transactional import.** Import the body in **one transaction** through
    the same record-application path used for diffs (§3.7, §7). Any failure
    (malformed line, protocol error, gate failure) rolls the database back to
    empty and exits non-zero; a re-run restarts cleanly.
    **Gate 2 — counts.** After import, the local row counts MUST equal the
    header's `record_count` for discs and the sums of the nested `titles` /
    `chapters` arrays streamed from the file. Any inequality rolls back.
-8. **Gate 3 — cursor.** Only after gates 1–2 pass, set the mirror's cursor
+9. **Gate 3 — cursor.** Only after gates 0–2 pass, set the mirror's cursor
    (`last_seq`) to the header's `snapshot_seq` and commit. Then fall through
    to normal diff sync (§2.2) from that point.
 
-The three gates run in this order and gate 3 MUST NOT happen before gates 1
-and 2 pass. After bootstrap the mirror behaves exactly like a long-running
-mirror: scheduled diff polling, §4 guards, §8 parity.
+The gates run in this strict order: when Gate 0 is enabled it MUST execute
+before Gate 1, and Gate 3 MUST NOT happen before Gates 0–2 pass. After
+bootstrap the mirror behaves exactly like a long-running mirror: scheduled diff
+polling, §4 guards, §8 parity.
 
 ## 7. Rejected-exclusion rule
 
@@ -468,6 +486,9 @@ Canonical (snapshot generator):
 | `HEALTHCHECK_DUMP_PING_URL` | unset = no ping | Dump dead-man (secret). |
 | `OVID_COMPOSE_PROJECT_DIR` | repo root | Where the monthly `pg_dump` runs its compose exec. |
 | `OVID_DB_USER` / `OVID_DB_NAME` | `ovid` / `ovid` | Monthly pg_dump target. |
+| `OVID_SIGNING_MLDSA87_KEY_PATH` | unset = unsigned | Optional `ML-DSA-87` private key PEM path for `.sig.json` signing (must pair with Ed25519 key). |
+| `OVID_SIGNING_ED25519_KEY_PATH` | unset = unsigned | Optional `Ed25519` private key PEM path for `.sig.json` signing (must pair with ML-DSA-87 key). |
+| `OVID_SIGNING_KEY_ID` | `ovid-snapshot-v1` | Key identifier recorded in generated `.sig.json` envelopes. |
 
 Mirror:
 
@@ -477,6 +498,8 @@ Mirror:
 | `SYNC_SOURCE_URL` | `https://api.oviddb.org` | Canonical API base URL. |
 | `SYNC_INTERVAL_MINUTES` | `60` | Poll interval (§9). |
 | `SYNC_SNAPSHOT_MAX_AGE_DAYS` | `14` | Staleness window (§6). |
+| `SYNC_VERIFY_PUBKEY_BUNDLE` | unset = skip Gate 0 | Path to trusted `pubkey-bundle.json` for Gate 0 `--bootstrap` verification (overridden by `--pubkey-bundle`). |
+| `SYNC_REQUIRE_SIGNATURE` | `false` | When truthy (or `--require-signature`), fail closed (exit code `1`) if no pubkey bundle is configured (§6). |
 | `HEALTHCHECK_SYNC_PING_URL` | unset = no ping | Daemon success dead-man (secret). |
 | `HEALTHCHECK_SYNC_FAIL_URL` | unset = no ping | Daemon fail dead-man (secret). |
 
@@ -515,6 +538,7 @@ Mirror-local keys:
 | Rate limited | `429` + `Retry-After` | Backoff (§9); never a hard error. |
 | `protocol_version` ≠ supported | (served; refusal is client-side) | Refuse feed / refuse snapshot, non-zero exit (§1). |
 | Snapshot older than max age | (served; refusal is client-side) | Refuse before downloading (§6). |
+| Gate 0 `.sig.json` missing/invalid or missing pubkey bundle with `--require-signature` | (served; refusal is client-side) | Fail closed (exit code `1`), discard untrusted download, leave DB empty (§6). |
 | `status: "rejected"` in feed | (normal record) | Delete local disc, never upsert (§7). |
 | `seq_num` ≤ cursor in feed | (should not occur) | Drop, warn, finish batch, re-pull next cycle (§4). |
 | Unknown/extra fields | (additive evolution allowed) | Ignore (§1). |

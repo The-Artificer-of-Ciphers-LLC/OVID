@@ -1,0 +1,294 @@
+"""Tests for hybrid ML-DSA-87 + Ed25519 signing and verification (ADR-0002)."""
+
+import base64
+import hashlib
+import json
+import stat
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+
+from app import pqc_signing
+from app.pqc_signing import (
+    ALGORITHM,
+    PqcUnavailableError,
+    SignatureVerificationError,
+    find_openssl_bin,
+    generate_hybrid_keypair,
+    sign_file,
+    supports_mldsa87,
+    verify_file_signature,
+)
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+_CLI_PATH = _REPO_ROOT / "scripts" / "pqc_sign.py"
+
+
+def _sample_envelope(payload: bytes, key_id: str = "ovid-release-2026") -> dict:
+    return {
+        "version": 1,
+        "algorithm": ALGORITHM,
+        "key_id": key_id,
+        "signed_at": "2026-12-12T00:00:00Z",
+        "filename": "artifact.bin",
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "mldsa87_sig": base64.b64encode(b"fake-mldsa-sig").decode("ascii"),
+        "ed25519_sig": base64.b64encode(b"fake-ed25519-sig").decode("ascii"),
+    }
+
+
+def _sample_bundle(key_id: str = "ovid-release-2026") -> dict:
+    return {
+        "version": 1,
+        "key_id": key_id,
+        "algorithm": ALGORITHM,
+        "mldsa87_public_key_pem": "-----BEGIN PUBLIC KEY-----\nTEST\n-----END PUBLIC KEY-----\n",
+        "ed25519_public_key_pem": "-----BEGIN PUBLIC KEY-----\nTEST\n-----END PUBLIC KEY-----\n",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Unconditional tests (run on Ubuntu 24.04 CI without OpenSSL 3.5+)
+# ---------------------------------------------------------------------------
+
+class TestEnvelopeValidationAndFailClosed:
+    def test_rejects_bad_version(self, tmp_path):
+        artifact = tmp_path / "artifact.bin"
+        payload = b"hello-ovid"
+        artifact.write_bytes(payload)
+
+        env = _sample_envelope(payload)
+        env["version"] = 2
+        with pytest.raises(SignatureVerificationError, match="version"):
+            verify_file_signature(artifact, env, _sample_bundle())
+
+    def test_rejects_bad_algorithm(self, tmp_path):
+        artifact = tmp_path / "artifact.bin"
+        payload = b"hello-ovid"
+        artifact.write_bytes(payload)
+
+        env = _sample_envelope(payload)
+        env["algorithm"] = "Ed25519"
+        with pytest.raises(SignatureVerificationError, match="algorithm"):
+            verify_file_signature(artifact, env, _sample_bundle())
+
+    def test_rejects_key_id_mismatch(self, tmp_path):
+        artifact = tmp_path / "artifact.bin"
+        payload = b"hello-ovid"
+        artifact.write_bytes(payload)
+
+        env = _sample_envelope(payload, key_id="key-a")
+        bundle = _sample_bundle(key_id="key-b")
+        with pytest.raises(SignatureVerificationError, match="key_id"):
+            verify_file_signature(artifact, env, bundle)
+
+    def test_rejects_sha256_mismatch(self, tmp_path):
+        artifact = tmp_path / "artifact.bin"
+        artifact.write_bytes(b"actual-bytes")
+
+        env = _sample_envelope(b"different-bytes")
+        with pytest.raises(SignatureVerificationError, match="sha256"):
+            verify_file_signature(artifact, env, _sample_bundle())
+
+    @pytest.mark.parametrize("field", ["mldsa87_sig", "ed25519_sig"])
+    def test_rejects_missing_or_invalid_sig_fields(self, tmp_path, field):
+        artifact = tmp_path / "artifact.bin"
+        payload = b"hello-ovid"
+        artifact.write_bytes(payload)
+
+        env = _sample_envelope(payload)
+        del env[field]
+        with pytest.raises(SignatureVerificationError, match=field):
+            verify_file_signature(artifact, env, _sample_bundle())
+
+        env_bad_b64 = _sample_envelope(payload)
+        env_bad_b64[field] = "not!valid!base64!!!"
+        with pytest.raises(SignatureVerificationError, match="base64"):
+            verify_file_signature(artifact, env_bad_b64, _sample_bundle())
+
+    def test_fails_closed_when_openssl_unavailable(self, tmp_path, monkeypatch):
+        artifact = tmp_path / "artifact.bin"
+        payload = b"hello-ovid"
+        artifact.write_bytes(payload)
+        k1 = tmp_path / "mldsa87.key.pem"
+        k2 = tmp_path / "ed25519.key.pem"
+        k1.write_text("k1")
+        k2.write_text("k2")
+
+        monkeypatch.setattr(pqc_signing, "find_openssl_bin", lambda require_mldsa87=True: None)
+
+        with pytest.raises(PqcUnavailableError):
+            generate_hybrid_keypair(tmp_path / "keys")
+
+        with pytest.raises(PqcUnavailableError):
+            sign_file(artifact, k1, k2)
+
+        with pytest.raises(PqcUnavailableError):
+            verify_file_signature(artifact, _sample_envelope(payload), _sample_bundle())
+
+    def test_mocked_hybrid_verify_requires_both_algorithms(self, tmp_path, monkeypatch):
+        artifact = tmp_path / "artifact.bin"
+        payload = b"hello-ovid"
+        artifact.write_bytes(payload)
+
+        monkeypatch.setattr(pqc_signing, "find_openssl_bin", lambda require_mldsa87=True: "/fake/openssl")
+        monkeypatch.setattr(pqc_signing, "supports_mldsa87", lambda openssl_bin=None: True)
+
+        # Both succeed -> pass
+        calls = []
+
+        def _ok_run(cmd, **kwargs):
+            calls.append(cmd)
+            res = MagicMock()
+            res.returncode = 0
+            res.stdout = ""
+            res.stderr = ""
+            return res
+
+        monkeypatch.setattr(pqc_signing.subprocess, "run", _ok_run)
+        result = verify_file_signature(artifact, _sample_envelope(payload), _sample_bundle())
+        assert result["algorithm"] == ALGORITHM
+        assert len(calls) == 2
+
+        # First (ML-DSA-87) succeeds, second (Ed25519) fails -> fail closed
+        idx = {"n": 0}
+
+        def _second_fails(cmd, **kwargs):
+            idx["n"] += 1
+            res = MagicMock()
+            res.returncode = 0 if idx["n"] == 1 else 1
+            res.stdout = ""
+            res.stderr = "Signature Verification Failure"
+            return res
+
+        monkeypatch.setattr(pqc_signing.subprocess, "run", _second_fails)
+        with pytest.raises(SignatureVerificationError, match="Ed25519"):
+            verify_file_signature(artifact, _sample_envelope(payload), _sample_bundle())
+
+    def test_find_openssl_bin_respects_env_override(self, tmp_path, monkeypatch):
+        fake_bin = tmp_path / "custom-openssl"
+        fake_bin.write_text("#!/bin/sh\necho ML-DSA-87\n")
+        fake_bin.chmod(0o755)
+        monkeypatch.setenv("OVID_OPENSSL_BIN", str(fake_bin))
+        assert find_openssl_bin(require_mldsa87=False) == str(fake_bin)
+
+
+# ---------------------------------------------------------------------------
+# Real OpenSSL 3.5+ roundtrip tests
+# ---------------------------------------------------------------------------
+
+@pytest.mark.skipif(not supports_mldsa87(), reason="OpenSSL 3.5+ with ML-DSA-87 required")
+class TestRealOpenSslRoundtrip:
+    def test_keygen_sign_verify_and_tamper_rejections(self, tmp_path):
+        keys_dir = tmp_path / "keys"
+        paths = generate_hybrid_keypair(keys_dir, key_id="ovid-release-2026")
+
+        mldsa_key = Path(paths["mldsa87_private_key"])
+        ed_key = Path(paths["ed25519_private_key"])
+        bundle_path = Path(paths["pubkey_bundle"])
+
+        assert stat.S_IMODE(mldsa_key.stat().st_mode) == 0o600
+        assert stat.S_IMODE(ed_key.stat().st_mode) == 0o600
+        bundle = json.loads(bundle_path.read_text())
+        assert bundle["version"] == 1
+        assert bundle["key_id"] == "ovid-release-2026"
+        assert bundle["algorithm"] == ALGORITHM
+
+        artifact = tmp_path / "ovid-snapshot-20261212.ndjson.gz"
+        artifact.write_bytes(b"real-compressed-snapshot-bytes-1234567890")
+
+        envelope = sign_file(artifact, mldsa_key, ed_key, key_id="ovid-release-2026")
+        sig_path = Path(f"{artifact}.sig.json")
+        assert sig_path.is_file()
+        assert envelope["filename"] == artifact.name
+        assert envelope["sha256"] == hashlib.sha256(artifact.read_bytes()).hexdigest()
+
+        verified = verify_file_signature(artifact, sig_path, bundle_path)
+        assert verified["key_id"] == "ovid-release-2026"
+
+        # Tampered payload rejected
+        tampered = tmp_path / "tampered.bin"
+        tampered.write_bytes(b"real-compressed-snapshot-bytes-123456789X")
+        with pytest.raises(SignatureVerificationError):
+            verify_file_signature(tampered, sig_path, bundle_path)
+
+        # Tampered mldsa87_sig rejected
+        bad_mldsa = dict(envelope)
+        raw_mldsa = bytearray(base64.b64decode(bad_mldsa["mldsa87_sig"]))
+        raw_mldsa[0] ^= 0xFF
+        bad_mldsa["mldsa87_sig"] = base64.b64encode(bytes(raw_mldsa)).decode("ascii")
+        with pytest.raises(SignatureVerificationError, match="ML-DSA-87"):
+            verify_file_signature(artifact, bad_mldsa, bundle_path)
+
+        # Tampered ed25519_sig rejected
+        bad_ed = dict(envelope)
+        raw_ed = bytearray(base64.b64decode(bad_ed["ed25519_sig"]))
+        raw_ed[0] ^= 0xFF
+        bad_ed["ed25519_sig"] = base64.b64encode(bytes(raw_ed)).decode("ascii")
+        with pytest.raises(SignatureVerificationError, match="Ed25519"):
+            verify_file_signature(artifact, bad_ed, bundle_path)
+
+        # Wrong key_id rejected
+        wrong_bundle = dict(bundle)
+        wrong_bundle["key_id"] = "other-key-id"
+        with pytest.raises(SignatureVerificationError, match="key_id"):
+            verify_file_signature(artifact, envelope, wrong_bundle)
+
+    def test_cli_end_to_end(self, tmp_path):
+        keys_dir = tmp_path / "cli-keys"
+        res_keygen = subprocess.run(
+            [sys.executable, str(_CLI_PATH), "keygen", "--out-dir", str(keys_dir), "--key-id", "cli-test-v1"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res_keygen.returncode == 0, res_keygen.stderr
+
+        artifact = tmp_path / "release.ndjson.gz"
+        artifact.write_bytes(b"cli-test-payload")
+
+        res_sign = subprocess.run(
+            [
+                sys.executable, str(_CLI_PATH), "sign", str(artifact),
+                "--mldsa87-key", str(keys_dir / "mldsa87.key.pem"),
+                "--ed25519-key", str(keys_dir / "ed25519.key.pem"),
+                "--key-id", "cli-test-v1",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res_sign.returncode == 0, res_sign.stderr
+        sig_path = Path(f"{artifact}.sig.json")
+        assert sig_path.is_file()
+
+        res_verify = subprocess.run(
+            [
+                sys.executable, str(_CLI_PATH), "verify", str(artifact),
+                "--sig", str(sig_path),
+                "--pubkey-bundle", str(keys_dir / "pubkey-bundle.json"),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res_verify.returncode == 0, res_verify.stderr
+        assert "Verified" in res_verify.stdout
+
+        # Tamper artifact -> verify exits non-zero with clear stderr
+        artifact.write_bytes(b"cli-test-payload-tampered")
+        res_bad = subprocess.run(
+            [
+                sys.executable, str(_CLI_PATH), "verify", str(artifact),
+                "--sig", str(sig_path),
+                "--pubkey-bundle", str(keys_dir / "pubkey-bundle.json"),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res_bad.returncode != 0
+        assert "error:" in res_bad.stderr

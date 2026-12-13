@@ -1,0 +1,28 @@
+# OVID LAN PQC-Protected WireGuard Tunnel — holodeck (server/responder)
+# Install on holodeck as /etc/wireguard/wg-ovid.conf (chmod 600).
+# See ADR-0002 (PQC-05): WireGuard with a mandatory 256-bit PresharedKey
+# provides post-quantum symmetric security (128-bit against Grover's algorithm),
+# optionally rotated by the Rosenpass sidecar (rosenpass-ovid.toml.example).
+#
+# Key generation (run on holodeck, never commit real keys):
+#   wg genkey | tee /etc/wireguard/wg-ovid.key | wg pubkey > /etc/wireguard/wg-ovid.pub
+#   chmod 600 /etc/wireguard/wg-ovid.key
+#
+# Firewall / UFW rules on holodeck (restrict OVID internal services to wg-ovid):
+#   sudo ufw allow in on wg-ovid to any port 3100 proto tcp comment 'OVID web over wg-ovid'
+#   sudo ufw allow in on wg-ovid to any port 8100 proto tcp comment 'OVID API over wg-ovid'
+#   sudo ufw allow in on wg-ovid to any port 8101 proto tcp comment 'OVID internal/metrics over wg-ovid'
+#   sudo ufw allow 51820/udp comment 'WireGuard wg-ovid'
+#   sudo ufw allow 9999/udp comment 'Rosenpass PQ PSK exchange'
+
+[Interface]
+Address = 10.100.0.2/24
+ListenPort = 51820
+PrivateKey = <REPLACE_WITH_HOLODECK_WG_PRIVATE_KEY>
+
+[Peer]
+# redshirt
+PublicKey = <REPLACE_WITH_REDSHIRT_WG_PUBLIC_KEY>
+PresharedKey = <REPLACE_WITH_WG_GENPSK_256BIT_KEY>
+AllowedIPs = 10.100.0.1/32
+PersistentKeepalive = 25

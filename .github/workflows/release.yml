@@ -383,25 +383,51 @@ jobs:
           cd release-assets
           sha256sum * > SHA256SUMS.txt || shasum -a 256 * > SHA256SUMS.txt
 
+      - name: Sign SHA256SUMS.txt (ML-DSA-87 + Ed25519)
+        env:
+          MLDSA87_KEY: ${{ secrets.OVID_RELEASE_MLDSA87_PRIVATE_KEY }}
+          ED25519_KEY: ${{ secrets.OVID_RELEASE_ED25519_PRIVATE_KEY }}
+          SIGNING_KEY_ID: ${{ secrets.OVID_RELEASE_SIGNING_KEY_ID }}
+        run: |
+          if [ -n "$MLDSA87_KEY" ] && [ -n "$ED25519_KEY" ]; then
+            KEYDIR="$(mktemp -d)"
+            trap 'rm -rf "$KEYDIR"' EXIT
+            printf '%s\n' "$MLDSA87_KEY" > "$KEYDIR/mldsa87.pem"
+            printf '%s\n' "$ED25519_KEY" > "$KEYDIR/ed25519.pem"
+            chmod 600 "$KEYDIR/mldsa87.pem" "$KEYDIR/ed25519.pem"
+            docker run --rm -v "$PWD":/work -v "$KEYDIR":/keys:ro -w /work python:3.12-slim-trixie sh -c 'apt-get update -qq && apt-get install -y -qq openssl >/dev/null && python3 scripts/pqc_sign.py sign release-assets/SHA256SUMS.txt --mldsa87-key /keys/mldsa87.pem --ed25519-key /keys/ed25519.pem --key-id "${1:-ovid-release-v1}"' -- "$SIGNING_KEY_ID"
+          else
+            echo "Skipping PQC release signature (OVID_RELEASE_MLDSA87_PRIVATE_KEY or OVID_RELEASE_ED25519_PRIVATE_KEY not configured)."
+          fi
+
       - name: Extract changelog for this version
         id: changelog
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          awk '/^## \['"${{ steps.version.outputs.version }}"'\]/{found=1; next} /^## \[/{if(found) exit} found' CHANGELOG.md > release-notes.md
+          awk -v ver="$VERSION" '$0 ~ "^## \\[" ver "\\]" {found=1; next} /^## \[/{if(found) exit} found' CHANGELOG.md > release-notes.md
           if [ ! -s release-notes.md ]; then
-            echo "Release ${{ steps.version.outputs.version }}" > release-notes.md
+            echo "Release ${VERSION}" > release-notes.md
           fi
 
       - name: Create GitHub Release
-        run: |
-          gh release create "v${{ steps.version.outputs.version }}" \
-            --title "v${{ steps.version.outputs.version }}" \
-            --notes-file release-notes.md \
-            release-assets/ovid-linux-amd64.tar.gz \
-            release-assets/ovid-linux-arm64.tar.gz \
-            release-assets/ovid-macos-universal2.tar.gz \
-            release-assets/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ASSETS=(
+            release-assets/ovid-linux-amd64.tar.gz
+            release-assets/ovid-linux-arm64.tar.gz
+            release-assets/ovid-macos-universal2.tar.gz
+            release-assets/SHA256SUMS.txt
+          )
+          if [ -f release-assets/SHA256SUMS.txt.sig.json ]; then
+            ASSETS+=(release-assets/SHA256SUMS.txt.sig.json)
+          fi
+          gh release create "v${VERSION}" \
+            --title "v${VERSION}" \
+            --notes-file release-notes.md \
+            "${ASSETS[@]}"
 
   release-client:
     name: GitHub Release (ovid-client)
@@ -430,17 +456,42 @@ jobs:
           cd release-assets
           sha256sum * > SHA256SUMS.txt || shasum -a 256 * > SHA256SUMS.txt
 
-      - name: Create Client GitHub Release
+      - name: Sign SHA256SUMS.txt (ML-DSA-87 + Ed25519)
+        env:
+          MLDSA87_KEY: ${{ secrets.OVID_RELEASE_MLDSA87_PRIVATE_KEY }}
+          ED25519_KEY: ${{ secrets.OVID_RELEASE_ED25519_PRIVATE_KEY }}
+          SIGNING_KEY_ID: ${{ secrets.OVID_RELEASE_SIGNING_KEY_ID }}
         run: |
-          gh release create "${{ github.ref_name }}" \
-            --title "ovid-client v${{ steps.version.outputs.version }}" \
-            --notes "Standalone CLI binaries and PyPI release for ovid-client ${{ steps.version.outputs.version }}." \
-            release-assets/ovid-linux-amd64.tar.gz \
-            release-assets/ovid-linux-arm64.tar.gz \
-            release-assets/ovid-macos-universal2.tar.gz \
-            release-assets/SHA256SUMS.txt
+          if [ -n "$MLDSA87_KEY" ] && [ -n "$ED25519_KEY" ]; then
+            KEYDIR="$(mktemp -d)"
+            trap 'rm -rf "$KEYDIR"' EXIT
+            printf '%s\n' "$MLDSA87_KEY" > "$KEYDIR/mldsa87.pem"
+            printf '%s\n' "$ED25519_KEY" > "$KEYDIR/ed25519.pem"
+            chmod 600 "$KEYDIR/mldsa87.pem" "$KEYDIR/ed25519.pem"
+            docker run --rm -v "$PWD":/work -v "$KEYDIR":/keys:ro -w /work python:3.12-slim-trixie sh -c 'apt-get update -qq && apt-get install -y -qq openssl >/dev/null && python3 scripts/pqc_sign.py sign release-assets/SHA256SUMS.txt --mldsa87-key /keys/mldsa87.pem --ed25519-key /keys/ed25519.pem --key-id "${1:-ovid-release-v1}"' -- "$SIGNING_KEY_ID"
+          else
+            echo "Skipping PQC release signature (OVID_RELEASE_MLDSA87_PRIVATE_KEY or OVID_RELEASE_ED25519_PRIVATE_KEY not configured)."
+          fi
+
+      - name: Create Client GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ASSETS=(
+            release-assets/ovid-linux-amd64.tar.gz
+            release-assets/ovid-linux-arm64.tar.gz
+            release-assets/ovid-macos-universal2.tar.gz
+            release-assets/SHA256SUMS.txt
+          )
+          if [ -f release-assets/SHA256SUMS.txt.sig.json ]; then
+            ASSETS+=(release-assets/SHA256SUMS.txt.sig.json)
+          fi
+          gh release create "$TAG" \
+            --title "ovid-client v${VERSION}" \
+            --notes "Standalone CLI binaries and PyPI release for ovid-client ${VERSION}." \
+            "${ASSETS[@]}"
 
   release-client-js:
     name: GitHub Release (ovid-client-js)

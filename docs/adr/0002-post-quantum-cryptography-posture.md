@@ -38,12 +38,14 @@ Adopt a threat-prioritized, three-tier post-quantum cryptography posture modeled
 4. **Off-Site Database Backups**:
    - Encrypt off-site `pg_dump` archives with **`age` v1.3+ hybrid `ML-KEM-768 + X25519`** (`age1pq1...` / `AGE-SECRET-KEY-PQ-1...`) via `deploy/backup_db.sh`.
 
-### Tier 2 — Scheduled for v0.3.1 / v0.4.0
+### Tier 2 — Implemented (v0.4.0)
 
 1. **Private LAN Proxy Hop (`redshirt ↔ holodeck`)**:
-   - Wrap the `192.168.0.28` reverse-proxy hop in a **WireGuard** tunnel with a 256-bit **`PresharedKey`** (and optional Rosenpass sidecar for ~2-minute ML-KEM-1024 PSK rotation).
-2. **Offline Snapshot & Release Verification**:
-   - Add detached **FIPS 204 `ML-DSA-87`** (+ Ed25519 hybrid) signatures on weekly/monthly CC0 snapshots and GitHub Release `SHA256SUMS`, verified by `api/scripts/sync.py --bootstrap` prior to Gate 1 SHA-256 checks.
+   - Wrap the `192.168.0.28` reverse-proxy hop in a **WireGuard** tunnel (`10.100.0.1` ↔ `10.100.0.2`) with a mandatory 256-bit **`PresharedKey`** (`deploy/wireguard/`), with optional **Rosenpass** sidecar for ~2-minute `ML-KEM-1024` (+ Classic McEliece) PSK rotation.
+   - Verified via `scripts/verify-pqc-lan.sh`.
+2. **Offline Snapshot & Release Signatures**:
+   - Attach detached **FIPS 204 `ML-DSA-87` + `Ed25519`** hybrid `.sig.json` signature envelopes via OpenSSL 3.5+ (`api/app/pqc_signing.py`, `scripts/pqc_sign.py`) to weekly/monthly CC0 snapshots (`api/scripts/dump_cc0.py`) and GitHub Release `SHA256SUMS.txt` (`.github/workflows/release.yml`).
+   - Verified in `api/scripts/sync.py --bootstrap` **Gate 0** prior to Gate 1 SHA-256 verification.
 
 ### Tier 3 — Ecosystem-Gated (Public Standards)
 

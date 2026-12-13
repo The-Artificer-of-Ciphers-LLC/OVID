@@ -59,6 +59,7 @@ from app.models import (  # noqa: E402
     Release,
     SyncState,
 )
+from app.pqc_signing import PqcSigningError, verify_file_signature  # noqa: E402
 
 logger = logging.getLogger("ovid.sync")
 
@@ -809,7 +810,17 @@ def download_snapshot(
                 f.write(chunk)
 
 
-def bootstrap(source_url: str, db: Session, client: httpx.Client | None = None) -> int:
+def _truthy_env(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def bootstrap(
+    source_url: str,
+    db: Session,
+    client: httpx.Client | None = None,
+    pubkey_bundle_path: str | None = None,
+    require_signature: bool | None = None,
+) -> int:
     """Import the canonical CC0 snapshot into an empty mirror database.
 
     Three verification gates (D-13) run before ``last_synced_seq`` is set:
@@ -826,6 +837,11 @@ def bootstrap(source_url: str, db: Session, client: httpx.Client | None = None) 
         SystemExit: non-zero on refusal (non-empty DB, D-11) or any gate
             failure — the DB is left untouched / rolled back.
     """
+    if pubkey_bundle_path is None:
+        pubkey_bundle_path = os.environ.get("SYNC_VERIFY_PUBKEY_BUNDLE", "").strip() or None
+    if require_signature is None:
+        require_signature = _truthy_env("SYNC_REQUIRE_SIGNATURE")
+
     # D-11: refuse to bootstrap into a database that already has discs.
     if db.query(Disc).first() is not None:
         logger.error("bootstrap_refused reason=non_empty_database — wipe or point at a fresh DB")
@@ -885,6 +901,41 @@ def bootstrap(source_url: str, db: Session, client: httpx.Client | None = None) 
             # resume via Range (D-12); the error propagates to the caller.
             keep_partial = True
             raise
+
+        # Gate 0: Hybrid ML-DSA-87+Ed25519 signature verification (ADR-0002).
+        if require_signature and not pubkey_bundle_path:
+            logger.error("bootstrap_gate0_failed reason=missing_pubkey_bundle")
+            raise SystemExit(1)
+
+        if pubkey_bundle_path:
+            sig_url = f"{url}.sig.json"
+            try:
+                sig_resp = client.get(sig_url)
+                if sig_resp.status_code != 200:
+                    logger.error(
+                        "bootstrap_gate0_failed reason=sig_fetch_status status=%s url=%s",
+                        sig_resp.status_code, sig_url,
+                    )
+                    raise SystemExit(1)
+                sig_envelope = sig_resp.json()
+            except httpx.HTTPError as exc:
+                logger.error("bootstrap_gate0_failed reason=sig_fetch_error error=%s", exc)
+                raise SystemExit(1)
+            except (ValueError, json.JSONDecodeError) as exc:
+                logger.error("bootstrap_gate0_failed reason=sig_invalid_json error=%s", exc)
+                raise SystemExit(1)
+
+            try:
+                verified = verify_file_signature(gz_path, sig_envelope, pubkey_bundle_path)
+            except PqcSigningError as exc:
+                logger.error("bootstrap_gate0_failed error=%s", exc)
+                raise SystemExit(1)
+
+            logger.info(
+                "bootstrap_gate0_verified key_id=%s algorithm=%s",
+                verified.get("key_id"),
+                verified.get("algorithm"),
+            )
 
         # Gate 1: SHA-256 over the compressed bytes vs the API value
         # (authoritative per D-08).  DB untouched on mismatch.
@@ -1079,6 +1130,14 @@ def main():
         "then exit.  Operator-owned decision: resume/backfill/re-bootstrap "
         "is a human call — this never wipes data (D-19).",
     )
+    parser.add_argument(
+        "--pubkey-bundle", default=None,
+        help="Path to trusted pubkey-bundle.json for Gate 0 snapshot signature verification",
+    )
+    parser.add_argument(
+        "--require-signature", action="store_true", default=None,
+        help="Fail closed in --bootstrap if pubkey-bundle is not configured",
+    )
 
     args = parser.parse_args()
 
@@ -1108,7 +1167,12 @@ def main():
         SessionLocal = make_session_factory(engine)
         db = SessionLocal()
         try:
-            imported = bootstrap(source_url, db)
+            imported = bootstrap(
+                source_url,
+                db,
+                pubkey_bundle_path=args.pubkey_bundle,
+                require_signature=args.require_signature,
+            )
             logger.info("bootstrap_done records=%d", imported)
         finally:
             db.close()

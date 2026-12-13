@@ -1,0 +1,28 @@
+# OVID Rosenpass Sidecar Configuration — holodeck (ADR-0002, PQC-05)
+# Install on holodeck as /etc/rosenpass/ovid.toml (chmod 600).
+#
+# Rosenpass continuously rotates the WireGuard `wg-ovid` PresharedKey (~every 2 min)
+# using a hybrid post-quantum KEM (ML-KEM-1024 + Classic McEliece) over UDP 9999,
+# upgrading the static WireGuard PSK to forward-secret PQ key exchange.
+#
+# Generate Rosenpass PQ keypair (never commit real keys):
+#   sudo mkdir -p /etc/rosenpass/peers
+#   sudo rosenpass gen-keys --secret-key /etc/rosenpass/pqsk --public-key /etc/rosenpass/pqpk
+#   sudo chmod 600 /etc/rosenpass/pqsk
+#
+# Run via systemd:
+#   rosenpass exchange-config /etc/rosenpass/ovid.toml
+
+public_key = "/etc/rosenpass/pqpk"
+secret_key = "/etc/rosenpass/pqsk"
+listen = ["192.168.0.28:9999"]
+verbosity = "Verbose"
+
+[[peers]]
+public_key = "/etc/rosenpass/peers/redshirt.pqpk"
+# Optional endpoint if holodeck initiates to redshirt; omit when redshirt initiates:
+# endpoint = "<REPLACE_WITH_REDSHIRT_LAN_IP>:9999"
+
+[peers.wireguard]
+interface = "wg-ovid"
+pubkey = "<REPLACE_WITH_REDSHIRT_WG_PUBLIC_KEY>"

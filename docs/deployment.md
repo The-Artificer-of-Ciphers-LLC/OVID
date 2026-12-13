@@ -250,6 +250,26 @@ openssl s_client -connect api.oviddb.org:443 -servername api.oviddb.org \
   -tls1_3 -groups X25519MLKEM768 </dev/null 2>&1 | grep -E "Protocol|Negotiated TLS1.3 group"
 ```
 
+### Harden the redshirt ↔ holodeck LAN Hop (WireGuard + Rosenpass)
+
+To protect internal reverse-proxy traffic (`192.168.0.28`) against passive LAN capture, wrap the `redshirt ↔ holodeck` hop in a WireGuard tunnel (`10.100.0.1/24` ↔ `10.100.0.2/24`) with a mandatory 256-bit `PresharedKey` and optional Rosenpass `ML-KEM-1024` PSK rotation:
+
+1. **Generate keys and configure WireGuard on both hosts:**
+   - Generate a shared 256-bit `PresharedKey` with `wg genpsk`, plus interface keypairs (`wg genkey | tee privatekey | wg pubkey > publickey`).
+   - On **holodeck**, copy `deploy/wireguard/wg-ovid-holodeck.conf.example` to `/etc/wireguard/wg-ovid.conf` (`10.100.0.2/24`, `ListenPort = 51820`), insert the keys, and allow ports `3100`, `8100`, and `8101` on the `wg-ovid` interface (e.g. via UFW).
+   - On **redshirt**, copy `deploy/wireguard/wg-ovid-redshirt.conf.example` to `/etc/wireguard/wg-ovid.conf` (`10.100.0.1/24`, peer `Endpoint = 192.168.0.28:51820`, `AllowedIPs = 10.100.0.2/32`), and insert the matching `PresharedKey` and public/private keys.
+   - Enable and start the tunnel on both hosts: `sudo systemctl enable --now wg-quick@wg-ovid`.
+2. **(Optional) Enable Rosenpass PQ PSK rotation:**
+   - Copy `deploy/wireguard/rosenpass-ovid.toml.example` to configure the Rosenpass sidecar to rotate the `wg-ovid` `PresharedKey` approximately every 2 minutes using `ML-KEM-1024` (+ Classic McEliece) hybrid key exchange.
+3. **Switch nginx `proxy_pass` and update `OVID_FORWARDED_ALLOW_IPS`:**
+   - On **redshirt** (`/root/compose/nginx/nginx.conf`), change all `proxy_pass` targets from `192.168.0.28` to `10.100.0.2` (ports `3100`, `8100`, `8101`), then run `nginx -t` and reload nginx.
+   - On **holodeck**, update `OVID_FORWARDED_ALLOW_IPS` in `.env.production` to include `10.100.0.1` (e.g. `172.18.0.1,10.100.0.1,127.0.0.1`) so Gunicorn trusts `X-Forwarded-For` headers arriving over the tunnel.
+4. **Verify the tunnel:**
+
+   ```bash
+   ./scripts/verify-pqc-lan.sh
+   ```
+
 ### 7. TLS Certificate Renewal
 
 Certs are issued by Let's Encrypt via certbot running as a Docker service (`certbot_www`) on redshirt. A **weekly cron job** already handles automatic renewal:
@@ -322,7 +342,12 @@ Because TLS terminates at redshirt, `deploy/Caddyfile` runs Caddy with `auto_htt
 15 3 * * *  /srv/ovid/deploy/purge_ip_hashes.sh >> /var/log/ovid-dump/cron-purge-ip-hash.log 2>&1
 ```
 
-**Retention** is dump-side, not serving-side: `dump_cc0.py --retain` (appended automatically by the monthly `run_dump.sh` mode) keeps the last **8 weekly** and **12 monthly** artifacts by filename date and prunes the rest with their `.sha256` sidecars. Caddy serves whatever is in the root; dated files are immutable and cached (`Cache-Control: public, max-age=604800, immutable`), `/latest` is `no-cache`, and the root is never browse-listed.
+**Retention** is dump-side, not serving-side: `dump_cc0.py --retain` (appended automatically by the monthly `run_dump.sh` mode) keeps the last **8 weekly** and **12 monthly** artifacts by filename date and prunes the rest with their `.sha256` and `.sig.json` sidecars. Caddy serves whatever is in the root; dated files are immutable and cached (`Cache-Control: public, max-age=604800, immutable`), `/latest` is `no-cache`, and the root is never browse-listed.
+
+**Snapshot Signing & Mirror Verification (Tier 2 PQC):**
+
+- **Canonical snapshot signing:** Generate a hybrid `ML-DSA-87+Ed25519` keypair with `python3 scripts/pqc_sign.py keygen --out-dir /etc/ovid/signing --key-id ovid-snapshot-v1` (OpenSSL 3.5+ required), then set `OVID_SIGNING_MLDSA87_KEY_PATH` and `OVID_SIGNING_ED25519_KEY_PATH` (and optionally `OVID_SIGNING_KEY_ID`) in the canonical host environment for `deploy/run_dump.sh` / `api/scripts/dump_cc0.py`. Both key variables must be set together; leaving both unset skips signing for backwards compatibility.
+- **Mirror bootstrap verification:** On self-hosted mirrors, set `SYNC_VERIFY_PUBKEY_BUNDLE` to the path of the trusted `pubkey-bundle.json` and `SYNC_REQUIRE_SIGNATURE=true` so `api/scripts/sync.py --bootstrap` verifies `<snapshot_url>.sig.json` in Gate 0 before Gate 1 SHA-256 checks.
 
 **FALLBACK BRANCH (if the redshirt edge change proves impossible):** point `snapshots.oviddb.org` directly at holodeck's public address (DNS-only in Cloudflare), port-forward `80`/`443`, remove `{ auto_https off }` from `deploy/Caddyfile`, change `http://snapshots.oviddb.org` to `snapshots.oviddb.org`, and publish `80:80` + `443:443` in `docker-compose.prod.yml`. Verify with `curl -fsSI https://snapshots.oviddb.org/latest` (`200`).
 
