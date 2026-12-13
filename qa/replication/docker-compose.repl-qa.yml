@@ -223,6 +223,7 @@ services:
       - ./run_qa.py:/qa/run_qa.py:ro
     environment:
       <<: *api-env
+      OVID_DB_PASSWORD: ovidqa
       SNAPSHOT_BASE_URL: http://primary-snapshots
     networks:
       - ovid-repl-qa-net
