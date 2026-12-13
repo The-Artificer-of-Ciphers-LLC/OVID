@@ -33,6 +33,20 @@ if ! pip3 show ovid-client >/dev/null 2>&1; then
     fi
 fi
 
+# Optionally install ovid-arm wheel if staged in /home/arm/ovid/
+if ! pip3 show ovid-arm >/dev/null 2>&1; then
+    for arm_wheel in /home/arm/ovid/ovid_arm-*.whl; do
+        if [ -f "$arm_wheel" ]; then
+            echo "[ovid-entrypoint] Installing ovid-arm from $arm_wheel..."
+            pip3 install --quiet --root-user-action=ignore "$arm_wheel" || true
+            break
+        fi
+    done
+fi
+
+# Ensure state directory exists for pending queue & manifests
+mkdir -p "${OVID_STATE_DIR:-/home/arm/ovid/state}" 2>/dev/null || true
+
 # ── Step 2: Verify original identify.py backup exists ────────────
 # The original identify_original.py is deployed alongside identify.py
 # (mounted from the host).  We no longer copy at runtime because the

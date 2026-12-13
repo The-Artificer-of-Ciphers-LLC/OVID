@@ -28,15 +28,43 @@ Composite titles (`title_type` of `"play_all"` or `"combined_episode"`) are auto
 
 See [README](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/blob/main/README.md) for why OVID complements TMDB/OMDb, and [How to submit discs to OVID](submitting-discs.md) for contributing full metadata.
 
+### `ovid-arm` CLI & Package
+
+OVID ships an installable integration package under `arm/` (`ovid-arm`, installed in Python as `ovid_arm` so it never shadows ARM's `/opt/arm/arm/` package):
+
+```bash
+pip install ./arm
+```
+
+Available commands:
+
+| Command | Purpose |
+|---|---|
+| `ovid-arm install [--mode docker\|bare-metal] [--target DIR] [--force]` | Stage Docker overlay files (`--mode docker`, default `/home/arm/ovid`) or install directly into an existing ARM ripper directory (`--mode bare-metal`, default `/opt/arm/arm/ripper`). |
+| `ovid-arm uninstall [--target DIR]` | Restore `identify_original.py` to `identify.py` and remove OVID shim files on bare-metal installs. |
+| `ovid-arm doctor [--api-url URL] [--token TOKEN] [--arm-dir DIR] [--state-dir DIR] [--json]` | Verify `ovid-client`, `libdvdread` (`dvd1-*` fallback check), API `/health`, token `/v1/auth/me`, ARM `identify_original.py` contract, and writable state directory. |
+| `ovid-arm lookup <disc_path> [--api-url URL] [--json]` | Fingerprint a disc and query OVID directly. |
+| `ovid-arm rename <rip_dir> --manifest <path> [--dry-run] [--json]` | Organize MakeMKV/ARM output tracks into Plex/Jellyfin/Emby episode and extras folders using an OVID manifest. |
+| `ovid-arm pending list [--state-dir DIR] [--json]` | List locally queued unknown discs stored in `$OVID_STATE_DIR/pending.json`. |
+| `ovid-arm pending submit [--fingerprint FP] [--api-url URL] [--token TOKEN] [--state-dir DIR] [--auto]` | Submit queued unknown discs (interactively or with `--auto` using ARM's guess) and remove succeeded entries. |
+| `ovid-arm pending clear [--fingerprint FP \| --all] [--state-dir DIR]` | Remove one or all entries from the local pending queue. |
+
+### Post-Rip Plex/Jellyfin/Emby Renaming
+
+When OVID matches a disc, `arm/identify_ovid.py` saves a per-disc manifest and `arm/post_rip.py` (or `ovid-arm rename`) maps MakeMKV track indices (`*_t00.mkv`, etc.) to standard media-server paths:
+
+- **Episodes:** `Season XX/Show Name - SXXEXX - Episode Title.mkv` (including `SXXEXX-EXX` for combined multi-part episodes).
+- **Non-TMDB Extras:** Mapped into `Behind The Scenes/`, `Deleted Scenes/`, `Featurettes/`, `Interviews/`, and `Trailers/`.
+
 ---
 
 ## Deploying the OVID shim into ARM
 
 ARM currently has no plugin system, so OVID hooks in by bind-mounting a shim over ARM's own
-`identify.py`. The container is managed by `docker-compose.arm.yml` as a standalone Compose
-project named `ovid-arm`.
+`identify.py` (Docker) or installing into `/opt/arm/arm/ripper/` (bare-metal). The Docker container
+is managed by `docker-compose.arm.yml` as a standalone Compose project named `ovid-arm`.
 
-> **Note:** For the upcoming official ARM plugin integration planned in Milestone 0.5, see [OVID Product Spec](OVID-product-spec.md).
+> **Upstream Proposal:** See [Upstream ARM Metadata Provider Proposal](arm-upstream-proposal.md) for the planned native `METADATA_PROVIDER=ovid` integration in upstream ARM.
 
 ### How the shim is wired
 
@@ -45,8 +73,22 @@ project named `ovid-arm`.
 | `identify.py` | `/opt/arm/arm/ripper/identify.py` | The shim. Exports `identify(job)` — what ARM's `main.py` calls. Tries OVID first, delegates on miss. |
 | `identify_original.py` | `/opt/arm/arm/ripper/identify_original.py` | Verbatim copy of ARM's own `identify.py`, extracted from the image. The shim delegates to this. |
 | `identify_ovid.py` | `/opt/arm/arm/ripper/identify_ovid.py` | OVID lookup/fingerprint/submit helpers. |
-| `entrypoint_wrapper.sh` | `/entrypoint_wrapper.sh` | Runs before ARM's init: installs the `ovid-client` wheel, then `exec`s `/sbin/my_init`. |
+| `pending_queue.py` | `/opt/arm/arm/ripper/pending_queue.py` | Local JSON queue for unknown discs (`$OVID_STATE_DIR/pending.json`). |
+| `post_rip.py` | `/opt/arm/arm/ripper/post_rip.py` | Post-rip Plex/Jellyfin/Emby episode & extras renamer. |
+| `entrypoint_wrapper.sh` | `/entrypoint_wrapper.sh` | Runs before ARM's init: installs `ovid-client` (and `ovid-arm` if staged), ensures state dir exists, then `exec`s `/sbin/my_init`. |
 | `ovid_client-<version>-py3-none-any.whl` | same path under `/home/arm/ovid/` | Installed by the wrapper. |
+| `state/` | `/home/arm/ovid/state` | Persistent local queue and manifest directory. |
+
+### One-Command Docker Staging (`arm/install.sh`)
+
+You can stage all required files and extract `identify_original.py` from the ARM image in one step:
+
+```bash
+./arm/install.sh                 # stages into ${ARM_OVID_DIR:-/home/arm/ovid}
+./arm/install.sh --refresh-original  # re-extracts identify_original.py after pulling a new ARM image
+```
+
+Or use `ovid-arm install --mode docker` (or `--mode bare-metal` for non-Docker ARM installs).
 
 ### Operator setup
 
@@ -111,6 +153,8 @@ beside the Compose file, or export them:
 | `OVID_NETWORK` | `ovid-prod_default` | External network of the OVID API stack to join |
 | `OVID_API_URL` | `http://ovid-prod-api:8000` | API base URL, resolved on that network |
 | `OVID_API_TOKEN` | *(empty)* | JWT for authenticated auto-submission |
+| `OVID_SUBMIT_MODE` | `register` | Unknown-disc behavior: `register` (`POST /v1/disc/register`), `auto` (full `POST /v1/disc` with ARM metadata), or `off` (local pending queue only) |
+| `OVID_STATE_DIR` | `/home/arm/ovid/state` | Directory for `pending.json` and OVID rip manifests |
 | `OVID_ENABLED` | `true` | Set `false` to bypass OVID entirely |
 | `ARM_OVID_DIR` | `/home/arm/ovid` | Where the staged integration files live |
 | `ARM_HOME`, `ARM_MUSIC_DIR`, `ARM_LOGS_DIR`, `ARM_MEDIA_DIR`, `ARM_CONFIG_DIR` | under `/home/arm` | ARM's standard data paths |

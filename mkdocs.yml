@@ -60,6 +60,7 @@ nav:
     - Governance Model: governance.md
     - Data Licensing (CC0): data-license.md
     - Privacy Policy: privacy.md
+    - ARM Upstream Provider Proposal: arm-upstream-proposal.md
     - Architecture Decisions:
       - ADR-0001 libdvdread Migration: adr/0001-stage-libdvdread-disc-identity-migration.md
       - ADR-0002 Post-Quantum Cryptography: adr/0002-post-quantum-cryptography-posture.md
