@@ -4,6 +4,14 @@ All notable changes to OVID are documented in this file.
 
 This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILESTONE.PATCH` during pre-release development. See the [product spec](docs/OVID-product-spec.md) for the versioning scheme.
 
+## [0.5.0] — 2026-12-13
+
+### Added & Changed
+- **ARM Plugin Phase 1 — Rich OVID job mapping, pending queue & post-rip renamer (#94/#97):** Added full movie, multi-disc set, and TV series episode extraction (`arm/identify_ovid.py`), unknown-disc auto-submission/local pending queue (`arm/pending_queue.py`), and Plex/Jellyfin/Emby post-rip episode & extras renaming (`arm/post_rip.py`).
+- **ARM Plugin Phase 2 — `ovid-arm` package, CLI, installer & upstream proposal (#95/#102):** Packaged `ovid-arm` (`arm/pyproject.toml`, `arm/README.md`) with `ovid-arm` CLI (`doctor`, `install`, `uninstall`, `lookup`, `rename`, `pending`), Docker/bare-metal installer, and `docs/arm-upstream-proposal.md`.
+- **Cloud-ready Kubernetes deployment stack (#99/#100):** Added Kustomize manifests under `deploy/k8s/` and deployment guide (`docs/kubernetes-deployment.md`).
+- **Release packaging & repo polish (#98, #101):** Added `ovid-arm` wheel build, smoke-test, and GitHub Release asset publishing in `.github/workflows/release.yml`, configured GitHub Sponsors (`trek-e`), and standardized `README.md` `Status & Releases` to the last 5 releases.
+
 ## [0.4.4] — 2026-12-13
 
 ### Added & Changed
