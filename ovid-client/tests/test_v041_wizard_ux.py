@@ -849,3 +849,36 @@ def test_inline_non_consuming_combined_dup_and_auto_overlap_tagging(monkeypatch)
     _tag_overlapping_composites(mappings)
     assert mappings[0]["is_composite"] is True
     assert mappings[0]["title_type"] == "play_all"
+
+
+def test_inline_space_separated_assignment_alternate_cuts(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    # Simulate 5 playable titles (e.g. Blake's 7 disc with alternate FX cuts on Titles 2 and 4)
+    structure = _make_ep_structure([2520, 2520, 2520, 2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1700 + i}
+        for i in range(1, 7)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # '01 1' rejected by leading-zero guard; '2 1' maps Title 2 -> Ep 1 (cascades 3->2, 4->3);
+    # '4 2' maps Title 4 -> Ep 2; '0 s' drops Title 0 (cascades Title 1->1, Title 2->2? Wait:
+    # dropping Title 0 cascades from ep 1 down to Title 1=1, Title 2=2, Title 3=3, Title 4=4).
+    # Let's test '2 1', '4 2', '1 s', 'a' -> Title 0=1, Title 1=None, Title 2=1, Title 3=2, Title 4=3?
+    # Better: test '01 1', '2 1', '4 2', 'a' directly so Title 2=1 and Title 4=2 are preserved!
+    answers = iter(["1", "01 1", "2 1", "4 2", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    updated, _, _ = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    assert "Ambiguous title index '01'" in buf.getvalue()
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[1].episode_number == 2
+    assert updated.titles[2].episode_number == 1
+    assert updated.titles[3].episode_number == 2
+    assert updated.titles[4].episode_number == 2

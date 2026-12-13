@@ -855,7 +855,7 @@ def _prompt_tv_episode_mappings(
                     "  a         accept current mappings\n"
                     "  c 0       toggle Title 0 between 1-ep and 2-ep (aliases: combine 0, split 0, toggle 0)\n"
                     "  m 0       toggle Title 0 as non-consuming combined duplicate (aliases: dup 0, composite 0)\n"
-                    "  0=1-2     set Title 0 to episodes 1-2 (or 0=1, 0=s to drop)\n"
+                    "  0=1-2     set Title 0 to episodes 1-2 (or 0 1-2, 2 1, 0=s / 0 s to drop)\n"
                     "  0         edit Title 0 interactively\n"
                     "  x 0       drop Title 0 (or multi-drop: 'x 0 2 4', 'x 0,2,4', 'x 3-4') and shift subsequent titles\n"
                     "  u / r     undo last change / reset to initial proposals\n"
@@ -1057,7 +1057,7 @@ def _prompt_tv_episode_mappings(
                     )
                 break
 
-            m_assign = re.fullmatch(r"(\d+)\s*=\s*(.*)", action_low)
+            m_assign = re.fullmatch(r"(\d+)(?:\s*=\s*(.*)|\s+(\S.*))", action_low)
             if m_assign:
                 raw_idx = m_assign.group(1)
                 if raw_idx.startswith("0") and len(raw_idx) > 1:
@@ -1070,7 +1070,7 @@ def _prompt_tv_episode_mappings(
                 if t_idx not in title_by_idx:
                     console.print(f"[yellow]Unknown title #{t_idx}.[/yellow]")
                     continue
-                ep_spec = m_assign.group(2).strip()
+                ep_spec = (m_assign.group(2) if m_assign.group(2) is not None else m_assign.group(3)).strip()
                 if not ep_spec:
                     console.print(
                         "[yellow]Specify an episode number, range, or 's' after '=' "
@@ -1079,8 +1079,8 @@ def _prompt_tv_episode_mappings(
                     continue
                 if not _apply_title_ep_spec(t_idx, ep_spec):
                     console.print(
-                        "[yellow]Enter a positive episode number (e.g. 0=1), "
-                        "range (e.g. 0=1-2), or '0=s' to drop.[/yellow]"
+                        "[yellow]Enter a positive episode number (e.g. 0=1 or 0 1), "
+                        "range (e.g. 0=1-2 or 0 1-2), or '0=s' / '0 s' to drop.[/yellow]"
                     )
                     continue
                 break
