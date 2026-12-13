@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ovid-client"
 version = "0.4.1"
-description = "OVID disc fingerprinting client — generates stable identifiers for DVD and Blu-ray discs"
+description = "OVID disc fingerprinting client — generates stable identifiers for DVD, Blu-ray, and 4K UHD discs"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.11"
@@ -34,8 +34,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/The-Artificer-of-Ciphers-LLC/OVID"
+Homepage = "https://oviddb.org"
+Documentation = "https://the-artificer-of-ciphers-llc.github.io/OVID/"
 Repository = "https://github.com/The-Artificer-of-Ciphers-LLC/OVID"
+Changelog = "https://github.com/The-Artificer-of-Ciphers-LLC/OVID/blob/main/CHANGELOG.md"
 "Bug Tracker" = "https://github.com/The-Artificer-of-Ciphers-LLC/OVID/issues"
 
 [project.optional-dependencies]
