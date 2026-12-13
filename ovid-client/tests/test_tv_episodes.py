@@ -288,15 +288,17 @@ def test_wizard_tv_series_accept_tmdb_mappings(monkeypatch) -> None:
     )
 
     prompt_answers = iter([
-        "",   # edition_name
-        "1",  # season_number
-        "a",  # accept proposed mappings
+        "tv_series",  # content_type override
+        "",           # edition_name
+        "1",          # season_number
+        "a",          # accept proposed mappings
     ])
     int_answers = iter([
-        1,  # disc_number
         3,  # total_discs
+        1,  # disc_number
         1,  # starting_episode
     ])
+    mock_client.search_sets.return_value = {"results": []}
     monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(prompt_answers))
     monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: next(int_answers))
     monkeypatch.setattr("click.confirm", lambda *args, **kwargs: False)
@@ -334,11 +336,12 @@ def test_wizard_tv_series_edit_and_manual_fallback(monkeypatch) -> None:
     monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, season: [])
 
     prompt_answers = iter([
-        "",         # edition_name
-        "2",        # season_number
-        "5-6",      # title 0 episode range
-        "Two-Part", # title 0 episode name
-        "",         # title 1 skipped
+        "tv_series",  # content_type
+        "",           # edition_name
+        "2",          # season_number
+        "5-6",        # title 0 episode range
+        "Two-Part",   # title 0 episode name
+        "",           # title 1 skipped
     ])
     int_answers = iter([1, 1])
     confirm_answers = iter([
@@ -382,14 +385,16 @@ def test_wizard_tv_series_edit_proposed_mappings_and_skip(monkeypatch) -> None:
         ],
     )
 
-    # Edit mode: override title 0 to episode 2 and title 1 skipped
+    # Edit mode: override title 0 to episode 2 and title 1 skipped, then accept re-rendered table
     prompt_answers = iter([
-        "",     # edition_name
-        "1",    # season_number
-        "e",    # edit proposed mappings
-        "2",    # title 0 -> episode 2
+        "tv_series",    # content_type
+        "",             # edition_name
+        "1",            # season_number
+        "e",            # edit proposed mappings
+        "2",            # title 0 -> episode 2
         "Custom Name",  # title 0 episode name
-        "",     # title 1 -> skip
+        "s",            # title 1 -> skip
+        "a",            # accept updated table
     ])
     int_answers = iter([1, 1, 1])
     monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(prompt_answers))
@@ -405,7 +410,7 @@ def test_wizard_tv_series_edit_proposed_mappings_and_skip(monkeypatch) -> None:
     assert "episode_number" not in payload["titles"][1]
 
     # Skip mode (blank season)
-    prompt_answers_skip = iter(["", ""])
+    prompt_answers_skip = iter(["tv_series", "", ""])
     int_answers_skip = iter([1, 1])
     monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(prompt_answers_skip))
     monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: next(int_answers_skip))
@@ -447,3 +452,105 @@ def test_client_patch_disc_titles_success_and_error() -> None:
     with patch.object(client._session, "patch", return_value=err_resp):
         with pytest.raises(click.ClickException, match="API patch_disc_titles failed \\(422\\)"):
             client.patch_disc_titles("fp-abc", titles)
+
+
+# ---------------------------------------------------------------------------
+# 5. v0.4.1 Episode Mapping Enhancements (#60 & #63)
+# ---------------------------------------------------------------------------
+
+
+def test_suggest_episode_mappings_rejects_157x_bonus_documentary() -> None:
+    """71m (1.57x of 45m) bonus documentary falls between 1.35x and 1.65x and is rejected."""
+    titles = [
+        NormalizedTitle(title_index=0, duration_secs=2700, chapter_count=6, is_main_feature=False),  # 45m (1.0x)
+        NormalizedTitle(title_index=1, duration_secs=4260, chapter_count=2, is_main_feature=False),  # 71m (1.57x)
+        NormalizedTitle(title_index=2, duration_secs=2680, chapter_count=6, is_main_feature=False),  # 44.7m (1.0x)
+    ]
+    episodes = [
+        {"episode_number": 1, "name": "Ep 1", "runtime": 45, "tmdb_episode_id": 101},
+        {"episode_number": 2, "name": "Ep 2", "runtime": 45, "tmdb_episode_id": 102},
+        {"episode_number": 3, "name": "Ep 3", "runtime": 45, "tmdb_episode_id": 103},
+    ]
+    mappings = suggest_episode_mappings(titles, episodes, season_number=1)
+    assert [m["title_index"] for m in mappings] == [0, 2]
+    assert [m["episode_code"] for m in mappings] == ["S01E01", "S01E02"]
+
+
+def test_suggest_episode_mappings_structural_profile_rejects_bonus_featurette() -> None:
+    """When 1x cluster has median_chapters >= 4 and median_audio >= 2, reject ch<=2 & audio<=1."""
+    from ovid.disc_structure import NormalizedTrack
+
+    ep_tracks = [
+        NormalizedTrack(track_index=0, language_code="en", codec="ac3", channels=6),
+        NormalizedTrack(track_index=1, language_code="es", codec="ac3", channels=2),
+    ]
+    bonus_tracks = [
+        NormalizedTrack(track_index=0, language_code="en", codec="ac3", channels=2),
+    ]
+    titles = [
+        NormalizedTitle(title_index=0, duration_secs=2600, chapter_count=6, is_main_feature=False, audio_tracks=ep_tracks),
+        NormalizedTitle(title_index=1, duration_secs=2600, chapter_count=1, is_main_feature=False, audio_tracks=bonus_tracks),  # 1x-dur bonus!
+        NormalizedTitle(title_index=2, duration_secs=5200, chapter_count=2, is_main_feature=False, audio_tracks=bonus_tracks),  # 2x-dur bonus!
+        NormalizedTitle(title_index=3, duration_secs=2650, chapter_count=6, is_main_feature=False, audio_tracks=ep_tracks),
+    ]
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 44, "tmdb_episode_id": 200 + i}
+        for i in range(1, 5)
+    ]
+    mappings = suggest_episode_mappings(titles, episodes, season_number=1)
+    assert [m["title_index"] for m in mappings] == [0, 3]
+    assert [m["episode_code"] for m in mappings] == ["S01E01", "S01E02"]
+
+
+def test_suggest_episode_mappings_dvd_play_all_does_not_shift_episodes() -> None:
+    """Play-All title before individual episodes is annotated without shifting ep_idx."""
+    titles = [
+        NormalizedTitle(title_index=0, duration_secs=10080, chapter_count=24, is_main_feature=True),  # Play All (4x)
+        NormalizedTitle(title_index=1, duration_secs=2520, chapter_count=6, is_main_feature=False),
+        NormalizedTitle(title_index=2, duration_secs=2520, chapter_count=6, is_main_feature=False),
+        NormalizedTitle(title_index=3, duration_secs=2520, chapter_count=6, is_main_feature=False),
+        NormalizedTitle(title_index=4, duration_secs=2520, chapter_count=6, is_main_feature=False),
+    ]
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 300 + i}
+        for i in range(1, 6)
+    ]
+    mappings = suggest_episode_mappings(titles, episodes, season_number=1)
+    assert len(mappings) == 5
+    play_all = mappings[0]
+    assert play_all["title_index"] == 0
+    assert play_all["is_composite"] is True
+    assert play_all["title_type"] == "play_all"
+    assert play_all["episode_code"] == "S01E01-E04"
+    # Individual episodes must NOT be shifted
+    assert [m["episode_code"] for m in mappings[1:]] == ["S01E01", "S01E02", "S01E03", "S01E04"]
+
+
+def test_suggest_episode_mappings_bd_clip_names_combined_episode() -> None:
+    """Blu-ray combined 2-part title detected by clip_names without shifting individual episodes."""
+    titles = [
+        NormalizedTitle(
+            title_index=0, duration_secs=5040, chapter_count=12, is_main_feature=True,
+            clip_names=["00001", "00002"],
+        ),
+        NormalizedTitle(
+            title_index=1, duration_secs=2520, chapter_count=6, is_main_feature=False,
+            clip_names=["00001"],
+        ),
+        NormalizedTitle(
+            title_index=2, duration_secs=2520, chapter_count=6, is_main_feature=False,
+            clip_names=["00002"],
+        ),
+    ]
+    episodes = [
+        {"episode_number": 1, "name": "Part 1", "runtime": 42, "tmdb_episode_id": 401},
+        {"episode_number": 2, "name": "Part 2", "runtime": 42, "tmdb_episode_id": 402},
+    ]
+    mappings = suggest_episode_mappings(titles, episodes, season_number=2)
+    assert len(mappings) == 3
+    assert mappings[0]["title_index"] == 0
+    assert mappings[0]["is_composite"] is True
+    assert mappings[0]["title_type"] == "combined_episode"
+    assert mappings[0]["episode_code"] == "S02E01-E02"
+    assert mappings[1]["episode_code"] == "S02E01"
+    assert mappings[2]["episode_code"] == "S02E02"

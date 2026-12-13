@@ -19,22 +19,23 @@ Map individual DVD, Blu-ray, and 4K UHD disc titles to TV series episodes (`SxxE
    ovid scan --wizard /dev/sr0
    ```
 
-3. Select the TV series from the TMDB `/search/multi` results (or enter `tv:<tmdb_id>` / a TMDB TV URL directly).
-4. When prompted for a **Season number**, enter `1`, `2`, etc. (use `0` for Specials).
-5. `ovid` fetches the season's episodes from TMDB and proposes duration-matched `SxxEyy` mappings for playable titles (filtering out short menus and extras).
-6. **Accept, edit, or skip** each proposed mapping before submitting. If no TMDB credentials are configured, enter `season_number`, `episode_number`, and `episode_name` manually.
-7. For multi-disc TV sets (`Total discs > 1`), `ovid` ejects after each disc and prompts for the next disc in sequence.
+3. Select the TV series from the TMDB `/search/multi` results (or enter `tv:<tmdb_id>` / a TMDB TV URL directly), and confirm or override the **Content type** (`movie` / `tv_series` / `special`) if needed.
+4. When prompted for a **Season number**, enter `1`, `2`, etc. (use `0` for Specials, or `s`/`skip` to skip episode mapping). Then confirm the **Starting episode number** (defaults to `1`, or the next unmapped episode across prior discs in the set).
+5. `ovid` fetches the season's episodes from TMDB and proposes duration- and structure-matched `SxxEyy` mappings for playable titles (filtering out short menus, bonus documentaries, and Play-All composites).
+6. **Accept, edit, or skip** the proposed mappings. In edit mode, you can step through all playable titles, press `s`/`-` to skip/clear a title, `b` to go back, and accept cascading episode defaults; after editing, `ovid` re-displays the updated table for final confirmation before submitting. If no TMDB credentials are configured, enter `season_number`, `episode_number`, and `episode_name` manually.
+7. For multi-disc TV sets (`Total discs > 1`), `ovid` automatically searches for an existing set, shows imported disc slots, carries forward the season and next starting episode across discs, and ejects after every disc (including the final disc; pass `--no-eject` to keep the tray closed).
 
 See [CLI Reference (`ovid-client`)](cli-reference.md) for all `ovid scan` flags.
 
 ---
 
-## Handling 2-part combined episodes
+## Handling 2-part combined & Play-All titles
 
-When a single disc title contains a two-part episode (roughly 2× the typical episode runtime), `ovid scan --wizard` proposes a combined range such as `S01E01-E02` by setting both `episode_number` and `episode_end_number`:
+When a single disc title contains a standalone two-part episode (roughly 1.65–2.35× the typical episode runtime with no matching individual episode titles on the disc), `ovid scan --wizard` proposes a combined range such as `S01E01-E02` by setting both `episode_number` and `episode_end_number`:
 
 - **Single episode:** `season_number = 1`, `episode_number = 1`, `episode_end_number = null` → `S01E01`.
 - **Two-part combined episode:** `season_number = 1`, `episode_number = 1`, `episode_end_number = 2` → `S01E01-E02`.
+- **Play-All / composite titles:** When a disc includes both individual episode titles and a Play-All or combined title covering those same episodes, `ovid` maps the individual episodes sequentially without shifting their episode numbers and labels the composite title (`[play_all]` or `[combined]`). ARM omits redundant composite duplicates when all constituent episodes are already present.
 
 You can also enter or adjust `episode_end_number` manually in the wizard or in the Web UI Episode Mapper.
 
@@ -43,7 +44,7 @@ You can also enter or adjust `episode_end_number` manually in the wizard or in t
 ## Option 2: Map or edit episodes in the Web UI
 
 1. Sign in at [oviddb.org](https://oviddb.org) and open the disc page (`/disc/<fingerprint>`).
-2. View existing `S01E01` / `S01E01–E02` badges and episode names in the **Titles** table.
+2. View existing `S01E01` / `S01E01–E02` badges and episode names in the **Titles** table. For `unverified` discs, the original submitter and admins can also view and edit titles inline directly on the disc page without filing a dispute.
 3. Use the inline **Episode Mapper** to set or update `season_number`, `episode_number`, `episode_end_number`, `episode_name`, `title_type`, and an optional `edit_note`.
 4. Submit to save via `PATCH /v1/disc/{fingerprint}/titles`. Every change is recorded in **Edit History**.
 5. Open the parent box set page (`/set/<id>`) to view `Season N` and `episode_range` badges across all discs in the set.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
@@ -70,6 +71,10 @@ class WizardSessionContext:
 
     metadata: ContributorMetadata
     disc_set_id: str | None = None
+    season_number: int | None = None
+    next_starting_episode: int = 1
+    tmdb_episodes_cache: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
+    existing_slots: set[int] = field(default_factory=set)
 
 
 def _open_disc_for_scan(source_path: str) -> Any:
@@ -207,9 +212,78 @@ def _apply_episode_mappings(
                     episode_end_number=m.get("episode_end_number"),
                     episode_name=m.get("episode_name"),
                     tmdb_episode_id=m.get("tmdb_episode_id"),
+                    title_type=m.get("title_type", t.title_type),
                 )
             )
     return replace(structure, titles=updated_titles)
+
+
+def _infer_season_and_next_ep(discs: list[dict[str, Any]]) -> tuple[int | None, int]:
+    """Infer (season_number, next_starting_episode) from existing set discs' episode_ranges."""
+    best: tuple[int, int] | None = None
+    pattern = re.compile(r"S(\d+)E(\d+)(?:-E(\d+))?", re.IGNORECASE)
+    for d in discs:
+        raw_ranges = d.get("episode_ranges") or d.get("episode_range") or []
+        if isinstance(raw_ranges, str):
+            raw_ranges = [raw_ranges]
+        if not isinstance(raw_ranges, list):
+            continue
+        for item in raw_ranges:
+            if not isinstance(item, str):
+                continue
+            for m in pattern.finditer(item):
+                season = int(m.group(1))
+                ep_start = int(m.group(2))
+                ep_end = int(m.group(3)) if m.group(3) else ep_start
+                candidate = (season, ep_end)
+                if best is None or candidate > best:
+                    best = candidate
+    if best is None:
+        return None, 1
+    return best[0], best[1] + 1
+
+
+def _render_mappings_table(
+    console: Any,
+    titles: list[Any],
+    mappings_by_idx: dict[int, dict[str, Any]],
+    season_number: int,
+) -> None:
+    """Render the Rich table of proposed/current episode mappings."""
+    from rich.table import Table
+
+    title_by_idx = {t.title_index: t for t in titles}
+    table = Table(title=f"Proposed Season {season_number} Episode Mappings")
+    table.add_column("Title", justify="right")
+    table.add_column("Duration", justify="right")
+    table.add_column("Chapters", justify="right")
+    table.add_column("Audio", justify="right")
+    table.add_column("Episode")
+    table.add_column("Name")
+
+    for t_idx in sorted(mappings_by_idx):
+        m = mappings_by_idx[t_idx]
+        t = title_by_idx.get(t_idx)
+        dur = t.duration_secs if t is not None else None
+        ch = str(t.chapter_count) if t is not None and t.chapter_count is not None else "-"
+        aud = str(len(t.audio_tracks)) if t is not None else "0"
+        ep_code = m.get("episode_code") or format_episode_code(
+            m["season_number"], m["episode_number"], m.get("episode_end_number")
+        )
+        t_type = m.get("title_type")
+        if t_type == "play_all":
+            ep_code = f"{ep_code} [play_all]"
+        elif t_type == "combined_episode":
+            ep_code = f"{ep_code} [combined]"
+        table.add_row(
+            str(t_idx),
+            _format_duration(dur),
+            ch,
+            aud,
+            ep_code,
+            m.get("episode_name") or "",
+        )
+    console.print(table)
 
 
 def _prompt_tv_episode_mappings(
@@ -217,11 +291,16 @@ def _prompt_tv_episode_mappings(
     *,
     tmdb_id: int | None,
     console: Any,
-) -> NormalizedDiscStructure:
-    """Prompt for TV season and episode-to-title mappings (TMDB-assisted or manual)."""
+    default_season: int | None = None,
+    default_starting_episode: int = 1,
+    episodes_cache: dict[int, list[dict[str, Any]]] | None = None,
+) -> tuple[NormalizedDiscStructure, int | None, int]:
+    """Prompt for TV season and episode-to-title mappings (TMDB-assisted or manual).
+
+    Returns ``(updated_structure, chosen_season, next_starting_episode)``.
+    """
     import requests
     from rich.prompt import IntPrompt, Prompt
-    from rich.table import Table
 
     from ovid.tmdb import (
         TMDBAuthError,
@@ -231,14 +310,16 @@ def _prompt_tv_episode_mappings(
     )
 
     if not structure.titles:
-        return structure
+        return structure, default_season, default_starting_episode
 
+    season_default = str(default_season) if default_season is not None else ""
     while True:
         season_raw = Prompt.ask(
-            "Season number (blank to skip episode mapping)", default=""
+            "Season number (blank or 's' to skip episode mapping)",
+            default=season_default,
         ).strip()
-        if not season_raw:
-            return structure
+        if not season_raw or season_raw.lower() in ("s", "skip"):
+            return structure, default_season, default_starting_episode
         try:
             season_number = int(season_raw)
         except ValueError:
@@ -252,9 +333,13 @@ def _prompt_tv_episode_mappings(
         break
 
     episodes: list[dict[str, Any]] = []
-    if has_tmdb_credentials() and tmdb_id is not None:
+    if episodes_cache is not None and season_number in episodes_cache:
+        episodes = episodes_cache[season_number]
+    elif has_tmdb_credentials() and tmdb_id is not None:
         try:
             episodes = get_tv_season(tmdb_id, season_number)
+            if episodes_cache is not None:
+                episodes_cache[season_number] = episodes
         except (TMDBAuthError, requests.RequestException) as exc:
             console.print(
                 f"[yellow]Could not fetch TMDB season {season_number} ({exc}); falling back to manual entry.[/yellow]"
@@ -263,41 +348,16 @@ def _prompt_tv_episode_mappings(
 
     suggestions: list[dict[str, Any]] = []
     if episodes:
-        starting_episode = IntPrompt.ask("Starting episode number", default=1)
+        starting_episode = IntPrompt.ask(
+            "Starting episode number", default=default_starting_episode
+        )
         suggestions = suggest_episode_mappings(
             structure.titles,
             episodes,
             season_number,
             starting_episode=starting_episode,
         )
-        if suggestions:
-            dur_by_idx = {t.title_index: t.duration_secs for t in structure.titles}
-            table = Table(title=f"Proposed Season {season_number} Episode Mappings")
-            table.add_column("Title", justify="right")
-            table.add_column("Duration", justify="right")
-            table.add_column("Episode")
-            table.add_column("Name")
-            for m in suggestions:
-                table.add_row(
-                    str(m["title_index"]),
-                    _format_duration(dur_by_idx.get(m["title_index"])),
-                    m["episode_code"],
-                    m.get("episode_name") or "",
-                )
-            console.print(table)
-
-            action = Prompt.ask(
-                "Accept proposed mappings, edit, or skip? [a/e/s]",
-                choices=["a", "e", "s"],
-                default="a",
-            )
-            if action == "s":
-                return structure
-            if action == "a":
-                return _apply_episode_mappings(
-                    structure, {m["title_index"]: m for m in suggestions}
-                )
-        else:
+        if not suggestions:
             console.print(
                 "[yellow]No playable episode-length titles matched automatically; entering manual mapping.[/yellow]"
             )
@@ -305,78 +365,150 @@ def _prompt_tv_episode_mappings(
         if not click.confirm(
             f"Map episodes manually for Season {season_number}?", default=True
         ):
-            return structure
+            return structure, season_number, default_starting_episode
 
-    # Manual entry or edit mode
-    suggested_by_idx = {m["title_index"]: m for m in suggestions}
     ep_by_num = {ep["episode_number"]: ep for ep in episodes}
+    candidate_titles = [
+        t for t in structure.titles
+        if t.duration_secs is not None and t.duration_secs >= 180
+    ] or list(structure.titles)
 
-    if suggestions:
-        candidate_titles = [
-            t for t in structure.titles if t.title_index in suggested_by_idx
-        ]
-    else:
-        candidate_titles = [
-            t for t in structure.titles
-            if t.duration_secs is not None and t.duration_secs >= 180
-        ] or list(structure.titles)
+    def _compute_next_ep(mapped: dict[int, dict[str, Any]]) -> int:
+        max_ep = 0
+        for m in mapped.values():
+            ep_end = m.get("episode_end_number") or m.get("episode_number")
+            if isinstance(ep_end, int) and ep_end > max_ep:
+                max_ep = ep_end
+        return (max_ep + 1) if max_ep > 0 else default_starting_episode
 
-    manual_by_idx: dict[int, dict[str, Any]] = {}
-    for t in candidate_titles:
-        s = suggested_by_idx.get(t.title_index)
-        default_ep = ""
-        if s is not None:
-            default_ep = (
-                f"{s['episode_number']}-{s['episode_end_number']}"
-                if s.get("episode_end_number")
-                else str(s["episode_number"])
-            )
+    def _run_edit_loop(seed_by_idx: dict[int, dict[str, Any]]) -> dict[int, dict[str, Any]]:
+        manual_by_idx: dict[int, dict[str, Any]] = {}
+        cascade_next: int | None = None
+        cascaded_from_edit = False
+        idx = 0
+        while idx < len(candidate_titles):
+            t = candidate_titles[idx]
+            existing_m = manual_by_idx.get(t.title_index)
+            s = seed_by_idx.get(t.title_index)
 
-        while True:
-            ep_raw = Prompt.ask(
-                f"Title {t.title_index} ({_format_duration(t.duration_secs)}) episode # (e.g. 1 or 1-2, blank to skip)",
-                default=default_ep,
-            )
-            try:
-                parsed = _parse_episode_range(ep_raw)
-                break
-            except ValueError:
-                console.print(
-                    "[yellow]Enter a positive episode number (e.g. 1) or range (e.g. 1-2), or leave blank.[/yellow]"
+            if existing_m is not None:
+                default_ep = (
+                    f"{existing_m['episode_number']}-{existing_m['episode_end_number']}"
+                    if existing_m.get("episode_end_number")
+                    else str(existing_m["episode_number"])
                 )
-        if parsed is None:
-            continue
-
-        ep_num, end_ep = parsed
-        ep_info = ep_by_num.get(ep_num)
-        end_info = ep_by_num.get(end_ep) if end_ep else None
-        if s is not None and s["episode_number"] == ep_num and s.get("episode_end_number") == end_ep:
-            default_name = s.get("episode_name") or ""
-            tmdb_ep_id = s.get("tmdb_episode_id")
-        elif ep_info is not None:
-            if end_info is not None:
-                default_name = f"{ep_info.get('name') or ''} / {end_info.get('name') or ''}".strip(" /")
+            elif cascaded_from_edit and cascade_next is not None and not (s and s.get("is_composite")):
+                default_ep = str(cascade_next)
+            elif s is not None:
+                default_ep = (
+                    f"{s['episode_number']}-{s['episode_end_number']}"
+                    if s.get("episode_end_number")
+                    else str(s["episode_number"])
+                )
+            elif cascade_next is not None:
+                default_ep = str(cascade_next)
             else:
-                default_name = ep_info.get("name") or ""
-            tmdb_ep_id = ep_info.get("tmdb_episode_id")
+                default_ep = ""
+
+            while True:
+                ep_raw = Prompt.ask(
+                    f"Title {t.title_index} ({_format_duration(t.duration_secs)}) episode # "
+                    "(e.g. 1 or 1-2, 's'/'-' to skip, 'b' back)",
+                    default=default_ep,
+                ).strip()
+                low = ep_raw.lower()
+                if low in ("b", "back"):
+                    if idx > 0:
+                        idx -= 1
+                    else:
+                        console.print("[yellow]Already at the first title.[/yellow]")
+                    ep_raw = "__BACK__"
+                    break
+                if not ep_raw or low in ("s", "skip", "-"):
+                    manual_by_idx.pop(t.title_index, None)
+                    ep_raw = "__SKIP__"
+                    break
+                try:
+                    parsed = _parse_episode_range(ep_raw)
+                    break
+                except ValueError:
+                    console.print(
+                        "[yellow]Enter a positive episode number (e.g. 1) or range (e.g. 1-2), 's' to skip, or 'b' to go back.[/yellow]"
+                    )
+
+            if ep_raw == "__BACK__":
+                continue
+            if ep_raw == "__SKIP__" or parsed is None:
+                idx += 1
+                continue
+
+            ep_num, end_ep = parsed
+            ep_info = ep_by_num.get(ep_num)
+            end_info = ep_by_num.get(end_ep) if end_ep else None
+            if s is not None and s["episode_number"] == ep_num and s.get("episode_end_number") == end_ep:
+                default_name = s.get("episode_name") or ""
+                tmdb_ep_id = s.get("tmdb_episode_id")
+            elif ep_info is not None:
+                if end_info is not None:
+                    default_name = f"{ep_info.get('name') or ''} / {end_info.get('name') or ''}".strip(" /")
+                else:
+                    default_name = ep_info.get("name") or ""
+                tmdb_ep_id = ep_info.get("tmdb_episode_id")
+            else:
+                default_name = ""
+                tmdb_ep_id = None
+
+            code = format_episode_code(season_number, ep_num, end_ep)
+            ep_name_raw = Prompt.ask(
+                f"  Episode name for {code} (optional)", default=default_name
+            ).strip()
+            entry: dict[str, Any] = {
+                "title_index": t.title_index,
+                "season_number": season_number,
+                "episode_number": ep_num,
+                "episode_end_number": end_ep,
+                "episode_name": ep_name_raw[:200] or None,
+                "tmdb_episode_id": tmdb_ep_id,
+                "episode_code": code,
+            }
+            if s is not None and s["episode_number"] == ep_num and s.get("episode_end_number") == end_ep:
+                if s.get("title_type"):
+                    entry["title_type"] = s["title_type"]
+                if s.get("is_composite"):
+                    entry["is_composite"] = s["is_composite"]
+            manual_by_idx[t.title_index] = entry
+
+            if not (s and s.get("is_composite")):
+                cascade_next = (end_ep + 1) if end_ep is not None else (ep_num + 1)
+                if s is None or s["episode_number"] != ep_num or s.get("episode_end_number") != end_ep:
+                    cascaded_from_edit = True
+            idx += 1
+
+        return manual_by_idx
+
+    current_by_idx: dict[int, dict[str, Any]] = {m["title_index"]: dict(m) for m in suggestions}
+    if not current_by_idx:
+        manual_by_idx = _run_edit_loop({})
+        updated = _apply_episode_mappings(structure, manual_by_idx)
+        return updated, season_number, _compute_next_ep(manual_by_idx)
+
+    while True:
+        if current_by_idx:
+            _render_mappings_table(console, structure.titles, current_by_idx, season_number)
         else:
-            default_name = ""
-            tmdb_ep_id = None
+            console.print("[dim]No episode mappings currently selected.[/dim]")
 
-        code = format_episode_code(season_number, ep_num, end_ep)
-        ep_name_raw = Prompt.ask(
-            f"  Episode name for {code} (optional)", default=default_name
-        ).strip()
-        manual_by_idx[t.title_index] = {
-            "title_index": t.title_index,
-            "season_number": season_number,
-            "episode_number": ep_num,
-            "episode_end_number": end_ep,
-            "episode_name": ep_name_raw[:200] or None,
-            "tmdb_episode_id": tmdb_ep_id,
-        }
-
-    return _apply_episode_mappings(structure, manual_by_idx)
+        action = Prompt.ask(
+            "Accept proposed mappings, edit, or skip? [a/e/s]",
+            choices=["a", "e", "s"],
+            default="a",
+        )
+        if action == "s":
+            return structure, season_number, default_starting_episode
+        if action == "a":
+            updated = _apply_episode_mappings(structure, current_by_idx)
+            return updated, season_number, _compute_next_ep(current_by_idx)
+        current_by_idx = _run_edit_loop(current_by_idx)
 
 
 def _run_wizard_with_context(
@@ -437,6 +569,17 @@ def _run_wizard_with_context(
         title = Prompt.ask("\nMovie title")
         year = Prompt.ask("Release year")
 
+    default_content_type = (
+        "special"
+        if is_dvd_audio_hybrid
+        else ("tv_series" if selected_media_type == "tv" else "movie")
+    )
+    content_type = Prompt.ask(
+        "Content type",
+        choices=["movie", "tv_series", "special"],
+        default=default_content_type,
+    )
+
     suggested_edition = "" if is_bd else _suggested_flipper_edition(disc_side, aspect_ratio)
     if suggested_edition:
         con.print(
@@ -449,36 +592,84 @@ def _run_wizard_with_context(
             "[dim]Hybrid DVD-Audio disc detected — defaulting to special / DVD-Audio.[/dim]"
         )
     edition_name = Prompt.ask("Edition name (blank for standard)", default=suggested_edition)
-    disc_number = IntPrompt.ask("Disc number", default=1)
     total_discs = IntPrompt.ask("Total discs", default=1)
 
     disc_set_id = None
-    if click.confirm("Part of a multi-disc set?", default=(total_discs > 1)):
-        search_query = click.prompt("Search for existing set (release title or edition)", default=title)
-        set_results = None
-        if search_query.strip():
-            set_results = client.search_sets(search_query)
+    existing_slots: set[int] = set()
+    inferred_season: int | None = None
+    inferred_next_ep: int = 1
+    default_disc_number = 1
+
+    def _run_set_selection(initial_results: dict[str, Any] | None, *, allow_no_match_create: bool) -> None:
+        nonlocal disc_set_id, total_discs, existing_slots, inferred_season, inferred_next_ep, default_disc_number
+        set_results = initial_results
+        while True:
             if set_results and set_results.get("results"):
                 con.print("[bold]Matching sets:[/bold]")
                 for i, s in enumerate(set_results["results"], 1):
                     rel_title = s.get("release_title")
                     edition = s.get("edition_name") or "No edition"
                     label = f"{rel_title} — {edition}" if rel_title else edition
-                    disc_count = len(s.get("discs", []))
+                    discs_list = s.get("discs", [])
+                    disc_count = len(discs_list)
                     total = s.get("total_discs", 0)
-                    con.print(f"  {i}. {label} ({disc_count}/{total} discs linked)")
-                choice = click.prompt("Select set number (or 0 to create new)", type=int, default=0)
+                    slot_nums = sorted(
+                        d["disc_number"] for d in discs_list if isinstance(d.get("disc_number"), int)
+                    )
+                    slots_str = f": discs {', '.join(str(n) for n in slot_nums)}" if slot_nums else ""
+                    con.print(f"  {i}. {label} ({disc_count}/{total} discs linked{slots_str})")
+                raw_choice = str(
+                    click.prompt(
+                        "Select set number (0 to create new, 's' to search again)",
+                        default="0",
+                    )
+                ).strip().lower()
+                if raw_choice in ("s", "search"):
+                    search_query = click.prompt(
+                        "Search for existing set (release title or edition)", default=title
+                    )
+                    set_results = client.search_sets(search_query) if search_query.strip() else None
+                    continue
+                try:
+                    choice = int(raw_choice)
+                except ValueError:
+                    con.print("[yellow]Enter a set number, 0, or 's'.[/yellow]")
+                    continue
                 if 1 <= choice <= len(set_results["results"]):
                     selected = set_results["results"][choice - 1]
                     disc_set_id = selected["id"]
                     total_discs = max(total_discs, selected.get("total_discs", total_discs))
+                    discs_list = selected.get("discs", [])
+                    existing_slots = {
+                        d["disc_number"] for d in discs_list if isinstance(d.get("disc_number"), int)
+                    }
+                    if existing_slots:
+                        imported_str = ", ".join(f"Disc {n}" for n in sorted(existing_slots))
+                        con.print(f"[dim]Imported so far: {imported_str}[/dim]")
+                        missing = [n for n in range(1, total_discs + 1) if n not in existing_slots]
+                        if missing:
+                            default_disc_number = missing[0]
+                    inferred_season, inferred_next_ep = _infer_season_and_next_ep(discs_list)
+                break
+            if allow_no_match_create:
+                con.print("[dim]No existing set found — a new multi-disc set will be created automatically.[/dim]")
             else:
                 con.print("[dim]No matching sets found.[/dim]")
+            break
 
+    if total_discs > 1:
+        initial_results = client.search_sets(title) if title.strip() else None
+        _run_set_selection(initial_results, allow_no_match_create=True)
+    elif click.confirm("Part of a multi-disc set?", default=False):
+        search_query = click.prompt("Search for existing set (release title or edition)", default=title)
+        initial_results = client.search_sets(search_query) if search_query.strip() else None
+        _run_set_selection(initial_results, allow_no_match_create=False)
         if disc_set_id is None and click.confirm("Create a new set?", default=True):
             if total_discs <= 1:
                 total_discs = click.prompt("Total discs in set", type=int, default=2)
             con.print("[dim]A new multi-disc set will be created automatically when this disc is submitted.[/dim]")
+
+    disc_number = IntPrompt.ask("Disc number", default=default_disc_number)
 
     year_int: int | None = None
     if year:
@@ -488,11 +679,6 @@ def _run_wizard_with_context(
             year_int = None
 
     identity_set = _disc_identity_set(disc)
-    content_type = (
-        "special"
-        if is_dvd_audio_hybrid
-        else ("tv_series" if selected_media_type == "tv" else "movie")
-    )
     metadata = ContributorMetadata(
         title=title,
         year=year_int,
@@ -504,9 +690,17 @@ def _run_wizard_with_context(
         content_type=content_type,
     )
     structure = normalize_disc_structure(disc, region_code=region)
+    episodes_cache: dict[int, list[dict[str, Any]]] = {}
+    chosen_season: int | None = inferred_season
+    next_ep: int = inferred_next_ep
     if content_type == "tv_series":
-        structure = _prompt_tv_episode_mappings(
-            structure, tmdb_id=tmdb_id, console=con
+        structure, chosen_season, next_ep = _prompt_tv_episode_mappings(
+            structure,
+            tmdb_id=tmdb_id,
+            console=con,
+            default_season=inferred_season,
+            default_starting_episode=inferred_next_ep,
+            episodes_cache=episodes_cache,
         )
     payload = build_submit_payload(
         structure,
@@ -516,7 +710,14 @@ def _run_wizard_with_context(
     if disc_set_id:
         payload["disc_set_id"] = disc_set_id
 
-    return client.submit(payload), WizardSessionContext(metadata=metadata, disc_set_id=disc_set_id)
+    return client.submit(payload), WizardSessionContext(
+        metadata=metadata,
+        disc_set_id=disc_set_id,
+        season_number=chosen_season,
+        next_starting_episode=next_ep,
+        tmdb_episodes_cache=episodes_cache,
+        existing_slots=existing_slots,
+    )
 
 
 def run_wizard(
@@ -589,6 +790,7 @@ def run_multidisc_wizard_followup(
     drive: str | None = None,
     region: str | None = None,
     eject: bool = False,
+    no_eject: bool = False,
     progress_cb: Callable[[str], None] | None = None,
     console: Any | None = None,
 ) -> list[ScanOutcome]:
@@ -610,7 +812,10 @@ def run_multidisc_wizard_followup(
             disc_set_id = looked["disc_set"].get("id")
 
     total_discs = ctx.metadata.total_discs
-    imported_slots: set[int] = {ctx.metadata.disc_number}
+    imported_slots: set[int] = set(ctx.existing_slots) | {ctx.metadata.disc_number}
+    current_season: int | None = ctx.season_number
+    current_next_ep: int = ctx.next_starting_episode
+    episodes_cache: dict[int, list[dict[str, Any]]] = dict(ctx.tmdb_episodes_cache)
     outcomes: list[ScanOutcome] = [first_outcome]
 
     con.print(
@@ -623,8 +828,8 @@ def run_multidisc_wizard_followup(
         con.print(f"Set: {web_base}/set/{disc_set_id}")
 
     if first_handle is not None:
-        unmount_and_eject(first_handle, eject=True)
-    else:
+        unmount_and_eject(first_handle, eject=not no_eject)
+    elif not no_eject:
         eject_device(drive)
 
     while len(imported_slots) < total_discs:
@@ -728,8 +933,13 @@ def run_multidisc_wizard_followup(
                 )
             else:
                 if ctx.metadata.content_type == "tv_series":
-                    structure = _prompt_tv_episode_mappings(
-                        structure, tmdb_id=ctx.metadata.tmdb_id, console=con
+                    structure, current_season, current_next_ep = _prompt_tv_episode_mappings(
+                        structure,
+                        tmdb_id=ctx.metadata.tmdb_id,
+                        console=con,
+                        default_season=current_season,
+                        default_starting_episode=current_next_ep,
+                        episodes_cache=episodes_cache,
                     )
                 payload = build_submit_payload(
                     structure,
@@ -779,8 +989,7 @@ def run_multidisc_wizard_followup(
                 )
                 con.print(f"Entry: {disc_url}")
 
-            more_remaining = len(imported_slots) < total_discs
-            unmount_and_eject(next_handle, eject=(more_remaining or eject))
+            unmount_and_eject(next_handle, eject=not no_eject)
             next_handle = None
         finally:
             if next_handle is not None:
@@ -803,6 +1012,7 @@ def run_scan(
     wait: bool = False,
     drive: str | None = None,
     eject: bool = False,
+    no_eject: bool = False,
     wizard: bool = False,
     progress_cb: Callable[[str], None] | None = None,
 ) -> ScanOutcome:
@@ -914,6 +1124,7 @@ def run_scan(
                 drive=drive,
                 region=region,
                 eject=eject,
+                no_eject=no_eject,
                 progress_cb=progress_cb,
             )
             success = True

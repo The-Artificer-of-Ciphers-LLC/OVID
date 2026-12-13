@@ -300,3 +300,85 @@ class TestExtractResultEpisodes:
 
         assert result["fingerprint"] == "dvd1-empty"
         assert result["episodes"] == []
+
+    def test_omits_play_all_and_combined_episode_when_covered_by_standalone(self):
+        data = {
+            "format": "DVD",
+            "release": {"title": "Show", "year": 2020},
+            "titles": [
+                {
+                    "title_index": 0,
+                    "title_type": "play_all",
+                    "season_number": 1,
+                    "episode_number": 1,
+                    "episode_end_number": 3,
+                    "duration_secs": 7560,
+                },
+                {
+                    "title_index": 1,
+                    "title_type": "combined_episode",
+                    "season_number": 1,
+                    "episode_number": 1,
+                    "episode_end_number": 2,
+                    "duration_secs": 5040,
+                },
+                {
+                    "title_index": 2,
+                    "season_number": 1,
+                    "episode_number": 1,
+                    "episode_name": "Ep 1",
+                    "duration_secs": 2520,
+                },
+                {
+                    "title_index": 3,
+                    "season_number": 1,
+                    "episode_number": 2,
+                    "episode_name": "Ep 2",
+                    "duration_secs": 2520,
+                },
+                {
+                    "title_index": 4,
+                    "season_number": 1,
+                    "episode_number": 3,
+                    "episode_name": "Ep 3",
+                    "duration_secs": 2520,
+                },
+            ],
+        }
+        result = identify_ovid._extract_result("dvd1-playall", data)
+        assert [ep["title_index"] for ep in result["episodes"]] == [2, 3, 4]
+        assert [ep["episode_code"] for ep in result["episodes"]] == ["S01E01", "S01E02", "S01E03"]
+
+    def test_keeps_standalone_two_part_and_uncovered_combined_episode(self):
+        data = {
+            "format": "DVD",
+            "release": {"title": "Show", "year": 2020},
+            "titles": [
+                {
+                    "title_index": 0,
+                    "title_type": None,
+                    "season_number": 1,
+                    "episode_number": 1,
+                    "episode_end_number": 2,
+                    "episode_name": "Pilot (1) / Pilot (2)",
+                    "duration_secs": 5040,
+                },
+                {
+                    "title_index": 1,
+                    "title_type": "combined_episode",
+                    "season_number": 1,
+                    "episode_number": 3,
+                    "episode_end_number": 4,
+                    "duration_secs": 5040,
+                },
+                {
+                    "title_index": 2,
+                    "season_number": 1,
+                    "episode_number": 3,
+                    "duration_secs": 2520,
+                },
+            ],
+        }
+        result = identify_ovid._extract_result("dvd1-2part", data)
+        assert [ep["title_index"] for ep in result["episodes"]] == [0, 1, 2]
+        assert result["episodes"][0]["episode_code"] == "S01E01-E02"

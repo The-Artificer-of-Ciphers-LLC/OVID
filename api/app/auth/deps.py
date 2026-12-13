@@ -61,3 +61,19 @@ def get_current_user(
         raise HTTPException(status_code=401, detail={"error": "invalid_token"})
 
     return user
+
+
+def get_optional_current_user(
+    authorization: str | None = Header(default=None),
+    ovid_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Extract Bearer token or session cookie if present, returning User | None without failing."""
+    try:
+        return get_current_user(
+            authorization=authorization,
+            ovid_session=ovid_session,
+            db=db,
+        )
+    except HTTPException:
+        return None

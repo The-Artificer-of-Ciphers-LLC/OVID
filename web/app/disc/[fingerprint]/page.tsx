@@ -7,6 +7,7 @@ import DisputeResolver from "@/components/DisputeResolver";
 import DisputeVoting from "@/components/DisputeVoting";
 import DiscActions from "@/components/DiscActions";
 import EpisodeMapper from "@/components/EpisodeMapper";
+import OwnerUnverifiedTitles from "@/components/OwnerUnverifiedTitles";
 import SiblingDiscs from "@/components/SiblingDiscs";
 
 type Props = {
@@ -202,9 +203,10 @@ export default async function DiscDetailPage({ params }: Props) {
       <section className="mb-8">
         <h2 className="text-lg font-semibold mb-3">Titles</h2>
         {disc.status === "unverified" ? (
-          <p className="text-sm text-neutral-500">
-            Structure withheld until a second contributor verifies this disc.
-          </p>
+          <OwnerUnverifiedTitles
+            fingerprint={disc.fingerprint}
+            submittedBy={disc.submitted_by ?? null}
+          />
         ) : (
           <>
             <DiscStructure titles={disc.titles} />
@@ -228,7 +230,11 @@ export default async function DiscDetailPage({ params }: Props) {
       {disc.status === "disputed" && (
         <>
           <DisputeVoting fingerprint={disc.fingerprint} />
-          <DisputeResolver fingerprint={fingerprint} conflictData={disc.conflict_data ?? null} />
+          <DisputeResolver
+            fingerprint={fingerprint}
+            conflictData={disc.conflict_data ?? null}
+            submittedBy={disc.submitted_by ?? null}
+          />
         </>
       )}
     </div>

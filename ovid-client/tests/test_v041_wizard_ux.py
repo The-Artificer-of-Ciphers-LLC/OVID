@@ -1,0 +1,398 @@
+"""Comprehensive unit tests for OVID v0.4.1 CLI multi-disc, TV episode mapping & wizard UX."""
+
+from __future__ import annotations
+
+from io import StringIO
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from click.testing import CliRunner
+from rich.console import Console
+
+from ovid.cli import main
+from ovid.disc import Disc
+from ovid.disc_structure import (
+    NormalizedDiscStructure,
+    NormalizedTitle,
+    NormalizedTrack,
+    normalize_bd_disc,
+    normalize_dvd_disc,
+    to_fingerprint_json,
+)
+from ovid.mount import MountHandle
+from ovid.readers.folder import FolderReader
+from ovid.scan import (
+    ScanOutcome,
+    WizardSessionContext,
+    _prompt_tv_episode_mappings,
+    _run_wizard_with_context,
+    run_multidisc_wizard_followup,
+    run_wizard,
+)
+from ovid.submission import ContributorMetadata, build_submit_payload
+
+
+def _make_dvd_mock(
+    durations: list[int],
+    *,
+    volume_label: str | None = None,
+    has_audio_ts: bool = False,
+    chapter_count: int = 6,
+    audio_count: int = 2,
+) -> SimpleNamespace:
+    audio_streams = [
+        SimpleNamespace(language="en", codec="ac3", channels=6)
+        for _ in range(audio_count)
+    ]
+    pgcs = [
+        SimpleNamespace(
+            duration_seconds=dur,
+            chapter_count=chapter_count,
+            chapter_start_times=[0.0],
+        )
+        for dur in durations
+    ]
+    vts = SimpleNamespace(
+        audio_streams=audio_streams,
+        subtitle_streams=[],
+        pgc_list=pgcs,
+        aspect_ratio="16:9",
+    )
+    return SimpleNamespace(
+        fingerprint="dvd1-v041-test",
+        source_type="FolderReader",
+        vts_count=1,
+        title_count=len(durations),
+        _vts_list=[vts],
+        _vmg=None,
+        _identity_set=None,
+        has_audio_ts=has_audio_ts,
+        volume_label=volume_label,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 1. FolderReader.volume_label & NormalizedTitle.clip_names
+# ---------------------------------------------------------------------------
+
+
+def test_folder_reader_volume_label_mount_paths_and_generic_exclusions(tmp_path: Path) -> None:
+    # Non-generic folder name
+    disc_dir = tmp_path / "SEINFELD_S1_D1" / "VIDEO_TS"
+    disc_dir.mkdir(parents=True)
+    reader = FolderReader(str(disc_dir))
+    assert reader.volume_label() == "SEINFELD_S1_D1"
+
+    # Generic / tmp dir excluded
+    tmp_sub = tmp_path / "tmp12345" / "VIDEO_TS"
+    tmp_sub.mkdir(parents=True)
+    reader_tmp = FolderReader(str(tmp_sub))
+    assert reader_tmp.volume_label() is None
+
+    # /Volumes/<LABEL> (simulated via _video_ts)
+    reader._video_ts = "/Volumes/  MY_GREAT_DVD_LABEL  /VIDEO_TS"
+    assert reader.volume_label() == "MY_GREAT_DVD_LABEL"
+
+    # /media/user/<LABEL>
+    reader._video_ts = "/media/trekkie/SHOW_DISC_2/VIDEO_TS"
+    assert reader.volume_label() == "SHOW_DISC_2"
+
+    # /mnt/<LABEL> with truncation to 100 chars
+    long_label = "A" * 120
+    reader._video_ts = f"/mnt/{long_label}/VIDEO_TS"
+    assert reader.volume_label() == "A" * 100
+
+
+def test_normalize_dvd_disc_sets_disc_label_from_volume_label() -> None:
+    disc = _make_dvd_mock([2520], volume_label="SOPRANOS_S1D1")
+    structure = normalize_dvd_disc(disc)
+    assert structure.disc_label == "SOPRANOS_S1D1"
+
+
+def test_normalize_bd_disc_populates_clip_names_client_only() -> None:
+    play_items = [
+        SimpleNamespace(clip_id="00001", clip_name="00001", in_time=0, out_time=27000000, duration_seconds=2520.0),
+        SimpleNamespace(clip_id="00002", clip_name="00002", in_time=0, out_time=27000000, duration_seconds=2520.0),
+    ]
+    playlist = SimpleNamespace(
+        header=SimpleNamespace(version="0200"),
+        play_items=play_items,
+        chapter_marks=[],
+        audio_streams=[],
+        subtitle_streams=[],
+        mpls_name="00001.mpls",
+    )
+    bd_disc = SimpleNamespace(
+        fingerprint="bd2-test",
+        format_type="bd",
+        source_type="FolderReader",
+        tier=2,
+        playlists=[playlist],
+        reader=SimpleNamespace(meta_path=lambda: "/nonexistent"),
+    )
+    structure = normalize_bd_disc(bd_disc)
+    assert structure.titles[0].clip_names == ["00001", "00002"]
+
+    # Must NOT leak into API JSON payload
+    fp_json = to_fingerprint_json(structure)
+    assert "clip_names" not in fp_json["titles"][0]
+    payload = build_submit_payload(
+        structure,
+        ContributorMetadata(title="Test", year=2020, tmdb_id=1, imdb_id="", edition_name=None, disc_number=1, total_discs=1),
+    )
+    assert "clip_names" not in payload["titles"][0]
+
+
+# ---------------------------------------------------------------------------
+# 2. Content-type override & streamlined multi-disc prompts (#56, #61)
+# ---------------------------------------------------------------------------
+
+
+def test_wizard_content_type_override_and_silent_new_set(monkeypatch) -> None:
+    disc = _make_dvd_mock([5400])
+    mock_client = MagicMock()
+    mock_client.search_sets.return_value = {"results": []}
+    mock_client.submit.return_value = {"status": "created"}
+
+    monkeypatch.setattr(
+        "ovid.cli._tmdb_search_flow",
+        lambda con, fn: {"id": 603, "title": "The Matrix", "year": "1999", "media_type": "movie"},
+    )
+    monkeypatch.setattr("ovid.tmdb.get_movie", lambda tid: {"imdb_id": "tt0133093"})
+
+    prompt_answers = iter([
+        "special",  # override movie -> special
+        "Bonus Disc",  # edition_name
+    ])
+    int_answers = iter([
+        2,  # total_discs (> 1 -> skips "Part of a multi-disc set?")
+        1,  # disc_number
+    ])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(prompt_answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: next(int_answers))
+    confirm_calls: list[str] = []
+    monkeypatch.setattr("click.confirm", lambda msg, **kwargs: confirm_calls.append(msg) or False)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False)
+    submitted, ctx = _run_wizard_with_context(disc, mock_client, console=con)
+
+    assert submitted == {"status": "created"}
+    assert ctx.metadata.content_type == "special"
+    assert ctx.metadata.total_discs == 2
+    assert confirm_calls == []  # No "Part of a multi-disc set?" or "Create a new set?" prompts
+    mock_client.search_sets.assert_called_once_with("The Matrix")
+    assert "No existing set found" in buf.getvalue()
+
+
+def test_wizard_existing_set_infers_slots_season_and_next_episode(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    disc = _make_dvd_mock([2520, 2520])
+    mock_client = MagicMock()
+    mock_client.search_sets.return_value = {
+        "results": [
+            {
+                "id": "set-42",
+                "release_title": "Breaking Bad",
+                "edition_name": "Season 1",
+                "total_discs": 3,
+                "discs": [
+                    {"disc_number": 1, "episode_ranges": ["S01E01-E03"]},
+                ],
+            }
+        ]
+    }
+    mock_client.submit.return_value = {"status": "created"}
+
+    monkeypatch.setattr(
+        "ovid.cli._tmdb_search_flow",
+        lambda con, fn: {"id": 1396, "title": "Breaking Bad", "year": "2008", "media_type": "tv"},
+    )
+    monkeypatch.setattr("ovid.tmdb.get_tv", lambda tid: {"imdb_id": "tt0903747"})
+    monkeypatch.setattr(
+        "ovid.tmdb.get_tv_season",
+        lambda tid, season: [
+            {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 100 + i}
+            for i in range(1, 7)
+        ],
+    )
+
+    # Capture defaults passed to IntPrompt.ask and Prompt.ask
+    seen_defaults: dict[str, object] = {}
+
+    def fake_prompt(msg: str, **kwargs):
+        if "Content type" in msg:
+            return kwargs.get("default")
+        if "Edition name" in msg:
+            return ""
+        if "Season number" in msg:
+            seen_defaults["season"] = kwargs.get("default")
+            return kwargs.get("default")
+        if "Accept proposed mappings" in msg:
+            return "a"
+        raise AssertionError(f"Unexpected Prompt.ask: {msg}")
+
+    def fake_int_prompt(msg: str, **kwargs):
+        if "Total discs" in msg:
+            return 3
+        if "Disc number" in msg:
+            seen_defaults["disc_number"] = kwargs.get("default")
+            return kwargs.get("default")
+        if "Starting episode" in msg:
+            seen_defaults["starting_episode"] = kwargs.get("default")
+            return kwargs.get("default")
+        raise AssertionError(f"Unexpected IntPrompt.ask: {msg}")
+
+    monkeypatch.setattr("rich.prompt.Prompt.ask", fake_prompt)
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", fake_int_prompt)
+    monkeypatch.setattr("click.prompt", lambda *args, **kwargs: "1")  # pick set #1
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False)
+    _, ctx = _run_wizard_with_context(disc, mock_client, console=con)
+
+    assert "Imported so far: Disc 1" in buf.getvalue()
+    assert seen_defaults["disc_number"] == 2  # lowest missing slot
+    assert seen_defaults["season"] == "1"
+    assert seen_defaults["starting_episode"] == 4  # after S01E01-E03
+    assert ctx.disc_set_id == "set-42"
+    assert ctx.existing_slots == {1}
+    assert ctx.season_number == 1
+    assert ctx.next_starting_episode == 6
+
+
+# ---------------------------------------------------------------------------
+# 3. Episode Mapper Edit Mode Overhaul (#58, #63)
+# ---------------------------------------------------------------------------
+
+
+def test_episode_mapper_edit_mode_back_skip_cascade_and_reconfirm(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = NormalizedDiscStructure(
+        fingerprint="tv-fp",
+        format="DVD",
+        source_type="FolderReader",
+        titles=[
+            NormalizedTitle(
+                title_index=0, duration_secs=4260, chapter_count=2, is_main_feature=False,
+                audio_tracks=[NormalizedTrack(0, "en", "ac3", 2)],
+            ),  # 71m bonus doc (playable >= 180s, NOT suggested)
+            NormalizedTitle(
+                title_index=1, duration_secs=2520, chapter_count=6, is_main_feature=True,
+                audio_tracks=[NormalizedTrack(0, "en"), NormalizedTrack(1, "es")],
+            ),
+            NormalizedTitle(
+                title_index=2, duration_secs=2520, chapter_count=6, is_main_feature=False,
+                audio_tracks=[NormalizedTrack(0, "en"), NormalizedTrack(1, "es")],
+            ),
+        ],
+    )
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 500 + i}
+        for i in range(1, 6)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # In edit mode:
+    # - Title 0 (71m bonus, not suggested) IS visited! Enter "s" to skip it.
+    # - Title 1 (suggested as 1) -> enter "3" (renumber), accept name
+    # - Title 2 -> cascaded default should be "4"! Enter "b" to go back to Title 1!
+    # - Title 1 -> enter "-" to skip/clear it!
+    # - Title 2 -> enter "4", accept name
+    # - Then re-rendered table is shown -> "a" to accept!
+    seen_title_prompts: list[tuple[str, str]] = []
+    answers = iter([
+        "1",  # season
+        "e",  # edit mode
+        "s",  # Title 0: skip
+        "3",  # Title 1: set to ep 3
+        "Ep 3",  # Title 1 name
+        "b",  # Title 2: go back to Title 1
+        "-",  # Title 1: clear/skip
+        "4",  # Title 2: set to ep 4
+        "Ep 4",  # Title 2 name
+        "a",  # accept re-rendered table
+    ])
+
+    def fake_prompt(msg: str, **kwargs):
+        if "Title " in msg and "episode #" in msg:
+            seen_title_prompts.append((msg.split(" ")[1], str(kwargs.get("default", ""))))
+        return next(answers)
+
+    monkeypatch.setattr("rich.prompt.Prompt.ask", fake_prompt)
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    cache: dict[int, list[dict]] = {}
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False)
+    updated, season, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con, episodes_cache=cache
+    )
+
+    assert season == 1
+    assert next_ep == 5
+    assert 1 in cache  # cached!
+    assert seen_title_prompts[0][0] == "0"  # Title 0 (non-suggested >= 180s) was visited
+    assert seen_title_prompts[2] == ("2", "4")  # Cascaded default after Title 1 = 3!
+    assert updated.titles[0].episode_number is None
+    assert updated.titles[1].episode_number is None  # cleared via '-'
+    assert updated.titles[2].episode_number == 4
+    output_text = buf.getvalue()
+    assert "Chapters" in output_text
+    assert "Audio" in output_text
+
+
+# ---------------------------------------------------------------------------
+# 4. Auto-eject final disc & --no-eject (#57)
+# ---------------------------------------------------------------------------
+
+
+def test_multidisc_followup_ejects_final_disc_and_respects_no_eject(tmp_path: Path, monkeypatch) -> None:
+    disc2 = _make_dvd_mock([2520])
+    mock_client = MagicMock()
+    mock_client.lookup.side_effect = [{"fingerprint": "fp1", "disc_set": {"id": "set-1"}}, None]
+    mock_client.submit.return_value = {"status": "created"}
+
+    ctx = WizardSessionContext(
+        metadata=ContributorMetadata(
+            title="Show", year=2020, tmdb_id=None, imdb_id="", edition_name=None,
+            disc_number=1, total_discs=2, content_type="movie",
+        ),
+        disc_set_id="set-1",
+    )
+    first_outcome = ScanOutcome(status="miss_submitted", fingerprint="fp1", format="DVD")
+    h1 = MountHandle(read_path="/Volumes/D1", mounted_by_us=True, mount_point="/Volumes/D1", device="/dev/disk20")
+    h2 = MountHandle(read_path="/Volumes/D2", mounted_by_us=True, mount_point="/Volumes/D2", device="/dev/disk20")
+
+    eject_calls: list[bool] = []
+    monkeypatch.setattr("ovid.scan.unmount_and_eject", lambda h, eject=False: eject_calls.append(eject))
+    monkeypatch.setattr("ovid.scan.select_drive", lambda **kwargs: "/dev/disk20")
+    monkeypatch.setattr("ovid.scan.mount_device", lambda dev: h2)
+    monkeypatch.setattr("ovid.scan._open_disc_for_scan", lambda p: disc2)
+
+    prompts = iter(["", "y"])
+    monkeypatch.setattr("click.prompt", lambda *args, **kwargs: next(prompts))
+
+    con = Console(file=StringIO(), force_terminal=False)
+    run_multidisc_wizard_followup(
+        first_outcome, ctx, mock_client, first_handle=h1, drive="/dev/disk20", no_eject=False, console=con
+    )
+    assert eject_calls == [True, True]  # Disc 1 AND final Disc 2 ejected!
+
+    # Now with no_eject=True
+    eject_calls.clear()
+    mock_client.lookup.side_effect = [{"fingerprint": "fp1", "disc_set": {"id": "set-1"}}, None]
+    prompts = iter(["", "y"])
+    run_multidisc_wizard_followup(
+        first_outcome, ctx, mock_client, first_handle=h1, drive="/dev/disk20", no_eject=True, console=con
+    )
+    assert eject_calls == [False, False]
+
+
+def test_cli_scan_no_eject_flag_passes_through(monkeypatch) -> None:
+    runner = CliRunner()
+    with patch("ovid.scan.run_scan", return_value=ScanOutcome(status="known", fingerprint="fp1", format="DVD")) as mock_run:
+        res = runner.invoke(main, ["scan", "/tmp/disc", "--no-eject"])
+    assert res.exit_code == 0
+    assert mock_run.call_args.kwargs["no_eject"] is True

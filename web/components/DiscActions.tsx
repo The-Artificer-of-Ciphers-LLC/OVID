@@ -7,6 +7,13 @@ import Button from "@/components/Button";
 import Field from "@/components/Field";
 import Input from "@/components/Input";
 
+const DISPUTE_PRESETS = [
+  "Bad import / wrong episodes",
+  "Duplicate or wrong playlist mapped",
+  "Incorrect release / edition",
+  "Custom",
+] as const;
+
 export default function DiscActions({ disc }: { disc: DiscLookupResponse }) {
   const { user, token } = useAuth();
 
@@ -25,6 +32,7 @@ export default function DiscActions({ disc }: { disc: DiscLookupResponse }) {
   const [saving, setSaving] = useState(false);
 
   const [disputeReason, setDisputeReason] = useState("");
+  const [disputePreset, setDisputePreset] = useState<string | null>(null);
   const [flagging, setFlagging] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -192,11 +200,42 @@ export default function DiscActions({ disc }: { disc: DiscLookupResponse }) {
           className="mt-4 space-y-3 rounded-lg border border-amber-300 p-4 dark:border-amber-800"
           data-testid="flag-dispute-form"
         >
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Dispute reason presets">
+            {DISPUTE_PRESETS.map((preset) => {
+              const active = disputePreset === preset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setDisputePreset(preset);
+                    if (preset === "Custom") {
+                      if (DISPUTE_PRESETS.includes(disputeReason as (typeof DISPUTE_PRESETS)[number])) {
+                        setDisputeReason("");
+                      }
+                    } else {
+                      setDisputeReason(preset);
+                    }
+                  }}
+                  className={`rounded border px-2 py-1 text-xs transition-colors ${
+                    active
+                      ? "border-amber-600 bg-amber-100 text-amber-900 dark:border-amber-400 dark:bg-amber-900 dark:text-amber-100"
+                      : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
+                  }`}
+                >
+                  {preset}
+                </button>
+              );
+            })}
+          </div>
           <Field id="dispute-reason" label="Dispute Reason">
             <Input
               id="dispute-reason"
               value={disputeReason}
-              onChange={(e) => setDisputeReason(e.target.value)}
+              onChange={(e) => {
+                setDisputeReason(e.target.value);
+                setDisputePreset("Custom");
+              }}
               placeholder="Describe what is incorrect on this entry"
               required
             />

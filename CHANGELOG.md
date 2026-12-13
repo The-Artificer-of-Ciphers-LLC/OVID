@@ -4,6 +4,13 @@ All notable changes to OVID are documented in this file.
 
 This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILESTONE.PATCH` during pre-release development. See the [product spec](docs/OVID-product-spec.md) for the versioning scheme.
 
+## [0.4.1] — 2026-12-13
+
+### Changed & Improved
+- **Multi-disc & TV wizard UX overhaul (#56, #57, #58, #61, #62):** Auto-search sets without redundant prompts, carry forward season, starting episode, and imported slots across discs, support content-type override, capture volume labels (`FolderReader.volume_label()`), re-confirm the edited episode table in a loop with cascading defaults / skip (`s`) / back (`b`), and auto-eject the final disc in multi-disc wizard sessions (`--no-eject` opt-out).
+- **Composite / Play-All & bonus documentary filtering (#60, #63):** Tighter 1× (`0.70–1.35×`) and 2× (`1.65–2.35×`) episode duration bands plus chapter/audio structural profile filtering, Play-All / combined-episode detection without shifting individual episodes, and ARM duplicate-episode suppression in `arm/identify_ovid.py`.
+- **Admin override & submitter `bad_import` self-correction (#59):** Admin self-approve on disputes, submitter self-revert (`disputed` → `unverified`) with quick reason presets in the Web UI, and owner/admin inline episode editing on `unverified` discs.
+
 ## [0.4.0] — 2026-12-12
 
 ### Added
@@ -82,6 +89,7 @@ This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILE
 
 **Foundation & Core Pipeline** — Initial release proving the end-to-end OVID pipeline (`OVID-DVD-1` fingerprinting, FastAPI CRUD + search, GitHub/Apple/IndieAuth auth, CLI `fingerprint`/`lookup`/`submit`, PostgreSQL + Alembic schema, and initial docs/tests).
 
+[0.4.1]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.1.2...v0.2.0

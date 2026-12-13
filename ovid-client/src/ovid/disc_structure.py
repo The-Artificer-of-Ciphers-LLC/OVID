@@ -47,6 +47,7 @@ class NormalizedTitle:
     audio_tracks: list[NormalizedTrack] = field(default_factory=list)
     subtitle_tracks: list[NormalizedTrack] = field(default_factory=list)
     chapters: list[NormalizedChapter] = field(default_factory=list)
+    clip_names: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -161,6 +162,8 @@ def normalize_dvd_disc(disc: Any) -> NormalizedDiscStructure:
     disc_side = raw_vmg.disc_side if isinstance(raw_vmg, VMGInfo) else None
     aspect_ratio = main_feature_aspect_ratio(disc._vts_list)
     is_dvd_audio_hybrid = getattr(disc, "has_audio_ts", False) is True
+    raw_label = getattr(disc, "volume_label", None)
+    disc_label = raw_label[:100] if isinstance(raw_label, str) and raw_label else None
 
     return NormalizedDiscStructure(
         fingerprint=disc.fingerprint,
@@ -172,6 +175,7 @@ def normalize_dvd_disc(disc: Any) -> NormalizedDiscStructure:
             "title_count": disc.title_count,
             "vts": vts_list,
         },
+        disc_label=disc_label,
         disc_side=disc_side,
         aspect_ratio=aspect_ratio,
         is_dvd_audio_hybrid=is_dvd_audio_hybrid,
@@ -259,6 +263,11 @@ def normalize_bd_disc(
             if bdmt_name:
                 display_name = bdmt_name[:200]
 
+        clip_names = [
+            str(name)
+            for item in playlist.play_items
+            if (name := getattr(item, "clip_name", None) or getattr(item, "clip_id", None))
+        ]
         titles.append(
             NormalizedTitle(
                 title_index=title_index,
@@ -269,6 +278,7 @@ def normalize_bd_disc(
                 subtitle_tracks=subtitle_tracks,
                 chapters=chapters,
                 display_name=display_name,
+                clip_names=clip_names,
             )
         )
         playlists.append(_legacy_playlist_structure(playlist))

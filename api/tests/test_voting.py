@@ -385,3 +385,33 @@ class TestRoundsAndModeratorResolve:
         assert votes[0].resolved_at is not None
         assert votes[1].dispute_round == 2
         assert votes[1].resolved_at is None
+
+
+class TestAdminSelfVoteOverride:
+    def test_admin_self_approve_allowed(self, client, db_session: Session) -> None:
+        admin, h_admin = _create_user(db_session, "admin_owner", role="admin")
+        _seed_disputed_disc(db_session, submitted_by_id=admin.id)
+
+        resp = client.post(
+            "/v1/disc/dvd-ABC123-main/vote",
+            json={"vote": "approve", "rationale": "admin override"},
+            headers=h_admin,
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["approve_count"] == 1
+        assert body["approve_weight"] > 0
+
+    def test_non_admin_self_approve_still_forbidden(
+        self, client, db_session: Session
+    ) -> None:
+        trusted, h_trusted = _create_user(db_session, "trusted_owner", role="trusted")
+        _seed_disputed_disc(db_session, submitted_by_id=trusted.id)
+
+        resp = client.post(
+            "/v1/disc/dvd-ABC123-main/vote",
+            json={"vote": "approve"},
+            headers=h_trusted,
+        )
+        assert resp.status_code == 403
+        assert resp.json()["error"] == "self_vote_forbidden"

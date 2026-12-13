@@ -290,3 +290,96 @@ class TestResolveDispute:
         updated = db_session.query(Disc).filter(Disc.id == disc.id).first()
         assert updated.seq_num is not None
         assert updated.seq_num > 0
+
+    def test_submitter_self_reject_revert_to_unverified(
+        self, client, db_session: Session, test_user, auth_header
+    ) -> None:
+        """Original submitter can reject (revert to unverified) their own disputed disc."""
+        seeded = seed_test_disc(
+            db_session, submitted_by_id=test_user.id, status="disputed"
+        )
+        resp = client.post(
+            "/v1/disc/dvd-ABC123-main/resolve",
+            json={"action": "reject", "reason": "Bad import fixed"},
+            headers=auth_header,
+        )
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "unverified"
+
+        db_session.expire_all()
+        updated = db_session.query(Disc).filter(Disc.id == seeded["disc_id"]).one()
+        assert updated.status == "unverified"
+
+        edit = (
+            db_session.query(DiscEdit)
+            .filter(
+                DiscEdit.disc_id == updated.id,
+                DiscEdit.edit_type == "resolve",
+            )
+            .one()
+        )
+        assert "Bad import fixed" in (edit.edit_note or "")
+
+    def test_submitter_self_verify_still_forbidden(
+        self, client, db_session: Session, test_user, auth_header
+    ) -> None:
+        """Original non-trusted submitter cannot verify their own disputed disc."""
+        seed_test_disc(db_session, submitted_by_id=test_user.id, status="disputed")
+        resp = client.post(
+            "/v1/disc/dvd-ABC123-main/resolve",
+            json={"action": "verify"},
+            headers=auth_header,
+        )
+        assert resp.status_code == 403
+        assert resp.json()["error"] == "forbidden"
+
+
+class TestUnverifiedTitlesVisibility:
+    def test_owner_and_admin_see_unverified_titles_others_redacted(
+        self, client, db_session: Session, test_user, auth_header
+    ) -> None:
+        from app.auth.jwt import create_access_token
+
+        seed_test_disc(db_session, submitted_by_id=test_user.id, status="unverified")
+
+        other = User(
+            username="other_viewer",
+            email="other_viewer@example.com",
+            display_name="Other",
+            email_verified=True,
+            role="contributor",
+        )
+        admin = User(
+            username="admin_viewer",
+            email="admin_viewer@example.com",
+            display_name="Admin",
+            email_verified=True,
+            role="admin",
+        )
+        db_session.add_all([other, admin])
+        db_session.commit()
+        db_session.refresh(other)
+        db_session.refresh(admin)
+
+        other_header = {"Authorization": f"Bearer {create_access_token(user_id=other.id)}"}
+        admin_header = {"Authorization": f"Bearer {create_access_token(user_id=admin.id)}"}
+
+        # Anonymous caller gets redacted titles
+        anon_resp = client.get("/v1/disc/dvd-ABC123-main")
+        assert anon_resp.status_code == 200
+        assert anon_resp.json()["titles"] == []
+
+        # Other user gets redacted titles
+        other_resp = client.get("/v1/disc/dvd-ABC123-main", headers=other_header)
+        assert other_resp.status_code == 200
+        assert other_resp.json()["titles"] == []
+
+        # Original submitter sees unverified titles
+        owner_resp = client.get("/v1/disc/dvd-ABC123-main", headers=auth_header)
+        assert owner_resp.status_code == 200
+        assert len(owner_resp.json()["titles"]) > 0
+
+        # Admin sees unverified titles
+        admin_resp = client.get("/v1/disc/dvd-ABC123-main", headers=admin_header)
+        assert admin_resp.status_code == 200
+        assert len(admin_resp.json()["titles"]) > 0
