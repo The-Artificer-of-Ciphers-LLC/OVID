@@ -1206,3 +1206,100 @@ def test_p_same_and_p_drop_inline_commands_blakes7_disc3(monkeypatch) -> None:
     assert upd_drop.titles[4].episode_number is None
     assert next_ep_drop == 7
     assert layout_state_drop["prefs"].alternate_cut_mode == "drop_alternate"
+
+
+def test_season_final_disc_shows_unmapped_episode_length_titles(monkeypatch) -> None:
+    """Season-final disc with 6 episode-length titles and 3 remaining episodes shows Titles 3-5 as (unmapped)."""
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 45, "tmdb_episode_id": 7000 + i}
+        for i in range(1, 14)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    structure = NormalizedDiscStructure(
+        fingerprint="fp-season-final",
+        format="dvd",
+        source_type="dvd_folder",
+        titles=[
+            NormalizedTitle(title_index=i, duration_secs=2700, chapter_count=8, is_main_feature=False)
+            for i in range(6)
+        ],
+    )
+
+    answers = iter(["1", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 11)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    upd, season, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=888, console=con, default_starting_episode=11
+    )
+
+    out = buf.getvalue()
+    assert season == 1
+    assert next_ep == 14
+    assert "S01E11" in out
+    assert "S01E12" in out
+    assert "S01E13" in out
+    assert out.count("(unmapped)") == 3
+    assert "Other disc titles not shown" not in out
+    assert upd.titles[0].episode_number == 11
+    assert upd.titles[1].episode_number == 12
+    assert upd.titles[2].episode_number == 13
+    assert upd.titles[3].episode_number is None
+    assert upd.titles[4].episode_number is None
+    assert upd.titles[5].episode_number is None
+
+
+def test_short_unmapped_bonus_titles_summary_and_list_command(monkeypatch) -> None:
+    """Short unmapped bonus titles (<10m) show a 1-line dim summary; 'l' lists all titles without mutating mappings."""
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 45, "tmdb_episode_id": 8000 + i}
+        for i in range(1, 5)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    titles = [
+        NormalizedTitle(title_index=0, duration_secs=2700, chapter_count=8, is_main_feature=True),
+        NormalizedTitle(title_index=1, duration_secs=2700, chapter_count=8, is_main_feature=False),
+    ] + [
+        NormalizedTitle(title_index=2 + i, duration_secs=120 + i * 60, chapter_count=2, is_main_feature=False)
+        for i in range(7)
+    ]
+    structure = NormalizedDiscStructure(
+        fingerprint="fp-bonus-short",
+        format="dvd",
+        source_type="dvd_folder",
+        titles=titles,
+    )
+
+    answers = iter(["1", "?", "l", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    upd, season, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=999, console=con, default_starting_episode=1
+    )
+
+    out = buf.getvalue()
+    assert season == 1
+    assert next_ep == 3
+    assert "[l] list all" in out
+    assert "list all disc titles" in out
+    assert (
+        "Other disc titles not shown: 2 (02:00), 3 (03:00), 4 (04:00), "
+        "5 (05:00), 6 (06:00), 7 (07:00) ... (+1 more) — enter 'l' to list all titles."
+    ) in out
+    # After entering 'l', all 7 unmapped titles (2..8) are rendered in the table as (unmapped)
+    assert out.count("(unmapped)") == 7
+    assert "08:00" in out
+    # Mappings were not mutated by 'l'
+    assert upd.titles[0].episode_number == 1
+    assert upd.titles[1].episode_number == 2
+    for idx in range(2, 9):
+        assert upd.titles[idx].episode_number is None

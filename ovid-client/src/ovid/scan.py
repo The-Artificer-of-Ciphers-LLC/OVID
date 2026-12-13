@@ -6,6 +6,7 @@ import copy
 import os
 import platform
 import re
+import statistics
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
@@ -405,11 +406,26 @@ def _render_mappings_table(
     titles: list[Any],
     mappings_by_idx: dict[int, dict[str, Any]],
     season_number: int,
+    *,
+    show_all_titles: bool = False,
 ) -> None:
     """Render the Rich table of proposed/current episode mappings."""
     from rich.table import Table
 
     title_by_idx = {t.title_index: t for t in titles}
+    mapped_durs = [
+        title_by_idx[idx].duration_secs
+        for idx in mappings_by_idx
+        if idx in title_by_idx and title_by_idx[idx].duration_secs is not None
+    ]
+    if mapped_durs:
+        threshold = max(180.0, min(600.0, 0.5 * statistics.median(mapped_durs)))
+    else:
+        has_long = any(
+            t.duration_secs is not None and t.duration_secs >= 600.0 for t in titles
+        )
+        threshold = 600.0 if has_long else 180.0
+
     table = Table(title=f"Proposed Season {season_number} Episode Mappings")
     table.add_column("Title", justify="right")
     table.add_column("Duration", justify="right")
@@ -418,29 +434,58 @@ def _render_mappings_table(
     table.add_column("Episode")
     table.add_column("Name")
 
-    for t_idx in sorted(mappings_by_idx):
-        m = mappings_by_idx[t_idx]
+    hidden_unmapped: list[Any] = []
+    all_indices = sorted(set(title_by_idx.keys()) | set(mappings_by_idx.keys()))
+    for t_idx in all_indices:
         t = title_by_idx.get(t_idx)
         dur = t.duration_secs if t is not None else None
         ch = str(t.chapter_count) if t is not None and t.chapter_count is not None else "-"
         aud = str(len(t.audio_tracks)) if t is not None else "0"
-        ep_code = m.get("episode_code") or format_episode_code(
-            m["season_number"], m["episode_number"], m.get("episode_end_number")
-        )
-        t_type = m.get("title_type")
-        if t_type == "play_all":
-            ep_code = f"{ep_code} [play_all]"
-        elif t_type == "combined_episode":
-            ep_code = f"{ep_code} [combined]"
-        table.add_row(
-            str(t_idx),
-            _format_duration(dur),
-            ch,
-            aud,
-            ep_code,
-            m.get("episode_name") or "",
-        )
+        if t_idx in mappings_by_idx:
+            m = mappings_by_idx[t_idx]
+            ep_code = m.get("episode_code") or format_episode_code(
+                m["season_number"], m["episode_number"], m.get("episode_end_number")
+            )
+            t_type = m.get("title_type")
+            if t_type == "play_all":
+                ep_code = f"{ep_code} [play_all]"
+            elif t_type == "combined_episode":
+                ep_code = f"{ep_code} [combined]"
+            table.add_row(
+                str(t_idx),
+                _format_duration(dur),
+                ch,
+                aud,
+                ep_code,
+                m.get("episode_name") or "",
+            )
+        elif t is not None:
+            if show_all_titles or (dur is not None and dur >= threshold):
+                table.add_row(
+                    f"[dim]{t_idx}[/dim]",
+                    f"[dim]{_format_duration(dur)}[/dim]",
+                    f"[dim]{ch}[/dim]",
+                    f"[dim]{aud}[/dim]",
+                    "[dim](unmapped)[/dim]",
+                    "",
+                )
+            else:
+                hidden_unmapped.append(t)
+
     console.print(table)
+    if not show_all_titles and hidden_unmapped:
+        preview = ", ".join(
+            f"{t.title_index} ({_format_duration(t.duration_secs)})"
+            for t in hidden_unmapped[:6]
+        )
+        more = (
+            f" ... (+{len(hidden_unmapped) - 6} more)"
+            if len(hidden_unmapped) > 6
+            else ""
+        )
+        console.print(
+            f"[dim]Other disc titles not shown: {preview}{more} — enter 'l' to list all titles.[/dim]"
+        )
 
 
 def _resolve_tmdb_episode_meta(
@@ -946,7 +991,7 @@ def _prompt_tv_episode_mappings(
             "[dim]Commands: \\[a] accept  \\[c #] toggle Title # 1-ep <-> 2-ep (e.g. 'c 0')  "
             "\\[m #] mark combined dup  \\[p same|drop] twin pairs  \\[#=1-2] set range  "
             "\\[x #] drop (e.g. 'x 0 2' or 'x 0-2')  \\[#] edit Title #  "
-            "\\[u] undo  \\[r] reset  \\[e] edit all  \\[s] skip  \\[?] help[/dim]"
+            "\\[u] undo  \\[r] reset  \\[e] edit all  \\[l] list all  \\[s] skip  \\[?] help[/dim]"
         )
 
         while True:
@@ -976,8 +1021,18 @@ def _prompt_tv_episode_mappings(
                     "  0=1-2     set Title 0 to episodes 1-2 (or 0 1-2, 2 1, 0=s / 0 s to drop)\n"
                     "  0         edit Title 0 interactively\n"
                     "  x 0       drop Title 0 (or multi-drop: 'x 0 2 4', 'x 0,2,4', 'x 3-4') and shift subsequent titles\n"
+                    "  l         list all disc titles (including short/bonus unmapped titles; alias: list)\n"
                     "  u / r     undo last change / reset to initial proposals\n"
                     "  e / s     edit all titles row-by-row / skip episode mapping[/dim]"
+                )
+                continue
+            if action_low in ("l", "list"):
+                _render_mappings_table(
+                    console,
+                    structure.titles,
+                    current_by_idx,
+                    season_number,
+                    show_all_titles=True,
                 )
                 continue
             if action_low in ("u", "undo"):
