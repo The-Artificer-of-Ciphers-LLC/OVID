@@ -175,7 +175,7 @@ def test_wizard_content_type_override_and_silent_new_set(monkeypatch) -> None:
     monkeypatch.setattr("click.confirm", lambda msg, **kwargs: confirm_calls.append(msg) or False)
 
     buf = StringIO()
-    con = Console(file=buf, force_terminal=False)
+    con = Console(file=buf, force_terminal=False, width=200)
     submitted, ctx = _run_wizard_with_context(disc, mock_client, console=con)
 
     assert submitted == {"status": "created"}
@@ -251,7 +251,7 @@ def test_wizard_existing_set_infers_slots_season_and_next_episode(monkeypatch) -
     monkeypatch.setattr("click.prompt", lambda *args, **kwargs: "1")  # pick set #1
 
     buf = StringIO()
-    con = Console(file=buf, force_terminal=False)
+    con = Console(file=buf, force_terminal=False, width=200)
     _, ctx = _run_wizard_with_context(disc, mock_client, console=con)
 
     assert "Imported so far: Disc 1" in buf.getvalue()
@@ -327,7 +327,7 @@ def test_episode_mapper_edit_mode_back_skip_cascade_and_reconfirm(monkeypatch) -
 
     cache: dict[int, list[dict]] = {}
     buf = StringIO()
-    con = Console(file=buf, force_terminal=False)
+    con = Console(file=buf, force_terminal=False, width=200)
     updated, season, next_ep = _prompt_tv_episode_mappings(
         structure, tmdb_id=123, console=con, episodes_cache=cache
     )
@@ -449,7 +449,7 @@ def test_inline_combine_and_split_recascades_with_tmdb_refresh(monkeypatch) -> N
     monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
 
     buf = StringIO()
-    con = Console(file=buf, force_terminal=False)
+    con = Console(file=buf, force_terminal=False, width=200)
     updated, season, next_ep = _prompt_tv_episode_mappings(
         structure, tmdb_id=123, console=con
     )
@@ -599,3 +599,148 @@ def test_edit_loop_skip_previously_mapped_title_cascades_default_down(monkeypatc
     assert next_ep == 2
     assert updated.titles[0].episode_number is None
     assert updated.titles[1].episode_number == 1
+
+
+def test_inline_prompt_brackets_legend_and_aliases(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1100 + i}
+        for i in range(1, 5)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    seen_prompts: list[str] = []
+    answers = iter(["1", "combine 0", "split 0", "?", "a"])
+
+    def fake_prompt(msg: str, **kwargs):
+        seen_prompts.append(msg)
+        return next(answers)
+
+    monkeypatch.setattr("rich.prompt.Prompt.ask", fake_prompt)
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    action_prompts = [p for p in seen_prompts if "Accept proposed mappings" in p]
+    assert action_prompts
+    assert "\\[a/c/e/s/u/#]" in action_prompts[0]
+    # Verify Rich renders the escaped prompt brackets literally rather than eating them.
+    render_buf = StringIO()
+    Console(file=render_buf, force_terminal=False).print(action_prompts[0])
+    assert "[a/c/e/s/u/#]" in render_buf.getvalue()
+
+    out = buf.getvalue()
+    assert "Commands: [a] accept  [c #] toggle Title # 1-ep <-> 2-ep" in out
+    assert "[#=1-2] set range" in out
+    assert "Title 0 -> S01E01-E02 (combined 2-ep)" in out
+    assert "Title 0 -> S01E01 (split to 1-ep)" in out
+    assert "Examples:" in out
+    assert next_ep == 3
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[0].episode_end_number is None
+    assert updated.titles[1].episode_number == 2
+
+
+def test_inline_combine_leading_zero_and_range_hints(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1200 + i}
+        for i in range(1, 5)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # Try 'c 01' (leading-zero rejection), 'c 0-1' (range hint), 'c 0 1' (multi-num hint), then 'a'
+    answers = iter(["1", "c 01", "c 0-1", "c 0 1", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    out = buf.getvalue()
+    assert "Ambiguous title index '01'" in out
+    assert "enter 'c 0' to toggle Title 0 or 'c 1' to toggle Title 1" in out
+    assert out.count("takes ONE Title # to toggle it between 1-ep and 2-ep") == 2
+    assert "0=1-2" in out
+    # None of the rejected commands mutated Title 0 or Title 1
+    assert next_ep == 3
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[0].episode_end_number is None
+    assert updated.titles[1].episode_number == 2
+    assert updated.titles[1].episode_end_number is None
+
+
+def test_inline_direct_range_assignment_and_drop_recascades(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1300 + i}
+        for i in range(1, 6)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # 1. '0=1-2' sets Title 0 to S01E01-E02, cascades Title 1->3, Title 2->4
+    # 2. '0=s' drops Title 0, cascades Title 1->1, Title 2->2
+    # 3. 'a' accepts
+    answers = iter(["1", "0=1-2", "0=s", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    con = Console(file=StringIO(), force_terminal=False)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    assert next_ep == 3
+    assert updated.titles[0].episode_number is None
+    assert updated.titles[1].episode_number == 1
+    assert updated.titles[1].episode_name == "Ep 1"
+    assert updated.titles[2].episode_number == 2
+    assert updated.titles[2].episode_name == "Ep 2"
+
+
+def test_inline_undo_and_reset(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1400 + i}
+        for i in range(1, 6)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # 1. 'u' on clean stack -> "Nothing to undo."
+    # 2. '0=1-2' -> Title 0=1-2, Title 1=3, Title 2=4
+    # 3. 'x 1' -> Title 1 dropped, Title 2=3
+    # 4. 'u' -> restores Title 1=3, Title 2=4
+    # 5. 'r' -> resets to initial (Title 0=1, Title 1=2, Title 2=3)
+    # 6. 'c 0' -> Title 0=1-2
+    # 7. 'u' -> undoes 'c 0', back to Title 0=1, Title 1=2, Title 2=3
+    # 8. 'a' -> accepts
+    answers = iter(["1", "u", "0=1-2", "x 1", "u", "r", "c 0", "u", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    out = buf.getvalue()
+    assert "Nothing to undo." in out
+    assert "Undid last change." in out
+    assert "Reset mappings to initial proposals." in out
+    assert next_ep == 4
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[0].episode_end_number is None
+    assert updated.titles[1].episode_number == 2
+    assert updated.titles[2].episode_number == 3
