@@ -24,6 +24,8 @@ function getErrorMessage(error: string | null): string | null {
       return "Please re-authenticate with your existing provider to finish linking accounts.";
     case "pending_link_invalid":
       return "That account link request has expired or was already used.";
+    case "provider_not_configured":
+      return "This sign-in provider is not configured on this server yet. Please choose another provider.";
     default:
       return "Sign-in failed. Please try signing in again.";
   }

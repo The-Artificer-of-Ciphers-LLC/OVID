@@ -65,9 +65,9 @@ describe("Phase 6 Web UI completeness", () => {
   it("NavBar exposes multi-provider login options (GitHub, Google, Apple, Mastodon)", () => {
     render(<NavBar />);
     fireEvent.click(screen.getByRole("button", { name: "Login" }));
-    expect(screen.getByRole("link", { name: "GitHub" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Google" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Apple" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Sign in with GitHub" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Sign in with Google" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Sign in with Apple" })).toBeTruthy();
     expect(screen.getByLabelText("Mastodon instance domain")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sets" })).toBeTruthy();
   });

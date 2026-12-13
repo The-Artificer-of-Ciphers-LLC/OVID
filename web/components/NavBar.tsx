@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useAuth } from "@/lib/auth";
+import ProviderIcon, { providerButtonClasses } from "@/components/ProviderIcon";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -82,35 +83,49 @@ export default function NavBar() {
                 <div
                   role="dialog"
                   aria-label="Sign in options"
-                  className="absolute right-0 top-10 z-50 w-64 rounded-lg border border-neutral-200 bg-white p-3 shadow-lg dark:border-neutral-800 dark:bg-neutral-950"
+                  className="absolute right-0 top-10 z-50 w-72 rounded-lg border border-neutral-200 bg-white p-3.5 shadow-lg dark:border-neutral-800 dark:bg-neutral-950"
                 >
-                  <p className="mb-2 text-xs font-semibold text-neutral-500">Sign in with</p>
-                  <div className="flex flex-col gap-1.5">
+                  <p className="mb-2.5 text-xs font-semibold text-neutral-500">Sign in</p>
+                  <div className="flex flex-col gap-2">
                     <a
                       href={providerUrl("github")}
-                      className="rounded border border-neutral-200 px-2.5 py-1.5 text-xs hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900"
+                      className={`inline-flex items-center justify-center gap-2.5 rounded-md border px-3 py-2 text-xs font-medium transition-colors ${providerButtonClasses("github")}`}
                     >
-                      GitHub
+                      <ProviderIcon provider="github" size={16} />
+                      <span>Sign in with GitHub</span>
                     </a>
                     <a
                       href={providerUrl("google")}
-                      className="rounded border border-neutral-200 px-2.5 py-1.5 text-xs hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900"
+                      className={`inline-flex items-center justify-center gap-2.5 rounded-md border px-3 py-2 text-xs font-medium transition-colors ${providerButtonClasses("google")}`}
                     >
-                      Google
+                      <ProviderIcon provider="google" size={16} />
+                      <span>Sign in with Google</span>
                     </a>
                     <a
                       href={providerUrl("apple")}
-                      className="rounded border border-neutral-200 px-2.5 py-1.5 text-xs hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-900"
+                      className={`inline-flex items-center justify-center gap-2.5 rounded-md border px-3 py-2 text-xs font-medium transition-colors ${providerButtonClasses("apple")}`}
                     >
-                      Apple
+                      <ProviderIcon provider="apple" size={16} />
+                      <span>Sign in with Apple</span>
                     </a>
+
+                    <div className="my-1 flex items-center gap-2">
+                      <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+                      <span className="text-[11px] uppercase tracking-wider text-neutral-400">
+                        or
+                      </span>
+                      <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+                    </div>
+
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
                         if (!mastodonDomain.trim()) return;
-                        window.location.assign(providerUrl("mastodon", { domain: mastodonDomain.trim() }));
+                        window.location.assign(
+                          providerUrl("mastodon", { domain: mastodonDomain.trim() }),
+                        );
                       }}
-                      className="mt-1 flex gap-1"
+                      className="flex flex-col gap-2"
                     >
                       <input
                         type="text"
@@ -118,13 +133,15 @@ export default function NavBar() {
                         onChange={(e) => setMastodonDomain(e.target.value)}
                         placeholder="mastodon.social"
                         aria-label="Mastodon instance domain"
-                        className="min-w-0 flex-1 rounded border border-neutral-300 px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-900"
+                        className="min-w-0 rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-blue-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
                       />
                       <button
                         type="submit"
-                        className="rounded bg-neutral-800 px-2 py-1 text-xs text-white dark:bg-neutral-700"
+                        disabled={!mastodonDomain.trim()}
+                        className={`inline-flex items-center justify-center gap-2 rounded-md border px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${providerButtonClasses("mastodon")}`}
                       >
-                        Go
+                        <ProviderIcon provider="mastodon" size={16} />
+                        <span>Sign in with Mastodon</span>
                       </button>
                     </form>
                   </div>

@@ -494,10 +494,15 @@ export function unlinkProvider(
  * top-level navigation (which now carries the session-cookie-authenticated
  * OAuth round-trip).
  */
-export async function linkProvider(provider: string, token?: string | null): Promise<string> {
+export async function linkProvider(
+  provider: string,
+  token?: string | null,
+  options?: { domain?: string },
+): Promise<string> {
   const base = getBaseUrl();
   const callbackUrl = `${window.location.origin}/auth/callback`;
-  const url = `${base}/v1/auth/link/${encodeURIComponent(provider)}?mode=json&web_redirect_uri=${encodeURIComponent(callbackUrl)}`;
+  const domainParam = options?.domain ? `&domain=${encodeURIComponent(options.domain)}` : "";
+  const url = `${base}/v1/auth/link/${encodeURIComponent(provider)}?mode=json&web_redirect_uri=${encodeURIComponent(callbackUrl)}${domainParam}`;
   const res = await fetch(url, {
     method: "POST",
     credentials: "include",
@@ -516,7 +521,7 @@ export async function linkProvider(provider: string, token?: string | null): Pro
       ? data.authorize_url
       : `${base}${data.authorize_url}`;
   }
-  return `${base}/v1/auth/${encodeURIComponent(provider)}/login?web_redirect_uri=${encodeURIComponent(callbackUrl)}`;
+  return `${base}/v1/auth/${encodeURIComponent(provider)}/login?web_redirect_uri=${encodeURIComponent(callbackUrl)}${domainParam}`;
 }
 
 // Dispute / UPC functions
