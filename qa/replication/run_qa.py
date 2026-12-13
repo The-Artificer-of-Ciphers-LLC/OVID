@@ -64,7 +64,7 @@ from app.models import (  # noqa: E402
 # ---------------------------------------------------------------------------
 
 DB_USER = os.environ.get("OVID_DB_USER", "ovid")
-DB_PASSWORD = os.environ.get("OVID_DB_PASSWORD", "ovidlocal")
+DB_PASSWORD = os.environ.get("OVID_DB_PASSWORD", "ovidqa")
 DB_NAME = os.environ.get("OVID_DB_NAME", "ovid")
 SNAPSHOT_BASE_URL = os.environ.get("SNAPSHOT_BASE_URL", "http://primary-snapshots")
 SNAPSHOTS_ROOT = os.environ.get("SNAPSHOTS_ROOT", "/srv/snapshots")
