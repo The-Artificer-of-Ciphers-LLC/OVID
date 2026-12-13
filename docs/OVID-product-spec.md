@@ -1,5 +1,5 @@
 # OVID — Open Video Disc Identification Database
-## Product Requirements Document (PRD) · v0.4.0 Planning
+## Product Requirements Document (PRD) · v0.4.0
 
 ---
 
@@ -339,6 +339,7 @@ OVID uses **semantic versioning** in the form `0.MILESTONE.PATCH` during pre-rel
 0.2.1   Bug fix
 ...
 0.3.0   Phase 2 complete — sync / self-hosted / community moderation
+0.4.0   Phase 3 complete — TV series episode mapping, community voting, @oviddb/client SDK, federated mode, Tier-2 PQC
 1.0.0   Stable public API declared; ≥10,000 disc entries; foundation formed
 ```
 
@@ -408,12 +409,12 @@ No features are added in patch releases — only fixes to the preceding mileston
 **Goal:** TV series multi-disc sets fully supported. Community voting, JS/TS SDK, federated nodes, and Tier-2 PQC shipped.
 
 **Exit criteria (all must be true to tag `v0.4.0`):**
-- [ ] TV series disc entries with episode-to-title mapping (`season_number`, `episode_number`, `episode_name`, TMDB season lookup)
-- [ ] Community voting on conflicting disc entries (MusicBrainz edit-voting model, ADR-0003)
-- [ ] `ovid-client` JavaScript/TypeScript library published to npm with cross-language fingerprint parity
-- [ ] Catalog seeded with best-effort **≥20 TV series** (`≥10,000` total discs tracked as community adoption KPI toward `v1.0.0`)
-- [ ] Federated node mode (`OVID_MODE=federated`, local writes + upstream submission, ADR-0004)
-- [ ] Tier-2 Post-Quantum Cryptography (ADR-0002: WireGuard LAN hop + `ML-DSA-87` snapshot/release signing) and automated 90-day `ip_hash` purge
+- [x] TV series disc entries with episode-to-title mapping (`season_number`, `episode_number`, `episode_name`, TMDB season lookup)
+- [x] Community voting on conflicting disc entries (MusicBrainz edit-voting model, ADR-0003)
+- [x] `ovid-client` JavaScript/TypeScript library (`@oviddb/client`) published to npm with cross-language fingerprint parity
+- [ ] Catalog seeded with best-effort **≥20 TV series** (`≥10,000` total discs tracked as community adoption KPI toward `v1.0.0`) *(physical seeding & community KPI ongoing)*
+- [x] Federated node mode (`OVID_MODE=federated`, local writes + upstream submission, ADR-0004)
+- [x] Tier-2 Post-Quantum Cryptography (ADR-0002: WireGuard LAN hop + `ML-DSA-87` snapshot/release signing) and automated 90-day `ip_hash` purge
 
 **Patch window:** `0.4.1` – `0.4.x`.
 
@@ -516,4 +517,4 @@ Each milestone ships documentation alongside the software. Documentation is neve
 
 ---
 
-*Document status: Updated for v0.4.0 planning · Authors: Project founders · Last updated: 2026-12-12*
+*Document status: Updated for v0.4.0 release · Authors: Project founders · Last updated: 2026-12-13*
