@@ -15,6 +15,7 @@ import Input from "@/components/Input";
 interface EpisodeRowState {
   title_index: number;
   display_name: string | null;
+  duration_secs: number | null;
   title_type: string;
   season_number: string;
   episode_number: string;
@@ -22,12 +23,35 @@ interface EpisodeRowState {
   episode_name: string;
 }
 
-const TITLE_TYPES = ["episode", "main_feature", "extra", "menu", "trailer"];
+type EpisodeFilter = "all" | "mapped" | "unmapped";
+
+const TITLE_TYPES = [
+  "episode",
+  "combined_episode",
+  "play_all",
+  "main_feature",
+  "extra",
+  "menu",
+  "trailer",
+];
+
+function formatDuration(secs: number | null): string {
+  if (secs == null) return "—";
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = Math.floor(secs % 60);
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function isRowMapped(row: EpisodeRowState): boolean {
+  return row.season_number.trim() !== "" && row.episode_number.trim() !== "";
+}
 
 function toRowStates(titles: TitleResponse[]): EpisodeRowState[] {
   return titles.map((t) => ({
     title_index: t.title_index,
     display_name: t.display_name,
+    duration_secs: t.duration_secs ?? null,
     title_type: t.title_type ?? "",
     season_number: t.season_number != null ? String(t.season_number) : "",
     episode_number: t.episode_number != null ? String(t.episode_number) : "",
@@ -56,6 +80,7 @@ export default function EpisodeMapper({
 
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<EpisodeRowState[]>(() => toRowStates(titles));
+  const [filter, setFilter] = useState<EpisodeFilter>("all");
   const [editNote, setEditNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,9 +88,17 @@ export default function EpisodeMapper({
 
   if (!user || titles.length === 0) return null;
 
+  const mappedCount = rows.filter(isRowMapped).length;
+  const unmappedCount = rows.length - mappedCount;
+  const visibleRows = rows.filter((row) => {
+    if (filter === "mapped") return isRowMapped(row);
+    if (filter === "unmapped") return !isRowMapped(row);
+    return true;
+  });
+
   function updateRow(
     titleIndex: number,
-    field: keyof Omit<EpisodeRowState, "title_index" | "display_name">,
+    field: keyof Omit<EpisodeRowState, "title_index" | "display_name" | "duration_secs">,
     value: string,
   ) {
     setRows((prev) =>
@@ -178,11 +211,37 @@ export default function EpisodeMapper({
           className="mt-4 space-y-4 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800"
           data-testid="episode-mapper-form"
         >
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { key: "all", label: `All (${rows.length})`, testId: "episode-filter-all" },
+                { key: "mapped", label: `Mapped (${mappedCount})`, testId: "episode-filter-mapped" },
+                { key: "unmapped", label: `Unmapped (${unmappedCount})`, testId: "episode-filter-unmapped" },
+              ] as const
+            ).map((btn) => (
+              <button
+                key={btn.key}
+                type="button"
+                onClick={() => setFilter(btn.key)}
+                data-testid={btn.testId}
+                aria-pressed={filter === btn.key}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  filter === btn.key
+                    ? "bg-blue-600 text-white"
+                    : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                }`}
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500 dark:border-neutral-800">
                   <th className="py-2 pr-2">Title</th>
+                  <th className="py-2 pr-2">Duration</th>
                   <th className="py-2 pr-2">Type</th>
                   <th className="py-2 pr-2">Season</th>
                   <th className="py-2 pr-2">Episode</th>
@@ -191,21 +250,34 @@ export default function EpisodeMapper({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => {
-                  const typeOptions =
-                    row.title_type && !TITLE_TYPES.includes(row.title_type)
-                      ? [row.title_type, ...TITLE_TYPES]
-                      : TITLE_TYPES;
-                  return (
-                    <tr
-                      key={row.title_index}
-                      className="border-b border-neutral-100 dark:border-neutral-800/50"
-                      data-testid={`episode-mapper-row-${row.title_index}`}
+                {visibleRows.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="py-4 text-center text-sm text-neutral-500 dark:text-neutral-400"
                     >
-                      <td className="py-2 pr-2 font-medium whitespace-nowrap">
-                        {row.display_name ?? `Title ${row.title_index}`}
-                      </td>
-                      <td className="py-2 pr-2">
+                      No {filter === "mapped" ? "mapped" : "unmapped"} titles.
+                    </td>
+                  </tr>
+                ) : (
+                  visibleRows.map((row) => {
+                    const typeOptions =
+                      row.title_type && !TITLE_TYPES.includes(row.title_type)
+                        ? [row.title_type, ...TITLE_TYPES]
+                        : TITLE_TYPES;
+                    return (
+                      <tr
+                        key={row.title_index}
+                        className="border-b border-neutral-100 dark:border-neutral-800/50"
+                        data-testid={`episode-mapper-row-${row.title_index}`}
+                      >
+                        <td className="py-2 pr-2 font-medium whitespace-nowrap">
+                          {row.display_name ?? `Title ${row.title_index}`}
+                        </td>
+                        <td className="py-2 pr-2 tabular-nums whitespace-nowrap text-neutral-600 dark:text-neutral-400">
+                          {formatDuration(row.duration_secs)}
+                        </td>
+                        <td className="py-2 pr-2">
                         <select
                           aria-label={`Title type for title ${row.title_index}`}
                           value={row.title_type}
@@ -252,19 +324,20 @@ export default function EpisodeMapper({
                           placeholder="—"
                         />
                       </td>
-                      <td className="py-2 min-w-[180px]">
-                        <Input
-                          type="text"
-                          maxLength={200}
-                          aria-label={`Episode name for title ${row.title_index}`}
-                          value={row.episode_name}
-                          onChange={(e) => updateRow(row.title_index, "episode_name", e.target.value)}
-                          placeholder="Optional episode title"
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
+                        <td className="py-2 min-w-[180px]">
+                          <Input
+                            type="text"
+                            maxLength={200}
+                            aria-label={`Episode name for title ${row.title_index}`}
+                            value={row.episode_name}
+                            onChange={(e) => updateRow(row.title_index, "episode_name", e.target.value)}
+                            placeholder="Optional episode title"
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
