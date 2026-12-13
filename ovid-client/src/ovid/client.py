@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+from typing import Any
 
 import click
 import requests
@@ -201,6 +202,26 @@ class OVIDClient:
         if resp.status_code == 200:
             return resp.json()
         self._raise_for_status(resp, "patch_set")
+
+    def patch_disc_titles(
+        self,
+        fingerprint: str,
+        titles: list[dict[str, Any]],
+        edit_note: str | None = None,
+    ) -> dict:
+        """Update title/episode metadata on a disc via PATCH /v1/disc/{fingerprint}/titles."""
+        headers: dict[str, str] = {}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        url = f"{self.base_url}/v1/disc/{fingerprint}/titles"
+        payload: dict[str, Any] = {"titles": titles}
+        if edit_note is not None:
+            payload["edit_note"] = edit_note
+
+        resp = self._session.patch(url, json=payload, headers=headers)
+        if resp.status_code == 200:
+            return resp.json()
+        self._raise_for_status(resp, "patch_disc_titles")
 
     # ------------------------------------------------------------------
     # Helpers

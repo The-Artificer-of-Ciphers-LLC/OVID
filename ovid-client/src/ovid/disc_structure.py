@@ -39,6 +39,11 @@ class NormalizedTitle:
     is_main_feature: bool
     title_type: str | None = None
     display_name: str | None = None
+    season_number: int | None = None
+    episode_number: int | None = None
+    episode_end_number: int | None = None
+    episode_name: str | None = None
+    tmdb_episode_id: int | None = None
     audio_tracks: list[NormalizedTrack] = field(default_factory=list)
     subtitle_tracks: list[NormalizedTrack] = field(default_factory=list)
     chapters: list[NormalizedChapter] = field(default_factory=list)

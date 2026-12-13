@@ -5,9 +5,12 @@ from __future__ import annotations
 import difflib
 import os
 import re
-from typing import Any
+import statistics
+from typing import Any, Sequence
 
 import requests
+
+from ovid.submission import format_episode_code
 
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 TMDB_TIMEOUT_SECONDS = 10
@@ -265,3 +268,137 @@ def get_tv(tmdb_id: int) -> dict | None:
         "overview": data.get("overview") or "",
         "media_type": "tv",
     }
+
+
+def get_tv_season(tmdb_id: int, season_number: int) -> list[dict[str, Any]]:
+    """Fetch TMDB TV season episodes for *tmdb_id* and *season_number*."""
+    if not has_tmdb_credentials():
+        return []
+
+    try:
+        data = _tmdb_get(f"/tv/{tmdb_id}/season/{season_number}")
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 404:
+            return []
+        raise
+    if not data:
+        return []
+
+    episodes: list[dict[str, Any]] = []
+    for raw in data.get("episodes") or []:
+        ep_num = raw.get("episode_number")
+        if not isinstance(ep_num, int) or ep_num < 1:
+            continue
+        raw_runtime = raw.get("runtime")
+        runtime = int(raw_runtime) if isinstance(raw_runtime, (int, float)) and raw_runtime > 0 else None
+        raw_id = raw.get("id")
+        tmdb_ep_id = int(raw_id) if isinstance(raw_id, int) and raw_id >= 1 else None
+        episodes.append(
+            {
+                "episode_number": ep_num,
+                "name": (raw.get("name") or "").strip(),
+                "runtime": runtime,
+                "tmdb_episode_id": tmdb_ep_id,
+            }
+        )
+    episodes.sort(key=lambda ep: ep["episode_number"])
+    return episodes
+
+
+def _title_index(title: Any) -> int:
+    return title["title_index"] if isinstance(title, dict) else title.title_index
+
+
+def _title_duration(title: Any) -> float | None:
+    dur = title.get("duration_secs") if isinstance(title, dict) else title.duration_secs
+    if dur is None:
+        return None
+    return float(dur)
+
+
+def suggest_episode_mappings(
+    titles: Sequence[Any],
+    episodes: Sequence[dict[str, Any]],
+    season_number: int,
+    starting_episode: int = 1,
+) -> list[dict[str, Any]]:
+    """Suggest duration-assisted episode mappings for playable disc titles."""
+    remaining_eps = sorted(
+        (ep for ep in episodes if isinstance(ep.get("episode_number"), int) and ep["episode_number"] >= starting_episode),
+        key=lambda ep: ep["episode_number"],
+    )
+    if not titles or not remaining_eps:
+        return []
+
+    runtimes_secs = [
+        float(ep["runtime"]) * 60.0
+        for ep in remaining_eps
+        if isinstance(ep.get("runtime"), (int, float)) and ep["runtime"] > 0
+    ]
+    if not runtimes_secs:
+        runtimes_secs = [
+            float(ep["runtime"]) * 60.0
+            for ep in episodes
+            if isinstance(ep.get("runtime"), (int, float)) and ep["runtime"] > 0
+        ]
+    typical_secs: float | None = statistics.median(runtimes_secs) if runtimes_secs else None
+
+    sorted_titles = sorted(titles, key=_title_index)
+    if typical_secs is not None:
+        min_secs = max(120.0, 0.55 * typical_secs)
+        max_secs = 2.55 * typical_secs
+        playable = [
+            t for t in sorted_titles
+            if (dur := _title_duration(t)) is not None and min_secs <= dur <= max_secs
+        ]
+    else:
+        playable = [
+            t for t in sorted_titles
+            if (dur := _title_duration(t)) is not None and dur >= 600.0
+        ]
+        if not playable:
+            playable = [
+                t for t in sorted_titles
+                if (dur := _title_duration(t)) is not None and dur >= 180.0
+            ]
+
+    mappings: list[dict[str, Any]] = []
+    ep_idx = 0
+    for title in playable:
+        if ep_idx >= len(remaining_eps):
+            break
+        ep = remaining_eps[ep_idx]
+        dur = _title_duration(title)
+        end_ep: int | None = None
+        ep_name: str | None = (ep.get("name") or "")[:200] or None
+
+        if typical_secs is not None and dur is not None and ep_idx + 1 < len(remaining_eps):
+            next_ep = remaining_eps[ep_idx + 1]
+            ep_secs = float(ep["runtime"]) * 60.0 if ep.get("runtime") else typical_secs
+            next_secs = float(next_ep["runtime"]) * 60.0 if next_ep.get("runtime") else typical_secs
+            combined_secs = ep_secs + next_secs
+            if (
+                dur >= max(1.6 * typical_secs, 0.75 * combined_secs)
+                and dur <= min(2.55 * typical_secs, 1.3 * combined_secs)
+            ):
+                end_ep = next_ep["episode_number"]
+                combined_name = f"{ep.get('name') or ''} / {next_ep.get('name') or ''}".strip(" /")
+                ep_name = combined_name[:200] or None
+                ep_idx += 2
+            else:
+                ep_idx += 1
+        else:
+            ep_idx += 1
+
+        mappings.append(
+            {
+                "title_index": _title_index(title),
+                "season_number": season_number,
+                "episode_number": ep["episode_number"],
+                "episode_end_number": end_ep,
+                "episode_name": ep_name,
+                "tmdb_episode_id": ep.get("tmdb_episode_id"),
+                "episode_code": format_episode_code(season_number, ep["episode_number"], end_ep),
+            }
+        )
+    return mappings
