@@ -3,6 +3,15 @@
   "version": "0.4.0",
   "description": "TypeScript/Node.js SDK for OVID (Open Video Identification Database) — DVD, Blu-ray/UHD fingerprinting and REST API client",
   "license": "AGPL-3.0-or-later",
+  "homepage": "https://oviddb.org",
+  "bugs": {
+    "url": "https://github.com/The-Artificer-of-Ciphers-LLC/OVID/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/The-Artificer-of-Ciphers-LLC/OVID.git",
+    "directory": "js-client"
+  },
   "type": "module",
   "engines": {
     "node": ">=20"
