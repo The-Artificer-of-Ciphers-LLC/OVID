@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 
 from fastapi import APIRouter, Depends, Request
@@ -25,39 +26,127 @@ from app.models import (
 from app.rate_limit import UNAUTH_LIMIT, limiter
 from app.schemas import StatsResponse
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1", tags=["stats"])
 
+_PENDING_STATS_KEY = "ovid:stats:pending"
+_FLUSH_STATS_LUA = (
+    "local vals = redis.call('HGETALL', KEYS[1]); "
+    "if #vals > 0 then redis.call('DEL', KEYS[1]) end; "
+    "return vals"
+)
+_redis_client = None
+_redis_url_cached: str | None = None
 
-def increment_stat(db: Session, key: str, delta: int = 1) -> None:
-    """Atomically increment a global stats counter (no-op in mirror mode)."""
-    if os.environ.get("OVID_MODE") == "mirror":
+
+def _get_redis_client():
+    """Return a lazy-cached Redis client when REDIS_URL is set, or None."""
+    global _redis_client, _redis_url_cached
+    url = os.environ.get("REDIS_URL", "").strip()
+    if not url:
+        _redis_client = None
+        _redis_url_cached = None
+        return None
+    if _redis_client is not None and _redis_url_cached == url:
+        return _redis_client
+    try:
+        import redis
+
+        _redis_client = redis.Redis.from_url(
+            url,
+            socket_connect_timeout=0.5,
+            socket_timeout=0.5,
+            decode_responses=True,
+        )
+        _redis_url_cached = url
+        return _redis_client
+    except Exception:
+        logger.debug("stats_redis_init_failed", exc_info=True)
+        _redis_client = None
+        _redis_url_cached = None
+        return None
+
+
+def _upsert_stats_db(db: Session, deltas: dict[str, int]) -> None:
+    """Batch-upsert all counter deltas into Postgres/SQLite in one commit."""
+    clean = {k: int(v) for k, v in deltas.items() if int(v) != 0}
+    if not clean:
         return
-
     dialect_name = db.bind.dialect.name if db.bind is not None else ""
     try:
         if dialect_name == "postgresql":
-            stmt = pg_insert(StatsCounter).values(key=key, value=delta)
-            stmt = stmt.on_conflict_do_update(
-                index_elements=[StatsCounter.key],
-                set_={"value": StatsCounter.value + delta},
-            )
-            db.execute(stmt)
+            for key, delta in clean.items():
+                stmt = pg_insert(StatsCounter).values(key=key, value=delta)
+                stmt = stmt.on_conflict_do_update(
+                    index_elements=[StatsCounter.key],
+                    set_={"value": StatsCounter.value + delta},
+                )
+                db.execute(stmt)
         elif dialect_name == "sqlite":
-            stmt = sqlite_insert(StatsCounter).values(key=key, value=delta)
-            stmt = stmt.on_conflict_do_update(
-                index_elements=[StatsCounter.key],
-                set_={"value": StatsCounter.value + delta},
-            )
-            db.execute(stmt)
+            for key, delta in clean.items():
+                stmt = sqlite_insert(StatsCounter).values(key=key, value=delta)
+                stmt = stmt.on_conflict_do_update(
+                    index_elements=[StatsCounter.key],
+                    set_={"value": StatsCounter.value + delta},
+                )
+                db.execute(stmt)
         else:
-            row = db.query(StatsCounter).filter(StatsCounter.key == key).first()
-            if row is None:
-                db.add(StatsCounter(key=key, value=delta))
-            else:
-                row.value += delta
+            for key, delta in clean.items():
+                row = db.query(StatsCounter).filter(StatsCounter.key == key).first()
+                if row is None:
+                    db.add(StatsCounter(key=key, value=delta))
+                else:
+                    row.value += delta
         db.commit()
     except Exception:
         db.rollback()
+
+
+def _flush_redis_stats(db: Session) -> None:
+    """Atomically pop pending Redis stat deltas and flush them to the DB."""
+    client = _get_redis_client()
+    if client is None:
+        return
+    try:
+        raw = client.eval(_FLUSH_STATS_LUA, 1, _PENDING_STATS_KEY)
+        if not raw:
+            return
+        pending: dict[str, int] = {}
+        if isinstance(raw, dict):
+            for k, v in raw.items():
+                pending[str(k)] = int(v)
+        elif isinstance(raw, (list, tuple)):
+            for i in range(0, len(raw) - 1, 2):
+                pending[str(raw[i])] = int(raw[i + 1])
+        if pending:
+            _upsert_stats_db(db, pending)
+    except Exception:
+        logger.debug("stats_redis_flush_failed", exc_info=True)
+
+
+def increment_stats(db: Session, deltas: dict[str, int]) -> None:
+    """Atomically increment global stats counters (Redis-buffered when available)."""
+    if os.environ.get("OVID_MODE") == "mirror" or not deltas:
+        return
+
+    client = _get_redis_client()
+    if client is not None:
+        try:
+            pipe = client.pipeline()
+            for key, delta in deltas.items():
+                if int(delta) != 0:
+                    pipe.hincrby(_PENDING_STATS_KEY, key, int(delta))
+            pipe.execute()
+            return
+        except Exception:
+            logger.debug("stats_redis_incr_failed_fallback_db", exc_info=True)
+
+    _upsert_stats_db(db, deltas)
+
+
+def increment_stat(db: Session, key: str, delta: int = 1) -> None:
+    """Atomically increment a single global stats counter (no-op in mirror mode)."""
+    increment_stats(db, {key: delta})
 
 
 @router.get("/stats", response_model=StatsResponse)
@@ -68,6 +157,7 @@ def get_stats(
 ) -> StatsResponse:
     """Return aggregate catalog and lookup counts with zero user/PII data."""
     request_id: str = request.state.request_id
+    _flush_redis_stats(db)
 
     linked_releases = (
         db.query(Release)
