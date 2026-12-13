@@ -243,6 +243,159 @@ def _infer_season_and_next_ep(discs: list[dict[str, Any]]) -> tuple[int | None, 
     return best[0], best[1] + 1
 
 
+_SEASON_WORD_TO_INT: dict[str, int] = {
+    "one": 1, "first": 1,
+    "two": 2, "second": 2,
+    "three": 3, "third": 3,
+    "four": 4, "fourth": 4,
+    "five": 5, "fifth": 5,
+    "six": 6, "sixth": 6,
+    "seven": 7, "seventh": 7,
+    "eight": 8, "eighth": 8,
+    "nine": 9, "ninth": 9,
+    "ten": 10, "tenth": 10,
+    "eleven": 11, "eleventh": 11,
+    "twelve": 12, "twelfth": 12,
+    "thirteen": 13, "thirteenth": 13,
+    "fourteen": 14, "fourteenth": 14,
+    "fifteen": 15, "fifteenth": 15,
+    "sixteen": 16, "sixteenth": 16,
+    "seventeen": 17, "seventeenth": 17,
+    "eighteen": 18, "eighteenth": 18,
+    "nineteen": 19, "nineteenth": 19,
+    "twenty": 20, "twentieth": 20,
+}
+_SEASON_WORDS_PATTERN = "|".join(sorted(_SEASON_WORD_TO_INT, key=len, reverse=True))
+
+
+def parse_season_number(text: str | None) -> int | None:
+    """Parse a season number from free text such as 'Season Five', 'S05', '5', or 'Complete Fifth Season'."""
+    if not text or not isinstance(text, str):
+        return None
+    cleaned = re.sub(r"[_\-]+", " ", text).strip()
+    if not cleaned:
+        return None
+    low = cleaned.lower()
+
+    if re.fullmatch(r"\d{1,3}", low):
+        return int(low)
+    if low in _SEASON_WORD_TO_INT:
+        return _SEASON_WORD_TO_INT[low]
+
+    m = re.fullmatch(r"s0*(\d{1,3})", low)
+    if m:
+        return int(m.group(1))
+
+    m = re.search(r"\bseason\s*[:#]?\s*0*(\d{1,3})\b", low)
+    if m:
+        return int(m.group(1))
+
+    m = re.search(rf"\bseason\s+({_SEASON_WORDS_PATTERN})\b", low)
+    if m:
+        return _SEASON_WORD_TO_INT[m.group(1)]
+
+    m = re.search(rf"\b({_SEASON_WORDS_PATTERN})\s+season\b", low)
+    if m:
+        return _SEASON_WORD_TO_INT[m.group(1)]
+
+    m = re.search(r"\b0*(\d{1,3})(?:st|nd|rd|th)\s+season\b", low)
+    if m:
+        return int(m.group(1))
+
+    return None
+
+
+def canonical_season_label(season_number: int) -> str:
+    """Return the canonical edition label for a season number."""
+    return f"Season {season_number}"
+
+
+def format_tv_edition_name(raw_edition: str, season_number: int | None) -> str:
+    """Normalize a TV series edition name given an optional chosen season number."""
+    cleaned = raw_edition.strip()
+    if season_number is None:
+        return cleaned
+    if not cleaned:
+        return canonical_season_label(season_number)
+    if re.fullmatch(r"\d{1,3}", cleaned):
+        return canonical_season_label(int(cleaned))
+    if parse_season_number(cleaned) is not None:
+        return cleaned
+    return f"{canonical_season_label(season_number)} ({cleaned})"
+
+
+def extract_volume_label_hints(volume_label: str | None) -> tuple[int | None, int | None]:
+    """Extract optional (season_number, disc_number) hints from a disc volume label."""
+    if not volume_label or not isinstance(volume_label, str):
+        return None, None
+    normalized = re.sub(r"[_\-\.]+", " ", volume_label).strip()
+    if not normalized:
+        return None, None
+
+    season: int | None = None
+    disc_num: int | None = None
+
+    m_compact = re.search(r"\bS0*(\d{1,2})D0*(\d{1,2})\b", normalized, re.IGNORECASE)
+    if m_compact:
+        season = int(m_compact.group(1))
+        d_val = int(m_compact.group(2))
+        disc_num = d_val if d_val >= 1 else None
+        return season, disc_num
+
+    m_season = re.search(r"\bS0*(\d{1,2})\b", normalized, re.IGNORECASE)
+    if m_season:
+        season = int(m_season.group(1))
+    else:
+        m_season_word = re.search(
+            rf"\bSEASON\s+(?:0*(\d{{1,2}})|({_SEASON_WORDS_PATTERN}))\b",
+            normalized,
+            re.IGNORECASE,
+        )
+        if m_season_word:
+            if m_season_word.group(1):
+                season = int(m_season_word.group(1))
+            elif m_season_word.group(2):
+                season = _SEASON_WORD_TO_INT[m_season_word.group(2).lower()]
+
+    m_disc = re.search(r"\b(?:DISC|D)\s*0*(\d{1,2})\b", normalized, re.IGNORECASE)
+    if m_disc:
+        d_val = int(m_disc.group(1))
+        if d_val >= 1:
+            disc_num = d_val
+
+    return season, disc_num
+
+
+def filter_matching_sets(
+    sets: list[dict[str, Any]],
+    *,
+    requested_season: int | None = None,
+    requested_edition: str | None = None,
+) -> list[dict[str, Any]]:
+    """Exclude full sets and sets whose season conflicts with the requested season/edition."""
+    target_season = (
+        requested_season
+        if requested_season is not None
+        else parse_season_number(requested_edition)
+    )
+    filtered: list[dict[str, Any]] = []
+    for s in sets:
+        discs_list = s.get("discs") or []
+        total = s.get("total_discs") or 0
+        if isinstance(total, int) and total > 0 and len(discs_list) >= total:
+            continue
+
+        set_season = parse_season_number(s.get("edition_name"))
+        if set_season is None and discs_list:
+            set_season, _ = _infer_season_and_next_ep(discs_list)
+
+        if target_season is not None and set_season is not None and set_season != target_season:
+            continue
+
+        filtered.append(s)
+    return filtered
+
+
 def _render_mappings_table(
     console: Any,
     titles: list[Any],
@@ -569,6 +722,8 @@ def _run_wizard_with_context(
         title = Prompt.ask("\nMovie title")
         year = Prompt.ask("Release year")
 
+    vol_season, vol_disc = extract_volume_label_hints(getattr(disc, "volume_label", None))
+
     default_content_type = (
         "special"
         if is_dvd_audio_hybrid
@@ -579,6 +734,29 @@ def _run_wizard_with_context(
         choices=["movie", "tv_series", "special"],
         default=default_content_type,
     )
+
+    chosen_upfront_season: int | None = None
+    tv_complete_selected = False
+    if content_type == "tv_series":
+        season_default = str(vol_season) if vol_season is not None else ""
+        while True:
+            season_raw = Prompt.ask(
+                "Season (e.g. 5, 'complete', or blank to skip)",
+                default=season_default,
+            ).strip()
+            low_season = season_raw.lower()
+            if not season_raw or low_season in ("s", "skip"):
+                break
+            if low_season in ("complete", "complete series"):
+                tv_complete_selected = True
+                break
+            parsed_season = parse_season_number(season_raw)
+            if parsed_season is not None and parsed_season >= 0:
+                chosen_upfront_season = parsed_season
+                break
+            con.print(
+                "[yellow]Enter a season number (e.g. 1, 5, 'Season 5'), 'complete', or leave blank.[/yellow]"
+            )
 
     suggested_edition = "" if is_bd else _suggested_flipper_edition(disc_side, aspect_ratio)
     if suggested_edition:
@@ -591,18 +769,41 @@ def _run_wizard_with_context(
         con.print(
             "[dim]Hybrid DVD-Audio disc detected — defaulting to special / DVD-Audio.[/dim]"
         )
-    edition_name = Prompt.ask("Edition name (blank for standard)", default=suggested_edition)
+    elif content_type == "tv_series":
+        if chosen_upfront_season is not None:
+            suggested_edition = canonical_season_label(chosen_upfront_season)
+        elif tv_complete_selected:
+            suggested_edition = "Complete Series"
+
+    raw_edition = Prompt.ask("Edition name (blank for standard)", default=suggested_edition)
+    edition_name = (
+        format_tv_edition_name(raw_edition, chosen_upfront_season)
+        if content_type == "tv_series"
+        else raw_edition
+    )
     total_discs = IntPrompt.ask("Total discs", default=1)
 
     disc_set_id = None
     existing_slots: set[int] = set()
     inferred_season: int | None = None
     inferred_next_ep: int = 1
-    default_disc_number = 1
+    default_disc_number = vol_disc if vol_disc is not None else 1
 
-    def _run_set_selection(initial_results: dict[str, Any] | None, *, allow_no_match_create: bool) -> None:
+    def _run_set_selection(
+        initial_results: dict[str, Any] | None,
+        *,
+        allow_no_match_create: bool,
+        filter_initial: bool = True,
+    ) -> None:
         nonlocal disc_set_id, total_discs, existing_slots, inferred_season, inferred_next_ep, default_disc_number
         set_results = initial_results
+        if filter_initial and set_results and set_results.get("results"):
+            filtered = filter_matching_sets(
+                set_results["results"],
+                requested_season=chosen_upfront_season,
+                requested_edition=edition_name,
+            )
+            set_results = {**set_results, "results": filtered}
         while True:
             if set_results and set_results.get("results"):
                 con.print("[bold]Matching sets:[/bold]")
@@ -652,18 +853,18 @@ def _run_wizard_with_context(
                     inferred_season, inferred_next_ep = _infer_season_and_next_ep(discs_list)
                 break
             if allow_no_match_create:
-                con.print("[dim]No existing set found — a new multi-disc set will be created automatically.[/dim]")
+                con.print("[dim]No open matching set found — a new multi-disc set will be created automatically.[/dim]")
             else:
                 con.print("[dim]No matching sets found.[/dim]")
             break
 
     if total_discs > 1:
         initial_results = client.search_sets(title) if title.strip() else None
-        _run_set_selection(initial_results, allow_no_match_create=True)
+        _run_set_selection(initial_results, allow_no_match_create=True, filter_initial=True)
     elif click.confirm("Part of a multi-disc set?", default=False):
         search_query = click.prompt("Search for existing set (release title or edition)", default=title)
         initial_results = client.search_sets(search_query) if search_query.strip() else None
-        _run_set_selection(initial_results, allow_no_match_create=False)
+        _run_set_selection(initial_results, allow_no_match_create=False, filter_initial=False)
         if disc_set_id is None and click.confirm("Create a new set?", default=True):
             if total_discs <= 1:
                 total_discs = click.prompt("Total discs in set", type=int, default=2)
@@ -691,14 +892,17 @@ def _run_wizard_with_context(
     )
     structure = normalize_disc_structure(disc, region_code=region)
     episodes_cache: dict[int, list[dict[str, Any]]] = {}
-    chosen_season: int | None = inferred_season
+    default_season_for_ep = (
+        chosen_upfront_season if chosen_upfront_season is not None else inferred_season
+    )
+    chosen_season: int | None = default_season_for_ep
     next_ep: int = inferred_next_ep
     if content_type == "tv_series":
         structure, chosen_season, next_ep = _prompt_tv_episode_mappings(
             structure,
             tmdb_id=tmdb_id,
             console=con,
-            default_season=inferred_season,
+            default_season=default_season_for_ep,
             default_starting_episode=inferred_next_ep,
             episodes_cache=episodes_cache,
         )
