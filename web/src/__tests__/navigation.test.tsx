@@ -8,6 +8,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 const GITHUB_URL = "https://github.com/The-Artificer-of-Ciphers-LLC/OVID";
+const SPONSOR_URL = "https://github.com/sponsors/trek-e";
 const DOCS_URL = "https://the-artificer-of-ciphers-llc.github.io/OVID/";
 
 describe("NavBar GitHub link", () => {
@@ -34,6 +35,12 @@ describe("Footer", () => {
     expect(githubLink).toHaveAttribute("href", GITHUB_URL);
     expect(githubLink).toHaveAttribute("target", "_blank");
     expect(githubLink).toHaveAttribute("rel", "noopener noreferrer");
+
+    const sponsorLink = screen.getByRole("link", { name: "Sponsor" });
+    expect(sponsorLink).toBeVisible();
+    expect(sponsorLink).toHaveAttribute("href", SPONSOR_URL);
+    expect(sponsorLink).toHaveAttribute("target", "_blank");
+    expect(sponsorLink).toHaveAttribute("rel", "noopener noreferrer");
 
     const docsLink = screen.getByRole("link", { name: "Documentation" });
     expect(docsLink).toBeVisible();

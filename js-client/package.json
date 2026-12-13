@@ -4,6 +4,7 @@
   "description": "TypeScript/Node.js SDK for OVID (Open Video Identification Database) — DVD, Blu-ray/UHD fingerprinting and REST API client",
   "license": "AGPL-3.0-or-later",
   "homepage": "https://oviddb.org",
+  "funding": "https://github.com/sponsors/trek-e",
   "bugs": {
     "url": "https://github.com/The-Artificer-of-Ciphers-LLC/OVID/issues"
   },
