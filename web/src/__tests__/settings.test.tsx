@@ -139,11 +139,11 @@ describe("SettingsPage — unlink + min-one guard", () => {
 // ---------------------------------------------------------------------------
 
 describe("SettingsPage — add-provider CTA", () => {
-  it("renders a 'Link a provider' CTA for each not-yet-linked provider, and none for github", async () => {
+  it("renders brand-compliant Continue CTAs for each not-yet-linked provider, with zero emojis", async () => {
     vi.mocked(getProviders).mockResolvedValue({ providers: ["github"] });
-  vi.mocked(validatePendingLink).mockResolvedValue(true);
+    vi.mocked(validatePendingLink).mockResolvedValue(true);
 
-    render(<SettingsPage />);
+    const { container } = render(<SettingsPage />);
 
     await waitFor(() => {
       expect(screen.getByTestId("provider-github")).toBeTruthy();
@@ -151,8 +151,47 @@ describe("SettingsPage — add-provider CTA", () => {
 
     expect(screen.getByTestId("link-google")).toBeTruthy();
     expect(screen.getByTestId("link-apple")).toBeTruthy();
+    expect(screen.getByTestId("link-mastodon")).toBeTruthy();
     expect(screen.queryByTestId("link-github")).toBeNull();
-    expect(screen.getByTestId("link-google").textContent).toContain("Link a provider");
+    expect(screen.getByTestId("link-google").textContent).toContain("Continue with Google");
+    expect(screen.getByTestId("link-apple").textContent).toContain("Continue with Apple");
+    expect(screen.getByTestId("link-mastodon").textContent).toContain("Continue with Mastodon");
+
+    // Verify zero emojis in the rendered DOM
+    const html = container.innerHTML;
+    for (const emoji of ["🐙", "🔵", "🍎", "🐘", "🌐", "🔗"]) {
+      expect(html).not.toContain(emoji);
+    }
+  });
+
+  it("initiates Mastodon linking with the entered instance domain", async () => {
+    vi.mocked(getProviders).mockResolvedValue({ providers: ["github"] });
+    vi.mocked(validatePendingLink).mockResolvedValue(true);
+    vi.mocked(linkProvider).mockResolvedValueOnce(
+      "http://localhost:8000/v1/auth/mastodon/login?domain=mastodon.social",
+    );
+
+    render(<SettingsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("mastodon-domain-input")).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByTestId("mastodon-domain-input"), {
+      target: { value: "  mastodon.social  " },
+    });
+    fireEvent.click(screen.getByTestId("link-mastodon"));
+
+    await waitFor(() => {
+      expect(linkProvider).toHaveBeenCalledWith("mastodon", "test-token", {
+        domain: "mastodon.social",
+      });
+    });
+    await waitFor(() => {
+      expect(assignMock).toHaveBeenCalledWith(
+        "http://localhost:8000/v1/auth/mastodon/login?domain=mastodon.social",
+      );
+    });
   });
 
   it("initiates the add-flow via the linkProvider helper and navigates to the returned URL", async () => {

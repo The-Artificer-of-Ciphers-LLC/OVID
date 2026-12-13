@@ -90,12 +90,14 @@ function SettingsPageInner() {
   }
 
   // Link a provider (WEBUI-04 add path — 07-07 decision: option-b, frontend-only)
-  async function handleLink(provider: string) {
+  async function handleLink(provider: string, domain?: string) {
     if (!user) return;
     setLinking(provider);
     setError(null);
     try {
-      const loginUrl = await linkProvider(provider, token);
+      const loginUrl = domain
+        ? await linkProvider(provider, token, { domain })
+        : await linkProvider(provider, token);
       window.location.assign(loginUrl);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to start linking provider.");

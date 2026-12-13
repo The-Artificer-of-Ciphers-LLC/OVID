@@ -1,6 +1,7 @@
 """Auth routes — GitHub OAuth, Apple Sign-In, IndieAuth, and /v1/auth/me."""
 
 import hashlib
+import json
 import logging
 import os
 import secrets
@@ -593,6 +594,15 @@ async def apple_login(
 ):
     """Redirect to Apple's OIDC authorization endpoint."""
     if not _APPLE_CONFIGURED:
+        if web_redirect_uri:
+            _validate_web_redirect_uri(web_redirect_uri)
+            from starlette.responses import RedirectResponse
+
+            separator = "&" if "?" in web_redirect_uri else "?"
+            return RedirectResponse(
+                url=f"{web_redirect_uri}{separator}{urlencode({'error': 'provider_not_configured'})}",
+                status_code=303,
+            )
         raise HTTPException(status_code=501, detail="Apple Sign-In not configured")
 
     _apply_link_token(request, link_token)
@@ -644,6 +654,7 @@ async def apple_callback(request: Request, db: Session = Depends(get_db)):
 
     code: str | None = None
     state: str | None = None
+    apple_display_name: str | None = None
     if request.method == "POST":
         from urllib.parse import parse_qs
 
@@ -651,6 +662,22 @@ async def apple_callback(request: Request, db: Session = Depends(get_db)):
         form_qs = parse_qs(raw_body)
         code = form_qs.get("code", [None])[0]
         state = form_qs.get("state", [None])[0]
+        user_raw = form_qs.get("user", [None])[0]
+        if user_raw:
+            try:
+                user_data = json.loads(user_raw)
+                if isinstance(user_data, dict):
+                    name_obj = user_data.get("name")
+                    if isinstance(name_obj, dict):
+                        parts = [
+                            part.strip()
+                            for part in (name_obj.get("firstName"), name_obj.get("lastName"))
+                            if isinstance(part, str) and part.strip()
+                        ]
+                        if parts:
+                            apple_display_name = " ".join(parts)[:100].strip() or None
+            except (json.JSONDecodeError, TypeError, ValueError):
+                pass
     if not code:
         code = request.query_params.get("code")
     if not state:
@@ -756,7 +783,7 @@ async def apple_callback(request: Request, db: Session = Depends(get_db)):
         provider="apple",
         provider_id=apple_sub,
         email=apple_email,
-        display_name=None,
+        display_name=apple_display_name,
         email_verified=apple_email_verified,
     )
 
@@ -989,8 +1016,17 @@ from app.models import MastodonOAuthClient
 
 @auth_router.get("/mastodon/login")
 @limiter.limit(UNAUTH_LIMIT)
-async def mastodon_login(request: Request, domain: str = "", web_redirect_uri: str = "", pending_link_id: str = "", db: Session = Depends(get_db)):
+async def mastodon_login(
+    request: Request,
+    domain: str = "",
+    web_redirect_uri: str = "",
+    pending_link_id: str = "",
+    link_token: str = "",
+    db: Session = Depends(get_db),
+):
     """Begin Mastodon OAuth flow."""
+    _apply_link_token(request, link_token)
+
     if not domain:
         raise HTTPException(status_code=400, detail={"error": "missing_domain", "reason": "domain query param required"})
 
@@ -1165,17 +1201,19 @@ def link_provider(
     request: Request,
     mode: str = "",
     web_redirect_uri: str = "",
+    domain: str = "",
     current_user: User = Depends(get_current_user),
 ):
     """Begin explicit linking flow for a provider."""
     if provider not in ["github", "apple", "google", "mastodon", "indieauth"]:
         raise HTTPException(status_code=400, detail={"error": "invalid_provider", "reason": "Unsupported provider"})
     
-    # mastodon/indieauth need a domain/url to begin their flow (see their
-    # respective /login routes' `domain`/`url` query params) that a bare POST here
-    # can't carry — refuse explicitly rather than redirecting to a login route that
+    # indieauth (and mastodon without a domain) need a url/domain to begin
+    # their flow (see their respective /login routes' `url`/`domain` query
+    # params) — refuse explicitly rather than redirecting to a login route that
     # will itself 400 on a missing domain/url (R-3).
-    if provider in ("mastodon", "indieauth"):
+    normalized_domain = ""
+    if provider == "indieauth":
         raise HTTPException(
             status_code=400,
             detail={
@@ -1183,11 +1221,27 @@ def link_provider(
                 "reason": "This provider requires a domain/url; link via the provider's own login flow with that parameter set.",
             },
         )
+    if provider == "mastodon":
+        stripped_domain = domain.strip()
+        if not stripped_domain:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "error": "link_requires_domain",
+                    "reason": "This provider requires a domain/url; link via the provider's own login flow with that parameter set.",
+                },
+            )
+        try:
+            normalized_domain, _ = validate_mastodon_domain(stripped_domain)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail={"error": "invalid_domain", "reason": str(e)})
 
     request.session["link_to_user_id"] = str(current_user.id)
     link_token = _LINK_INTENT_SERIALIZER.dumps({"uid": str(current_user.id), "provider": provider})
 
     params: dict[str, str] = {"link_token": link_token}
+    if normalized_domain:
+        params["domain"] = normalized_domain
     if web_redirect_uri:
         _validate_web_redirect_uri(web_redirect_uri)
         params["web_redirect_uri"] = web_redirect_uri
