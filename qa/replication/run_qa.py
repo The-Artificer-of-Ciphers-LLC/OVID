@@ -778,12 +778,13 @@ def scenario_6_auth_failure_and_idempotency(ctx: QaContext) -> str:
 
 
 def scenario_7_tier2_cascade(ctx: QaContext) -> str:
-    """Sync mirror-1 first, then run cascade-1 against mirror-1 and report GlobalSeq behavior."""
+    """Sync mirror-1 first, then run cascade-1 against mirror-1 and assert full parity."""
     run_sync(NODE_MAP["mirror-1"], ["--once"])
     cascade = NODE_MAP["cascade-1"]
     run_sync(cascade, ["--once"])
 
     m1_head = ctx.http.get(f"{NODE_MAP['mirror-1'].api_url}/v1/sync/head").json()
+    m1_counts = get_sql_counts(ctx, "mirror-1")
     c_counts = get_sql_counts(ctx, "cascade-1")
     with ctx.sessions["cascade-1"]() as db:
         streak_row = (
@@ -793,16 +794,18 @@ def scenario_7_tier2_cascade(ctx: QaContext) -> str:
         )
         streak = streak_row.value if streak_row else "0"
 
-    if c_counts["discs"] == m1_head["counts"]["discs"]:
-        return (
-            f"cascade-1 received all {c_counts['discs']} discs from mirror-1 "
-            f"(head.seq={m1_head['seq']})"
-        )
+    assert m1_head["seq"] > 0, f"mirror-1 head seq should be > 0, got {m1_head['seq']}"
+    assert c_counts == m1_counts, (
+        f"cascade-1 SQL parity mismatch against mirror-1: {c_counts} != {m1_counts}"
+    )
+    assert c_counts["last_seq"] == m1_head["seq"], (
+        f"cascade-1 last_seq {c_counts['last_seq']} != mirror-1 head.seq {m1_head['seq']}"
+    )
+    assert streak == "0", f"cascade-1 parity_mismatch_streak={streak}, expected '0'"
+
     return (
-        f"GlobalSeq mirror-feed limitation confirmed: mirror-1 /v1/sync/head reports "
-        f"seq={m1_head['seq']} despite counts.discs={m1_head['counts']['discs']} "
-        f"(apply_diff does not advance GlobalSeq); cascade-1 received "
-        f"{c_counts['discs']} discs, parity_mismatch_streak={streak}"
+        f"cascade-1 received all {c_counts['discs']} discs from mirror-1 "
+        f"(head.seq={m1_head['seq']}, parity_mismatch_streak={streak})"
     )
 
 
@@ -845,9 +848,9 @@ def scenario_8_concurrent_scale_and_matrix(ctx: QaContext) -> str:
         for fut in as_completed(futs):
             fut.result()
 
-    # Phase B: parallel pull across all 9 downstream nodes (including cascade-1)
-    downstream = [n.name for n in NODES if n.name != "primary"]
-    with ThreadPoolExecutor(max_workers=9) as pool:
+    # Phase B1: parallel pull across Tier-1 downstream nodes
+    tier1_downstream = [n.name for n in NODES if n.name not in ("primary", "cascade-1")]
+    with ThreadPoolExecutor(max_workers=8) as pool:
         futs = [
             pool.submit(
                 run_sync,
@@ -857,10 +860,13 @@ def scenario_8_concurrent_scale_and_matrix(ctx: QaContext) -> str:
                 if name.startswith("fed-")
                 else None,
             )
-            for name in downstream
+            for name in tier1_downstream
         ]
         for fut in as_completed(futs):
             fut.result()
+
+    # Phase B2: pull on cascade-1 AFTER mirror-1 has finished converging
+    run_sync(NODE_MAP["cascade-1"], ["--once"])
 
     wall_s = time.monotonic() - t0
 
@@ -876,29 +882,25 @@ def scenario_8_concurrent_scale_and_matrix(ctx: QaContext) -> str:
     print(header)
     print("-" * len(header))
 
-    direct_nodes = {"primary", "mirror-1", "mirror-2", "mirror-3", "mirror-4", "mirror-5", "fed-1", "fed-2", "fed-3"}
-    all_direct_ok = True
+    all_downstream_ok = True
     for node in NODES:
         c = get_sql_counts(ctx, node.name)
         if node.name == "primary":
             status = "CANONICAL"
         elif c == p_counts:
             status = "PARITY_OK"
-        elif node.name == "cascade-1":
-            status = "CASCADE_GLOBALSEQ_0"
         else:
             status = "DRIFT"
-            if node.name in direct_nodes:
-                all_direct_ok = False
+            all_downstream_ok = False
         print(
             f"{node.name:<12} {node.mode:<12} {c['discs']:>6} {c['titles']:>7} "
             f"{c['chapters']:>9} {c['sets']:>5} {c['last_seq']:>9}  {status}"
         )
     print("=" * len(header) + "\n")
 
-    assert all_direct_ok, "One or more directly connected nodes failed parity check!"
+    assert all_downstream_ok, "One or more downstream nodes failed parity check!"
     return (
-        f"20 concurrent discs converged across 9 direct nodes in {wall_s:.2f}s "
+        f"20 concurrent discs converged across 10/10 SQL servers in {wall_s:.2f}s "
         f"(total={p_counts['discs']} discs)"
     )
 

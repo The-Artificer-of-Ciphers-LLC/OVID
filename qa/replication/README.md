@@ -35,3 +35,8 @@ docker compose -f qa/replication/docker-compose.repl-qa.yml --profile runner run
 # 3. Tear down containers, network, and snapshot volume
 docker compose -f qa/replication/docker-compose.repl-qa.yml down -v
 ```
+
+### Tier-2 Cascading Replication (Scenario 7 & 10/10 Parity)
+
+- `cascade-1` replicates from `mirror-1` (`SYNC_SOURCE_URL=http://mirror-1-api:8000`).
+- Synced mirrors advertise `effective_head_seq` (`max(global_seq, sync_state.last_seq)`) on `GET /v1/sync/head` and in CC0 snapshot headers without minting local `GlobalSeq` values, allowing `cascade-1` to pull diffs from `mirror-1` and achieve full 10/10 SQL server parity across the cluster.

@@ -17,7 +17,7 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Disc, DiscChapter, DiscTitle, DiscTrack, GlobalSeq
+from app.models import Disc, DiscChapter, DiscTitle, DiscTrack, GlobalSeq, SyncState
 from app.schemas import (
     SyncChapterRecord,
     SyncDiffRecord,
@@ -64,6 +64,31 @@ def next_seq(db: Session) -> int:
 
     logger.debug("sync_seq_incremented new_seq=%d", row.current_seq)
     return row.current_seq
+
+
+def effective_head_seq(db: Session) -> int:
+    """Return the effective sync head sequence number for this node.
+
+    Takes ``max(global_seq.current_seq, int(sync_state['last_seq']))`` so
+    synced mirrors (which never mint local ``GlobalSeq`` values) advertise
+    their replicated head sequence to downstream Tier-2 mirrors, while
+    standalone/federated nodes continue to reflect their local ``next_seq()``
+    counter when it is higher.
+    """
+    row = db.execute(select(GlobalSeq).where(GlobalSeq.id == 1)).scalar_one_or_none()
+    global_seq = row.current_seq if row is not None else 0
+
+    sync_row = db.execute(
+        select(SyncState).where(SyncState.key == "last_seq")
+    ).scalar_one_or_none()
+    synced_seq = 0
+    if sync_row is not None and sync_row.value is not None:
+        try:
+            synced_seq = int(sync_row.value)
+        except (ValueError, TypeError):
+            synced_seq = 0
+
+    return max(global_seq, synced_seq)
 
 
 # ---------------------------------------------------------------------------

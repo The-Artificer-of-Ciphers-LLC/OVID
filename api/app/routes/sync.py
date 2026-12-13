@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, subqueryload
 
 from app.deps import get_db
-from app.models import Disc, DiscChapter, DiscTitle, GlobalSeq, SyncState
+from app.models import Disc, DiscChapter, DiscTitle, SyncState
 from app.rate_limit import _dynamic_limit, limiter
 from app.schemas import (
     SyncDiffResponse,
@@ -23,7 +23,7 @@ from app.schemas import (
     SyncHeadResponse,
     SyncSnapshotResponse,
 )
-from app.sync import build_sync_disc
+from app.sync import build_sync_disc, effective_head_seq
 
 logger = logging.getLogger(__name__)
 
@@ -48,13 +48,15 @@ def sync_head(request: Request, db: Session = Depends(get_db)) -> SyncHeadRespon
     """Return the current global sequence number and server timestamp.
 
     Mirrors poll this to decide whether they need to call ``/diff``.
+    On synced mirrors, ``seq`` is ``max(global_seq, sync_state.last_seq)``
+    so downstream Tier-2 mirrors can cascade from them without mirrors
+    minting local ``GlobalSeq`` values.
     Also returns ``protocol_version`` (D-21) and row-count ``counts``
     (D-18) computed in the same request so a mirror can pair them
     atomically with ``seq``.  Counts exclude rejected discs — the same
     exclusion rule snapshots use.  No authentication required.
     """
-    row = db.execute(select(GlobalSeq).where(GlobalSeq.id == 1)).scalar_one_or_none()
-    seq = row.current_seq if row is not None else 0
+    seq = effective_head_seq(db)
     now = datetime.now(timezone.utc).isoformat()
 
     not_rejected = Disc.status != "rejected"
