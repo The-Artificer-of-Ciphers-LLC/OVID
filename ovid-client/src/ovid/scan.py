@@ -439,6 +439,61 @@ def _render_mappings_table(
     console.print(table)
 
 
+def _resolve_tmdb_episode_meta(
+    ep_by_num: dict[int, dict[str, Any]],
+    season_number: int,
+    ep_num: int,
+    end_ep: int | None,
+) -> tuple[str, str | None, int | None]:
+    """Return ``(episode_code, episode_name, tmdb_episode_id)`` from TMDB episode lookup."""
+    code = format_episode_code(season_number, ep_num, end_ep)
+    ep_info = ep_by_num.get(ep_num)
+    end_info = ep_by_num.get(end_ep) if end_ep is not None else None
+    if end_ep is not None:
+        if ep_info is not None and end_info is not None:
+            name = f"{ep_info.get('name') or ''} / {end_info.get('name') or ''}".strip(" /")
+        elif ep_info is not None:
+            name = (ep_info.get("name") or "").strip()
+        else:
+            name = ""
+    else:
+        name = (ep_info.get("name") or "").strip() if ep_info is not None else ""
+    tmdb_ep_id = ep_info.get("tmdb_episode_id") if ep_info is not None else None
+    return code, (name[:200] or None), tmdb_ep_id
+
+
+def _recascade_mappings(
+    mappings_by_idx: dict[int, dict[str, Any]],
+    *,
+    after_title_idx: int,
+    next_episode: int,
+    season_number: int,
+    ep_by_num: dict[int, dict[str, Any]],
+) -> None:
+    """Shift subsequent non-composite mapped titles sequentially and refresh TMDB metadata."""
+    cursor = next_episode
+    for idx in sorted(mappings_by_idx):
+        if idx <= after_title_idx:
+            continue
+        entry = mappings_by_idx[idx]
+        if entry.get("is_composite"):
+            continue
+        old_start = entry["episode_number"]
+        old_end = entry.get("episode_end_number")
+        span = (old_end - old_start) if old_end is not None and old_end >= old_start else 0
+        new_start = cursor
+        new_end = (new_start + span) if span > 0 else None
+        code, name, tmdb_ep_id = _resolve_tmdb_episode_meta(
+            ep_by_num, season_number, new_start, new_end
+        )
+        entry["episode_number"] = new_start
+        entry["episode_end_number"] = new_end
+        entry["episode_code"] = code
+        entry["episode_name"] = name
+        entry["tmdb_episode_id"] = tmdb_ep_id
+        cursor = (new_end + 1) if new_end is not None else (new_start + 1)
+
+
 def _prompt_tv_episode_mappings(
     structure: NormalizedDiscStructure,
     *,
@@ -592,26 +647,23 @@ def _prompt_tv_episode_mappings(
             if ep_raw == "__BACK__":
                 continue
             if ep_raw == "__SKIP__" or parsed is None:
+                if s is not None and not s.get("is_composite"):
+                    if cascade_next is None:
+                        cascade_next = s["episode_number"]
+                    cascaded_from_edit = True
                 idx += 1
                 continue
 
             ep_num, end_ep = parsed
-            ep_info = ep_by_num.get(ep_num)
-            end_info = ep_by_num.get(end_ep) if end_ep else None
+            code, tmdb_name, tmdb_ep_id = _resolve_tmdb_episode_meta(
+                ep_by_num, season_number, ep_num, end_ep
+            )
             if s is not None and s["episode_number"] == ep_num and s.get("episode_end_number") == end_ep:
                 default_name = s.get("episode_name") or ""
                 tmdb_ep_id = s.get("tmdb_episode_id")
-            elif ep_info is not None:
-                if end_info is not None:
-                    default_name = f"{ep_info.get('name') or ''} / {end_info.get('name') or ''}".strip(" /")
-                else:
-                    default_name = ep_info.get("name") or ""
-                tmdb_ep_id = ep_info.get("tmdb_episode_id")
             else:
-                default_name = ""
-                tmdb_ep_id = None
+                default_name = tmdb_name or ""
 
-            code = format_episode_code(season_number, ep_num, end_ep)
             ep_name_raw = Prompt.ask(
                 f"  Episode name for {code} (optional)", default=default_name
             ).strip()
@@ -645,23 +697,171 @@ def _prompt_tv_episode_mappings(
         updated = _apply_episode_mappings(structure, manual_by_idx)
         return updated, season_number, _compute_next_ep(manual_by_idx)
 
+    title_by_idx = {t.title_index: t for t in structure.titles}
+
     while True:
         if current_by_idx:
             _render_mappings_table(console, structure.titles, current_by_idx, season_number)
         else:
             console.print("[dim]No episode mappings currently selected.[/dim]")
 
-        action = Prompt.ask(
-            "Accept proposed mappings, edit, or skip? [a/e/s]",
-            choices=["a", "e", "s"],
-            default="a",
-        )
-        if action == "s":
-            return structure, season_number, default_starting_episode
-        if action == "a":
-            updated = _apply_episode_mappings(structure, current_by_idx)
-            return updated, season_number, _compute_next_ep(current_by_idx)
-        current_by_idx = _run_edit_loop(current_by_idx)
+        while True:
+            action_raw = Prompt.ask(
+                "Accept proposed mappings, combine/split 2-ep, edit, skip, or Title # [a/c/e/s/#]",
+                default="a",
+            ).strip()
+            action_low = action_raw.lower()
+
+            if not action_low or action_low == "a":
+                updated = _apply_episode_mappings(structure, current_by_idx)
+                return updated, season_number, _compute_next_ep(current_by_idx)
+            if action_low in ("s", "skip"):
+                return structure, season_number, default_starting_episode
+            if action_low in ("e", "edit"):
+                current_by_idx = _run_edit_loop(current_by_idx)
+                break
+
+            m_combine = re.fullmatch(r"c(?:\s+(\d+))?", action_low)
+            if m_combine:
+                if not current_by_idx:
+                    console.print("[yellow]No mapped titles to combine or split.[/yellow]")
+                    continue
+                if m_combine.group(1) is not None:
+                    t_idx = int(m_combine.group(1))
+                else:
+                    idx_raw = Prompt.ask(
+                        "Title # to combine as two episodes (or split back to one)",
+                        default=str(min(current_by_idx)),
+                    ).strip()
+                    try:
+                        t_idx = int(idx_raw)
+                    except ValueError:
+                        console.print(f"[yellow]Invalid title index: {idx_raw}[/yellow]")
+                        continue
+                if t_idx not in current_by_idx:
+                    console.print(f"[yellow]Title {t_idx} is not currently mapped.[/yellow]")
+                    continue
+                entry = current_by_idx[t_idx]
+                ep_num = entry["episode_number"]
+                new_end = None if entry.get("episode_end_number") is not None else (ep_num + 1)
+                code, name, tmdb_ep_id = _resolve_tmdb_episode_meta(
+                    ep_by_num, season_number, ep_num, new_end
+                )
+                entry["episode_end_number"] = new_end
+                entry["episode_code"] = code
+                entry["episode_name"] = name
+                entry["tmdb_episode_id"] = tmdb_ep_id
+                if not entry.get("is_composite"):
+                    next_ep = (new_end + 1) if new_end is not None else (ep_num + 1)
+                    _recascade_mappings(
+                        current_by_idx,
+                        after_title_idx=t_idx,
+                        next_episode=next_ep,
+                        season_number=season_number,
+                        ep_by_num=ep_by_num,
+                    )
+                break
+
+            m_drop = re.fullmatch(r"[xd]\s+(\d+)", action_low)
+            if m_drop:
+                t_idx = int(m_drop.group(1))
+                if t_idx not in current_by_idx:
+                    console.print(f"[yellow]Title {t_idx} is not currently mapped.[/yellow]")
+                    continue
+                dropped = current_by_idx.pop(t_idx)
+                if not dropped.get("is_composite"):
+                    _recascade_mappings(
+                        current_by_idx,
+                        after_title_idx=t_idx,
+                        next_episode=dropped["episode_number"],
+                        season_number=season_number,
+                        ep_by_num=ep_by_num,
+                    )
+                break
+
+            m_title = re.fullmatch(r"(?:t\s+)?(\d+)", action_low)
+            if m_title:
+                t_idx = int(m_title.group(1))
+                if t_idx not in title_by_idx:
+                    console.print(f"[yellow]Unknown title #{t_idx}.[/yellow]")
+                    continue
+                t = title_by_idx[t_idx]
+                existing = current_by_idx.get(t_idx)
+                default_ep = (
+                    f"{existing['episode_number']}-{existing['episode_end_number']}"
+                    if existing is not None and existing.get("episode_end_number")
+                    else (str(existing["episode_number"]) if existing is not None else "")
+                )
+                parsed: tuple[int, int | None] | None = None
+                while True:
+                    ep_raw = Prompt.ask(
+                        f"Title {t_idx} ({_format_duration(t.duration_secs)}) episode # "
+                        "(e.g. 1, 1-2, or 's' to skip)",
+                        default=default_ep,
+                    ).strip()
+                    low = ep_raw.lower()
+                    if not ep_raw or low in ("s", "skip", "-"):
+                        dropped = current_by_idx.pop(t_idx, None)
+                        if dropped is not None and not dropped.get("is_composite"):
+                            _recascade_mappings(
+                                current_by_idx,
+                                after_title_idx=t_idx,
+                                next_episode=dropped["episode_number"],
+                                season_number=season_number,
+                                ep_by_num=ep_by_num,
+                            )
+                        parsed = None
+                        break
+                    try:
+                        parsed = _parse_episode_range(ep_raw)
+                        break
+                    except ValueError:
+                        console.print(
+                            "[yellow]Enter a positive episode number (e.g. 1) or range (e.g. 1-2), or 's' to skip.[/yellow]"
+                        )
+                if parsed is not None:
+                    ep_num, end_ep = parsed
+                    code, tmdb_name, tmdb_ep_id = _resolve_tmdb_episode_meta(
+                        ep_by_num, season_number, ep_num, end_ep
+                    )
+                    if tmdb_name:
+                        ep_name: str | None = tmdb_name
+                    else:
+                        ep_name = (
+                            Prompt.ask(f"  Episode name for {code} (optional)", default="")
+                            .strip()[:200]
+                            or None
+                        )
+                    entry = {
+                        "title_index": t_idx,
+                        "season_number": season_number,
+                        "episode_number": ep_num,
+                        "episode_end_number": end_ep,
+                        "episode_name": ep_name,
+                        "tmdb_episode_id": tmdb_ep_id,
+                        "episode_code": code,
+                    }
+                    if existing is not None:
+                        if existing.get("title_type"):
+                            entry["title_type"] = existing["title_type"]
+                        if existing.get("is_composite"):
+                            entry["is_composite"] = existing["is_composite"]
+                    current_by_idx[t_idx] = entry
+                    if not entry.get("is_composite"):
+                        next_ep = (end_ep + 1) if end_ep is not None else (ep_num + 1)
+                        _recascade_mappings(
+                            current_by_idx,
+                            after_title_idx=t_idx,
+                            next_episode=next_ep,
+                            season_number=season_number,
+                            ep_by_num=ep_by_num,
+                        )
+                break
+
+            console.print(
+                "[yellow]Enter 'a' to accept, 'c' or 'c #' to combine/split, "
+                "'e' to edit, 's' to skip, 'x #' to drop, or a Title #.[/yellow]"
+            )
 
 
 def _run_wizard_with_context(

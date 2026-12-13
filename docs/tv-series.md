@@ -23,7 +23,11 @@ Map individual DVD, Blu-ray, and 4K UHD disc titles to TV series episodes (`SxxE
 4. Enter the **Season** up front (pre-filled from the disc volume label when detected, e.g. `S5 D1`; or enter `complete` / leave blank). **Edition name** defaults to `Season N` (or `Season N (<variant>)` if you enter a release variant like `Remastered`), and **Total discs** / **Disc number** (pre-filled from the volume label when no existing set overrides it) filter out full sets and conflicting seasons automatically.
 5. Confirm the pre-filled **Season number** (use `0` for Specials, or `s`/`skip` to skip episode mapping) and **Starting episode number** (defaults to `1`, or the next unmapped episode across prior discs in the set).
 6. `ovid` fetches the season's episodes from TMDB and proposes duration- and structure-matched `SxxEyy` mappings for playable titles (filtering out short menus, bonus documentaries, and Play-All composites).
-7. **Accept, edit, or skip** the proposed mappings. In edit mode, you can step through all playable titles, press `s`/`-` to skip/clear a title, `b` to go back, and accept cascading episode defaults; after editing, `ovid` re-displays the updated table for final confirmation before submitting. If no TMDB credentials are configured, enter `season_number`, `episode_number`, and `episode_name` manually.
+7. **Accept, combine/split, edit, or skip** the proposed mappings (`[a/c/e/s/#]`):
+   - Press `a` (default) to accept, or `s` to skip episode mapping.
+   - Enter `c` (or `c <title_idx>`) to toggle a title between a single episode (`SxxEyy`) and a 2-episode combined range (`SxxEyy-Ezz`), automatically shifting subsequent titles and refreshing TMDB episode names.
+   - Enter a title number (e.g. `0` or `t 0`) to edit a single title inline, or `x <title_idx>` / `d <title_idx>` to drop it and cascade subsequent titles down.
+   - Enter `e` for full row-by-row edit mode (`s`/`-` to skip/clear a title, `b` to go back, and cascading episode defaults); after editing, `ovid` re-displays the updated table for final confirmation before submitting. If no TMDB credentials are configured, enter `season_number`, `episode_number`, and `episode_name` manually.
 8. For multi-disc TV sets (`Total discs > 1`), `ovid` automatically searches for an open matching set, shows imported disc slots, carries forward the season and next starting episode across discs, and ejects after every disc (including the final disc; pass `--no-eject` to keep the tray closed).
 
 See [CLI Reference (`ovid-client`)](cli-reference.md) for all `ovid scan` flags.

@@ -398,3 +398,204 @@ def test_cli_scan_no_eject_flag_passes_through(monkeypatch) -> None:
         res = runner.invoke(main, ["scan", "/tmp/disc", "--no-eject"])
     assert res.exit_code == 0
     assert mock_run.call_args.kwargs["no_eject"] is True
+
+
+# ---------------------------------------------------------------------------
+# 5. Inline Episode Mapping Actions & Re-cascade (#71)
+# ---------------------------------------------------------------------------
+
+
+def _make_ep_structure(durations: list[int]) -> NormalizedDiscStructure:
+    return NormalizedDiscStructure(
+        fingerprint="tv-inline-fp",
+        format="DVD",
+        source_type="FolderReader",
+        titles=[
+            NormalizedTitle(
+                title_index=i,
+                duration_secs=dur,
+                chapter_count=6,
+                is_main_feature=(i == 0),
+                audio_tracks=[NormalizedTrack(0, "en"), NormalizedTrack(1, "es")],
+            )
+            for i, dur in enumerate(durations)
+        ],
+    )
+
+
+def test_inline_combine_and_split_recascades_with_tmdb_refresh(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 700 + i}
+        for i in range(1, 7)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # 1. 'c' without index prompts for title # defaulting to '0'; combine Title 0 -> S01E01-E02
+    #    Title 1 shifts to S01E03 ('Ep 3'), Title 2 shifts to S01E04 ('Ep 4')
+    # 2. 'c 0' splits Title 0 back to S01E01 ('Ep 1'), shifting Title 1->S01E02, Title 2->S01E03
+    # 3. 'c 1' combines Title 1 -> S01E02-E03 ('Ep 2 / Ep 3'), shifting Title 2->S01E04 ('Ep 4')
+    # 4. 'a' accepts
+    combine_defaults: list[str] = []
+    answers = iter(["1", "c", "0", "c 0", "c 1", "a"])
+
+    def fake_prompt(msg: str, **kwargs):
+        if "combine as two episodes" in msg:
+            combine_defaults.append(str(kwargs.get("default", "")))
+        return next(answers)
+
+    monkeypatch.setattr("rich.prompt.Prompt.ask", fake_prompt)
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False)
+    updated, season, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    assert combine_defaults == ["0"]
+    assert season == 1
+    assert next_ep == 5
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[0].episode_end_number is None
+    assert updated.titles[0].episode_name == "Ep 1"
+    assert updated.titles[1].episode_number == 2
+    assert updated.titles[1].episode_end_number == 3
+    assert updated.titles[1].episode_name == "Ep 2 / Ep 3"
+    assert updated.titles[1].tmdb_episode_id == 702
+    assert updated.titles[2].episode_number == 4
+    assert updated.titles[2].episode_end_number is None
+    assert updated.titles[2].episode_name == "Ep 4"
+    assert updated.titles[2].tmdb_episode_id == 704
+
+
+def test_inline_split_proposed_two_part_episode(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    # Title 0 is 2x runtime (~84m) -> proposed as S01E01-E02; Title 1 is 1x -> S01E03
+    structure = _make_ep_structure([5040, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 800 + i}
+        for i in range(1, 5)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    answers = iter(["1", "c 0", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    con = Console(file=StringIO(), force_terminal=False)
+    updated, season, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    assert season == 1
+    assert next_ep == 3
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[0].episode_end_number is None
+    assert updated.titles[0].episode_name == "Ep 1"
+    assert updated.titles[1].episode_number == 2
+    assert updated.titles[1].episode_end_number is None
+    assert updated.titles[1].episode_name == "Ep 2"
+    assert updated.titles[1].tmdb_episode_id == 802
+
+
+def test_inline_skip_title_and_quick_drop_cascade_subsequent_titles(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 900 + i}
+        for i in range(1, 5)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # Skip Title 0 via direct '0' -> 's', then quick-drop Title 1 via 'x 1'; Title 2 becomes S01E01!
+    answers = iter(["1", "0", "s", "x 1", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    con = Console(file=StringIO(), force_terminal=False)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    assert next_ep == 2
+    assert updated.titles[0].episode_number is None
+    assert updated.titles[1].episode_number is None
+    assert updated.titles[2].episode_number == 1
+    assert updated.titles[2].episode_name == "Ep 1"
+    assert updated.titles[2].tmdb_episode_id == 901
+
+
+def test_inline_direct_title_edit_autopopulates_tmdb_and_prompts_only_when_missing(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520])
+    episodes = [
+        {"episode_number": 1, "name": "Pilot", "runtime": 42, "tmdb_episode_id": 1001},
+        {"episode_number": 2, "name": "Second", "runtime": 42, "tmdb_episode_id": 1002},
+        {"episode_number": 3, "name": "Third", "runtime": 42, "tmdb_episode_id": 1003},
+        # Episode 4 has no TMDB name
+        {"episode_number": 4, "name": "", "runtime": 42, "tmdb_episode_id": 1004},
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # Edit Title 0 -> "1-2" (TMDB names exist -> no manual name prompt!)
+    # Edit Title 1 -> "4" (TMDB name is empty -> prompts for manual name!)
+    seen_prompts: list[str] = []
+    answers = iter(["1", "t 0", "1-2", "1", "4", "Custom Fourth", "a"])
+
+    def fake_prompt(msg: str, **kwargs):
+        seen_prompts.append(msg)
+        return next(answers)
+
+    monkeypatch.setattr("rich.prompt.Prompt.ask", fake_prompt)
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    con = Console(file=StringIO(), force_terminal=False)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    assert next_ep == 5
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[0].episode_end_number == 2
+    assert updated.titles[0].episode_name == "Pilot / Second"
+    assert updated.titles[1].episode_number == 4
+    assert updated.titles[1].episode_name == "Custom Fourth"
+    # Only one manual episode name prompt (for S01E04, not for S01E01-E02)
+    name_prompts = [p for p in seen_prompts if "Episode name for" in p]
+    assert len(name_prompts) == 1
+    assert "S01E04" in name_prompts[0]
+
+
+def test_edit_loop_skip_previously_mapped_title_cascades_default_down(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 600 + i}
+        for i in range(1, 4)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # Enter edit mode ('e'), skip Title 0 (previously mapped as 1) -> Title 1's default must be '1'!
+    seen_defaults: dict[str, str] = {}
+    answers = iter(["1", "e", "s", "1", "Ep 1", "a"])
+
+    def fake_prompt(msg: str, **kwargs):
+        if "Title " in msg and "episode #" in msg:
+            seen_defaults[msg.split(" ")[1]] = str(kwargs.get("default", ""))
+        return next(answers)
+
+    monkeypatch.setattr("rich.prompt.Prompt.ask", fake_prompt)
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    con = Console(file=StringIO(), force_terminal=False)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    assert seen_defaults["0"] == "1"
+    assert seen_defaults["1"] == "1"
+    assert next_ep == 2
+    assert updated.titles[0].episode_number is None
+    assert updated.titles[1].episode_number == 1
