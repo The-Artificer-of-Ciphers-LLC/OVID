@@ -118,6 +118,18 @@ Interactive submission wizard for a disc folder, ISO, or drive.
 | `--api-url` | config/env | Override API base URL |
 | `--token` | config/env | Override Bearer JWT |
 
+### `ovid vote FINGERPRINT {approve|reject|abstain} [--rationale TEXT]`
+
+Casts or updates your community vote on a `disputed` disc via `POST /v1/disc/{fingerprint}/vote` and prints the updated vote tally (and new disc status if consensus was reached).
+
+| Argument / Option | Default | Description |
+|---|---|---|
+| `FINGERPRINT` | required | Target `disputed` disc fingerprint |
+| `{approve\|reject\|abstain}` | required | Vote choice (`approve` → `verified`, `reject` → `unverified`, `abstain` = neutral) |
+| `--rationale TEXT` | — | Optional explanation recorded with your vote |
+| `--api-url` | config/env | Override API base URL |
+| `--token` | config/env | Override Bearer JWT |
+
 ## Python Client (`ovid.client`)
 
 In addition to the CLI commands above, `ovid.client.patch_disc_titles(fingerprint, titles, edit_note=None)` calls `PATCH /v1/disc/{fingerprint}/titles` to update or clear per-title episode mappings programmatically.

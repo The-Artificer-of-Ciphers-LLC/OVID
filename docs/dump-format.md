@@ -14,7 +14,7 @@ OVID publishes CC0 1.0 public-domain database snapshots at `https://snapshots.ov
 
 ## Monthly Full Releases
 
-- **PostgreSQL custom dump**: `/{year}/ovid-pgdump-{YYYYMM}.dump` + `.sha256` sidecar (`pg_dump -Fc`, excluding private user/auth tables: `users`, `user_oauth_links`, `pending_account_links`, `auth_codes`, `oauth_states`, `mastodon_oauth_clients`, and `disc_edits`).
+- **PostgreSQL custom dump**: `/{year}/ovid-pgdump-{YYYYMM}.dump` + `.sha256` sidecar (`pg_dump -Fc`, excluding private user/auth tables: `users`, `user_oauth_links`, `pending_account_links`, `auth_codes`, `oauth_states`, `mastodon_oauth_clients`, `disc_edits`, and `disc_votes`).
 - **Retention**: 8 weekly snapshots + 12 monthly releases.
 
 ## Bootstrapping a Mirror

@@ -352,6 +352,36 @@ export interface ResolveDisputeResponse {
   message: string;
 }
 
+// Community Edit Voting (Phase 2)
+export interface DiscVoteItem {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  role: string;
+  vote: "approve" | "reject" | "abstain";
+  weight: number;
+  rationale: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DiscVoteSummaryResponse {
+  request_id: string;
+  fingerprint: string;
+  status: string;
+  quorum_required: number;
+  weight_threshold: number;
+  approve_count: number;
+  reject_count: number;
+  abstain_count: number;
+  approve_weight: number;
+  reject_weight: number;
+  total_voters: number;
+  auto_resolved: boolean;
+  resolved_action: string | null;
+  votes: DiscVoteItem[];
+}
+
 // ---------------------------------------------------------------------------
 // API functions
 // ---------------------------------------------------------------------------
@@ -499,6 +529,23 @@ export function resolveDispute(
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders(token) },
     body: JSON.stringify(reason ? { action, reason } : { action }),
+  });
+}
+
+export function getDiscVotes(fingerprint: string): Promise<DiscVoteSummaryResponse> {
+  return apiFetch<DiscVoteSummaryResponse>(`/v1/disc/${encodeURIComponent(fingerprint)}/votes`);
+}
+
+export function castDiscVote(
+  fingerprint: string,
+  vote: "approve" | "reject" | "abstain",
+  rationale?: string | null,
+  token?: string | null,
+): Promise<DiscVoteSummaryResponse> {
+  return apiFetch<DiscVoteSummaryResponse>(`/v1/disc/${encodeURIComponent(fingerprint)}/vote`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify(rationale ? { vote, rationale } : { vote }),
   });
 }
 
