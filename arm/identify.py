@@ -36,21 +36,48 @@ try:
         fingerprint_disc,
         fingerprint_disc_with_identity,
         submit_to_ovid,
+        submit_full_to_ovid,
+        save_ovid_manifest,
     )
 except ImportError:
     try:
-        from identify_ovid import (  # type: ignore[no-redef]
+        from arm.identify_ovid import (  # type: ignore[no-redef]
             lookup_ovid,
             fingerprint_disc,
             fingerprint_disc_with_identity,
             submit_to_ovid,
+            submit_full_to_ovid,
+            save_ovid_manifest,
         )
     except ImportError:
-        logger.warning("identify_ovid module not found — OVID lookup disabled")
-        lookup_ovid = None  # type: ignore[assignment]
-        fingerprint_disc = None  # type: ignore[assignment]
-        fingerprint_disc_with_identity = None  # type: ignore[assignment]
-        submit_to_ovid = None  # type: ignore[assignment]
+        try:
+            from identify_ovid import (  # type: ignore[no-redef]
+                lookup_ovid,
+                fingerprint_disc,
+                fingerprint_disc_with_identity,
+                submit_to_ovid,
+                submit_full_to_ovid,
+                save_ovid_manifest,
+            )
+        except ImportError:
+            logger.warning("identify_ovid module not found — OVID lookup disabled")
+            lookup_ovid = None  # type: ignore[assignment]
+            fingerprint_disc = None  # type: ignore[assignment]
+            fingerprint_disc_with_identity = None  # type: ignore[assignment]
+            submit_to_ovid = None  # type: ignore[assignment]
+            submit_full_to_ovid = None  # type: ignore[assignment]
+            save_ovid_manifest = None  # type: ignore[assignment]
+
+try:
+    from arm.ripper.pending_queue import record_pending_disc
+except ImportError:
+    try:
+        from arm.pending_queue import record_pending_disc  # type: ignore[no-redef]
+    except ImportError:
+        try:
+            from pending_queue import record_pending_disc  # type: ignore[no-redef]
+        except ImportError:
+            record_pending_disc = None  # type: ignore[assignment]
 
 # ---------------------------------------------------------------------------
 # Import original ARM identify module from the backup copy
@@ -155,13 +182,43 @@ def _try_ovid(job: Any, disc_path: str) -> tuple[bool, str | None, list[str]]:
     # Populate the ARM job from OVID data
     if result.get("title"):
         job.title = result["title"]
+        job.title_auto = result["title"]
     if result.get("year"):
-        job.year = result["year"]
-    if result.get("video_type"):
-        job.video_type = result["video_type"]
+        year_str = str(result["year"])
+        job.year = year_str
+        job.year_auto = year_str
+
+    arm_video_type = result.get("arm_video_type")
+    if not arm_video_type:
+        if result.get("video_type") in ("movie", "series"):
+            arm_video_type = result["video_type"]
+        else:
+            arm_video_type = "series" if result.get("episodes") else "movie"
+    job.video_type = arm_video_type
+    job.video_type_auto = arm_video_type
+
+    if result.get("imdb_id"):
+        job.imdb_id = result["imdb_id"]
+        job.imdb_id_auto = result["imdb_id"]
+
+    if not getattr(job, "disctype", None) or getattr(job, "disctype", None) == "unknown":
+        job.disctype = result.get("arm_disctype", "dvd")
 
     # Tell ARM the disc has a nice title so it skips fuzzy matching
     job.hasnicetitle = True
+
+    if save_ovid_manifest is not None:
+        try:
+            save_ovid_manifest(result, job_id=getattr(job, "job_id", None))
+        except Exception:  # noqa: BLE001
+            pass
+
+    try:
+        from arm.ui import db  # type: ignore[import-not-found]
+
+        db.session.commit()
+    except Exception:  # noqa: BLE001
+        pass
 
     logger.info("OVID lookup: %s", result.get("fingerprint", "unknown"))
     return True, result.get("fingerprint"), []
@@ -285,25 +342,91 @@ def identify(job: Any) -> Any:
         )
         result = job
 
-    # ── Post-identify: register fingerprint with OVID on miss ──────
-    # ARM's original identify has now run.  We don't send OMDB metadata
-    # — OVID only stores the fingerprint.  A human attaches release info
-    # later via the web UI.
-    if ovid_enabled and ovid_fingerprint and submit_to_ovid is not None:
+    # ── Post-identify: submit or queue fingerprint on miss ─────────
+    if ovid_enabled and ovid_fingerprint:
+        disc_path = getattr(job, "mountpoint", "") or getattr(job, "devpath", "")
         disc_format = getattr(job, "disctype", "") or ""
         disc_label = getattr(job, "label", "") or ""
+        submit_mode = (
+            os.environ.get("OVID_SUBMIT_MODE", "register").strip().lower()
+            or "register"
+        )
+        api_url = os.environ.get("OVID_API_URL", "http://ovid-prod-api:8000")
 
-        try:
-            api_url = os.environ.get("OVID_API_URL", "http://ovid-prod-api:8000")
-            submit_to_ovid(
-                fingerprint=ovid_fingerprint,
-                disc_format=disc_format,
-                disc_label=disc_label,
-                fingerprint_aliases=ovid_fingerprint_aliases,
-                api_url=api_url,
-            )
-        except Exception:  # noqa: BLE001
-            logger.warning("OVID auto-register raised unexpectedly — ignoring")
+        if submit_mode == "off":
+            pass
+        elif submit_mode == "auto":
+            full_ok = False
+            if (
+                submit_full_to_ovid is not None
+                and getattr(job, "hasnicetitle", False)
+                and getattr(job, "title", None)
+                and getattr(job, "imdb_id", None)
+            ):
+                try:
+                    content_type = (
+                        "tv_series"
+                        if getattr(job, "video_type", "") == "series"
+                        else "movie"
+                    )
+                    full_ok = bool(
+                        submit_full_to_ovid(
+                            disc_path,
+                            title=job.title,
+                            year=getattr(job, "year", None),
+                            imdb_id=job.imdb_id,
+                            content_type=content_type,
+                            api_url=api_url,
+                        )
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.warning(
+                        "OVID full submit raised unexpectedly — falling back to register"
+                    )
+            if not full_ok and submit_to_ovid is not None:
+                try:
+                    submit_to_ovid(
+                        fingerprint=ovid_fingerprint,
+                        disc_format=disc_format,
+                        disc_label=disc_label,
+                        fingerprint_aliases=ovid_fingerprint_aliases,
+                        api_url=api_url,
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.warning("OVID auto-register raised unexpectedly — ignoring")
+        else:
+            # Default "register" mode
+            if submit_to_ovid is not None:
+                try:
+                    submit_to_ovid(
+                        fingerprint=ovid_fingerprint,
+                        disc_format=disc_format,
+                        disc_label=disc_label,
+                        fingerprint_aliases=ovid_fingerprint_aliases,
+                        api_url=api_url,
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.warning("OVID auto-register raised unexpectedly — ignoring")
+
+        if (
+            submit_mode in ("register", "off")
+            and os.environ.get("OVID_STATE_DIR")
+            and record_pending_disc is not None
+        ):
+            try:
+                record_pending_disc(
+                    disc_path,
+                    fingerprint=ovid_fingerprint,
+                    fingerprint_aliases=ovid_fingerprint_aliases,
+                    disc_format=disc_format,
+                    disc_label=disc_label,
+                    arm_title=getattr(job, "title", "") or "",
+                    arm_year=str(getattr(job, "year", "") or ""),
+                    arm_imdb_id=getattr(job, "imdb_id", "") or "",
+                    arm_video_type=getattr(job, "video_type", "") or "",
+                )
+            except Exception:  # noqa: BLE001
+                logger.warning("OVID pending queue record raised unexpectedly — ignoring")
 
     return result
 
