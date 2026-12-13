@@ -340,6 +340,7 @@ OVID uses **semantic versioning** in the form `0.MILESTONE.PATCH` during pre-rel
 ...
 0.3.0   Phase 2 complete — sync / self-hosted / community moderation
 0.4.0   Phase 3 complete — TV series episode mapping, community voting, @oviddb/client SDK, federated mode, Tier-2 PQC
+0.5.0   Phase 4 complete — official ARM plugin for auto-import via OVID identification
 1.0.0   Stable public API declared; ≥10,000 disc entries; foundation formed
 ```
 
@@ -374,7 +375,7 @@ No features are added in patch releases — only fixes to the preceding mileston
 - [x] Linked accounts: multiple providers connectable to one account
 - [x] Two-contributor verification workflow live (unverified → verified)
 - [x] `ovid-client` Blu-ray Tier 1 (AACS Disc ID) and Tier 2 (BDMV structure) both working
-- [ ] ARM integration PR merged or under active review *(scripts/docs shipped; upstream ARM PR tracked for v0.4.0)*
+- [ ] ARM integration PR merged or under active review *(Docker shim & docs shipped; official ARM plugin & auto-import tracked in Milestone 0.5 / v0.5.0)*
 - [x] Database seeded *(≥500-disc adoption target moved to community KPI; live catalog seeding ongoing)*
 - [x] API response time ≤500ms at p95 under load
 - [x] Rate limiting and basic abuse prevention live
@@ -404,7 +405,7 @@ No features are added in patch releases — only fixes to the preceding mileston
 
 ---
 
-### Milestone 0.4 — TV Series and Scale
+### Milestone 0.4 — TV Series and Scale *(Shipped v0.4.0–v0.4.2, 2026-12-13)*
 
 **Goal:** TV series multi-disc sets fully supported. Community voting, JS/TS SDK, federated nodes, and Tier-2 PQC shipped.
 
@@ -417,6 +418,22 @@ No features are added in patch releases — only fixes to the preceding mileston
 - [x] Tier-2 Post-Quantum Cryptography (ADR-0002: WireGuard LAN hop + `ML-DSA-87` snapshot/release signing) and automated 90-day `ip_hash` purge
 
 **Patch window:** `0.4.1` – `0.4.x`.
+
+---
+
+### Milestone 0.5 — ARM Plugin & Auto-Import
+
+**Goal:** Create and release the official ARM (Automatic Ripping Machine) plugin so ARM can automatically identify and import discs via OVID identification (movies, multi-disc sets, and TV series episodes), with offline mirror support and non-blocking TMDB/OMDb fallback.
+
+**Exit criteria (all must be true to tag `v0.5.0`):**
+- [ ] Official ARM plugin implemented and packaged/released for Automatic Ripping Machine (supporting DVD `dvdread1-*`/`dvd1-*`, Blu-ray `bd2-*`/`bd1-aacs-*`, and 4K UHD `uhd2-*`/`uhd1-aacs-*`)
+- [ ] ARM auto-imports matched discs from OVID metadata (movie title/year/edition, multi-disc set metadata, and TV series episode-to-title mappings with automatic `play_all`/`combined_episode` deduplication)
+- [ ] Unknown discs auto-register via `POST /v1/disc/register` (`pending_identification`) when `OVID_API_TOKEN` is configured, with non-blocking <=5s fallback to ARM's TMDB/OMDb pipeline on miss or error
+- [ ] Verified end-to-end against both `api.oviddb.org` and a self-hosted local OVID mirror (`OVID_API_URL`) for offline ripping
+- [ ] Automated test suite covering DVD/BD/UHD lookup, TV episode auto-import, unknown-disc auto-registration, and timeout/error fallback
+- [ ] Installation, configuration, and upgrade documentation published (`docs/arm-integration.md`) and plugin/upstream integration released
+
+**Patch window:** `0.5.1` – `0.5.x`.
 
 ---
 
@@ -492,6 +509,16 @@ Each milestone ships documentation alongside the software. Documentation is neve
 
 ---
 
+### Phase 4 → v0.5.0
+
+| Document | Location | Audience | Status at release |
+|---|---|---|---|
+| ARM plugin installation & auto-import guide | `docs/arm-integration.md` | ARM users | Final |
+| ARM plugin configuration & troubleshooting reference | `docs/arm-integration.md` | Operators | Final |
+| CHANGELOG | `CHANGELOG.md` | All | Updated |
+
+---
+
 ### Stable → v1.0.0
 
 | Document | Location | Audience | Status at release |
@@ -513,8 +540,8 @@ Each milestone ships documentation alongside the software. Documentation is neve
 | GD3 / GetDigitalData | No (commercial) | Unknown | Partial | Active (proprietary) |
 | DVDFab Meta Info | No (proprietary) | Unknown | Partial | Limited |
 | dvdid | Yes (open source) | Yes (DVD only) | No database | Unmaintained |
-| **OVID** | **Yes (target: CC0)** | **Yes (DVD + BD)** | **Yes** | **Proposed** |
+| **OVID** | **Yes (target: CC0)** | **Yes (DVD + BD)** | **Yes** | **Active (v0.4.x)** |
 
 ---
 
-*Document status: Updated for v0.4.0 release · Authors: Project founders · Last updated: 2026-12-13*
+*Document status: Updated for v0.4.2 / Milestone 0.5 roadmap · Authors: Project founders · Last updated: 2026-12-13*

@@ -123,6 +123,15 @@ All mirror-relevant environment variables from `.env`:
 
 OAuth variables (`GITHUB_CLIENT_ID`, `APPLE_CLIENT_ID`, etc.) are **not required** for mirror mode — authentication is only needed on instances that accept submissions.
 
+### Cascading from an upstream mirror (Tier-2 mirror)
+
+You can point a downstream mirror at an existing OVID mirror instead of `api.oviddb.org`:
+
+1. Set `SYNC_SOURCE_URL` in `.env` to the upstream mirror's API base URL (for example `https://mirror-1.example.com` or `http://mirror-1-api:8000`).
+2. Keep `OVID_MODE=mirror` and start the stack with `docker compose --profile mirror up -d`.
+
+Synced mirrors advertise their replicated sequence number via `effective_head_seq()` on `GET /v1/sync/head` (see [Sync Protocol v1](sync-spec.md)), so downstream mirrors can pull incremental diffs without talking to the canonical server.
+
 ---
 
 ## Rate Limiting & Redis (you don't need it)

@@ -20,6 +20,7 @@ OVID/
 ├── tests/          ← Cross-package E2E tests
 ├── deploy/         ← Production Caddyfile, dump/backup scripts
 ├── loadtest/       ← Locust load-test suite
+├── qa/replication/ ← 10-node isolated SQL replication QA stack and 8-scenario runner
 ├── docs/           ← MkDocs documentation
 └── docker-compose.yml
 ```
@@ -84,6 +85,18 @@ cd web && npx vitest run && cd ..
 ```
 
 API tests use an in-memory SQLite database — no running PostgreSQL required.
+
+### Run the 10-node replication QA suite
+
+To run the isolated 10-node replication, snapshot bootstrap, federation, and Tier-2 cascade mirror QA harness (zero host port bindings):
+
+```bash
+docker compose -f qa/replication/docker-compose.repl-qa.yml up -d --build
+docker compose -f qa/replication/docker-compose.repl-qa.yml --profile runner run --rm qa-runner
+docker compose -f qa/replication/docker-compose.repl-qa.yml down -v
+```
+
+See [`qa/replication/README.md`](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/blob/main/qa/replication/README.md) for cluster topology details.
 
 ## Related Documentation
 

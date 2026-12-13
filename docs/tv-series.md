@@ -84,7 +84,7 @@ Some TV box sets author every disc with the same structural quirks—for example
 
 1. Sign in at [oviddb.org](https://oviddb.org) and open the disc page (`/disc/<fingerprint>`).
 2. View existing `S01E01` / `S01E01–E02` badges and episode names in the **Titles** table. For `unverified` discs, the original submitter and admins can also view and edit titles inline directly on the disc page without filing a dispute.
-3. Use the inline **Episode Mapper** to set or update `season_number`, `episode_number`, `episode_end_number`, `episode_name`, `title_type`, and an optional `edit_note`.
+3. Use the inline **Episode Mapper** (with `Duration` column, `All` / `Mapped` / `Unmapped` filters, and `combined_episode` / `play_all` title types) to set or update `season_number`, `episode_number`, `episode_end_number`, `episode_name`, `title_type`, and an optional `edit_note`.
 4. Submit to save via `PATCH /v1/disc/{fingerprint}/titles`. Every change is recorded in **Edit History**.
 5. Open the parent box set page (`/set/<id>`) to view `Season N` and `episode_range` badges across all discs in the set.
 
