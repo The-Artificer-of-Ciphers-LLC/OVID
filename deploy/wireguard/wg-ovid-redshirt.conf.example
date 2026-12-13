@@ -1,0 +1,23 @@
+# OVID LAN PQC-Protected WireGuard Tunnel — redshirt (client/initiator)
+# Install on redshirt as /etc/wireguard/wg-ovid.conf (chmod 600).
+# See ADR-0002 (PQC-05): WireGuard with a mandatory 256-bit PresharedKey
+# provides post-quantum symmetric security (128-bit against Grover's algorithm),
+# optionally rotated by the Rosenpass sidecar (rosenpass-ovid.toml.example).
+#
+# Key generation (run on redshirt, never commit real keys):
+#   wg genkey | tee /etc/wireguard/wg-ovid.key | wg pubkey > /etc/wireguard/wg-ovid.pub
+#   chmod 600 /etc/wireguard/wg-ovid.key
+# Generate shared PSK once (on either host, copy securely to both):
+#   wg genpsk
+
+[Interface]
+Address = 10.100.0.1/24
+PrivateKey = <REPLACE_WITH_REDSHIRT_WG_PRIVATE_KEY>
+
+[Peer]
+# holodeck (192.168.0.28)
+PublicKey = <REPLACE_WITH_HOLODECK_WG_PUBLIC_KEY>
+PresharedKey = <REPLACE_WITH_WG_GENPSK_256BIT_KEY>
+Endpoint = 192.168.0.28:51820
+AllowedIPs = 10.100.0.2/32
+PersistentKeepalive = 25

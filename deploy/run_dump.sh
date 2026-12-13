@@ -47,12 +47,31 @@ case "$MODE" in
   *) echo "usage: $0 [weekly|monthly]" >&2; exit 2 ;;
 esac
 
+# Optional Tier-2 PQC snapshot signing (ADR-0002).
+# When configured (in .env.production or host env), pass signing env vars into
+# the api container. Mount the host key directory read-only into the container
+# (e.g., via a docker-compose.prod.yml volume ./keys:/srv/keys:ro) and set
+# OVID_SIGNING_MLDSA87_KEY_PATH / OVID_SIGNING_ED25519_KEY_PATH to the
+# container-side paths (e.g., /srv/keys/mldsa87.pem). When unset, dump_cc0.py
+# skips signing and cron behavior is unchanged.
+SIGNING_ENV_ARGS=()
+if [ -n "${OVID_SIGNING_MLDSA87_KEY_PATH:-}" ]; then
+  SIGNING_ENV_ARGS+=(-e "OVID_SIGNING_MLDSA87_KEY_PATH=${OVID_SIGNING_MLDSA87_KEY_PATH}")
+fi
+if [ -n "${OVID_SIGNING_ED25519_KEY_PATH:-}" ]; then
+  SIGNING_ENV_ARGS+=(-e "OVID_SIGNING_ED25519_KEY_PATH=${OVID_SIGNING_ED25519_KEY_PATH}")
+fi
+if [ -n "${OVID_SIGNING_KEY_ID:-}" ]; then
+  SIGNING_ENV_ARGS+=(-e "OVID_SIGNING_KEY_ID=${OVID_SIGNING_KEY_ID}")
+fi
+
 # Prod compose file pair (holodeck style, docs/deployment.md). The api container
 # mounts ./snapshots:/srv/snapshots and never needs Docker socket access; in
 # monthly mode pg_dump runs host-side directly against the db container.
 echo "[$(date -u +%FT%TZ)] run_dump mode=$MODE root=$REPO_ROOT snapshots=$HOST_SNAPSHOTS_ROOT"
 docker compose "${COMPOSE_ARGS[@]}" -f docker-compose.yml -f docker-compose.prod.yml \
-  run --rm api python scripts/dump_cc0.py --snapshots-root "$CONTAINER_SNAPSHOTS_ROOT" \
+  run --rm ${SIGNING_ENV_ARGS[@]+"${SIGNING_ENV_ARGS[@]}"} \
+  api python scripts/dump_cc0.py --snapshots-root "$CONTAINER_SNAPSHOTS_ROOT" \
   2>&1 | tee -a "$LOG_DIR/${MODE}.log"
 
 if [ "$MODE" = "monthly" ]; then
