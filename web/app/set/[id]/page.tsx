@@ -175,6 +175,16 @@ export default function SetDetailPage() {
                         {aspectLabel}
                       </span>
                     )}
+                    {d.season_number != null && (
+                      <span className="rounded bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200">
+                        Season {d.season_number}
+                      </span>
+                    )}
+                    {d.episode_range && (
+                      <span className="rounded bg-teal-100 px-2 py-0.5 text-xs font-mono font-medium text-teal-800 dark:bg-teal-900 dark:text-teal-200">
+                        {d.episode_range}
+                      </span>
+                    )}
                     {d.edition_name && d.edition_name !== setObj.edition_name && (
                       <span className="text-xs text-neutral-500">
                         {d.edition_name}
