@@ -8,19 +8,33 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
+def episode_mapping_validation_error(
+    season_number: int | None,
+    episode_number: int | None,
+    episode_end_number: int | None,
+) -> str | None:
+    """Return a validation error message for inconsistent episode fields, or None."""
+    if episode_number is not None and season_number is None:
+        return "season_number is required when episode_number is set"
+    if episode_end_number is not None:
+        if episode_number is None:
+            return "episode_number is required when episode_end_number is set"
+        if episode_end_number < episode_number:
+            return "episode_end_number must be >= episode_number"
+    return None
+
+
 def validate_episode_mapping(
     season_number: int | None,
     episode_number: int | None,
     episode_end_number: int | None,
 ) -> None:
     """Validate consistency of optional episode mapping fields."""
-    if episode_number is not None and season_number is None:
-        raise ValueError("season_number is required when episode_number is set")
-    if episode_end_number is not None:
-        if episode_number is None:
-            raise ValueError("episode_number is required when episode_end_number is set")
-        if episode_end_number < episode_number:
-            raise ValueError("episode_end_number must be >= episode_number")
+    err = episode_mapping_validation_error(
+        season_number, episode_number, episode_end_number
+    )
+    if err is not None:
+        raise ValueError(err)
 
 
 def _round_optional_secs(value: Any) -> Any:

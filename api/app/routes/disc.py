@@ -63,7 +63,7 @@ from app.schemas import (
     TitleResponse,
     TrackResponse,
     UpcLookupResponse,
-    validate_episode_mapping,
+    episode_mapping_validation_error,
 )
 
 logger = logging.getLogger(__name__)
@@ -1432,14 +1432,13 @@ def patch_disc_titles(
         for ep_field in ("season_number", "episode_number", "episode_end_number"):
             if ep_field in item.model_fields_set:
                 state[ep_field] = getattr(item, ep_field)
-        try:
-            validate_episode_mapping(
-                state["season_number"],
-                state["episode_number"],
-                state["episode_end_number"],
-            )
-        except ValueError as exc:
-            return _error_response(request_id, "validation_error", str(exc), 422)
+        err_msg = episode_mapping_validation_error(
+            state["season_number"],
+            state["episode_number"],
+            state["episode_end_number"],
+        )
+        if err_msg is not None:
+            return _error_response(request_id, "validation_error", err_msg, 422)
 
     changed = False
     for item in body.titles:
