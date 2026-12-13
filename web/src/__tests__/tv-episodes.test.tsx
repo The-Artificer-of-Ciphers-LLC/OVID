@@ -166,6 +166,61 @@ describe("DiscStructure & DiscDetailPage — episode badges", () => {
     expect(screen.getByTestId("episode-badge-2").textContent).toBe("S01E03");
     expect(screen.getByTestId("episode-mapper-toggle")).toBeInTheDocument();
   });
+
+  it("toggles Show unmapped titles to hide and restore unmapped rows", () => {
+    const titles: TitleResponse[] = [
+      makeTitle({
+        title_index: 1,
+        season_number: 1,
+        episode_number: 1,
+        episode_name: "Pilot",
+      }),
+      makeTitle({
+        title_index: 2,
+        title_type: "extra",
+        display_name: "Deleted Scenes",
+      }),
+      makeTitle({
+        title_index: 3,
+        title_type: "trailer",
+        display_name: "Trailer",
+      }),
+    ];
+
+    render(<DiscStructure titles={titles} />);
+
+    const toggle = screen.getByTestId("toggle-unmapped-titles") as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect(screen.getByText("Show unmapped titles (2)")).toBeInTheDocument();
+    expect(screen.getAllByTestId("title-row")).toHaveLength(3);
+
+    fireEvent.click(toggle);
+    expect(toggle.checked).toBe(false);
+    expect(screen.getAllByTestId("title-row")).toHaveLength(1);
+    expect(screen.queryByText("Deleted Scenes")).toBeNull();
+    expect(screen.queryByText("Trailer")).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.checked).toBe(true);
+    expect(screen.getAllByTestId("title-row")).toHaveLength(3);
+    expect(screen.getByText("Deleted Scenes")).toBeInTheDocument();
+  });
+
+  it("omits Show unmapped titles toggle when all titles are mapped or all are unmapped", () => {
+    const allMapped: TitleResponse[] = [
+      makeTitle({ title_index: 1, season_number: 1, episode_number: 1 }),
+      makeTitle({ title_index: 2, season_number: 1, episode_number: 2 }),
+    ];
+    const { rerender } = render(<DiscStructure titles={allMapped} />);
+    expect(screen.queryByTestId("toggle-unmapped-titles")).toBeNull();
+
+    const allUnmapped: TitleResponse[] = [
+      makeTitle({ title_index: 1, title_type: "main_feature" }),
+      makeTitle({ title_index: 2, title_type: "extra" }),
+    ];
+    rerender(<DiscStructure titles={allUnmapped} />);
+    expect(screen.queryByTestId("toggle-unmapped-titles")).toBeNull();
+  });
 });
 
 describe("EpisodeMapper", () => {
@@ -285,6 +340,86 @@ describe("EpisodeMapper", () => {
       "Title 1: end episode must be >= episode number.",
     );
     expect(mockPatchDiscTitles).not.toHaveBeenCalled();
+  });
+
+  it("renders Duration column, filters All / Mapped / Unmapped, and submits all rows including hidden mapped rows", async () => {
+    const titles = [
+      makeTitle({
+        title_index: 1,
+        display_name: "Title 1",
+        duration_secs: 3114,
+        title_type: "episode",
+        season_number: 1,
+        episode_number: 1,
+        episode_name: "Mapped Ep",
+      }),
+      makeTitle({
+        title_index: 2,
+        display_name: "Title 2",
+        duration_secs: 2640,
+        title_type: "episode",
+      }),
+    ];
+    mockPatchDiscTitles.mockResolvedValueOnce(makeDisc());
+
+    render(<EpisodeMapper fingerprint="bd2-tv-s01d01" titles={titles} />);
+    fireEvent.click(screen.getByTestId("episode-mapper-toggle"));
+
+    expect(screen.getByText("00:51:54")).toBeInTheDocument();
+    expect(screen.getByText("00:44:00")).toBeInTheDocument();
+    expect(screen.getByTestId("episode-filter-all")).toHaveTextContent("All (2)");
+    expect(screen.getByTestId("episode-filter-mapped")).toHaveTextContent("Mapped (1)");
+    expect(screen.getByTestId("episode-filter-unmapped")).toHaveTextContent("Unmapped (1)");
+
+    // Filter to Mapped
+    fireEvent.click(screen.getByTestId("episode-filter-mapped"));
+    expect(screen.getByTestId("episode-mapper-row-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("episode-mapper-row-2")).toBeNull();
+
+    // Filter to Unmapped and map Title 2
+    fireEvent.click(screen.getByTestId("episode-filter-unmapped"));
+    expect(screen.queryByTestId("episode-mapper-row-1")).toBeNull();
+    expect(screen.getByTestId("episode-mapper-row-2")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Episode name for title 2"), {
+      target: { value: "Newly Mapped Ep" },
+    });
+    fireEvent.change(screen.getByLabelText("Season for title 2"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Episode for title 2"), { target: { value: "2" } });
+
+    expect(screen.getByTestId("episode-filter-mapped")).toHaveTextContent("Mapped (2)");
+    expect(screen.getByTestId("episode-filter-unmapped")).toHaveTextContent("Unmapped (0)");
+    expect(screen.getByText("No unmapped titles.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save Episode Mappings" }));
+
+    await waitFor(() => {
+      expect(mockPatchDiscTitles).toHaveBeenCalledWith(
+        "bd2-tv-s01d01",
+        {
+          titles: [
+            {
+              title_index: 1,
+              title_type: "episode",
+              season_number: 1,
+              episode_number: 1,
+              episode_end_number: null,
+              episode_name: "Mapped Ep",
+            },
+            {
+              title_index: 2,
+              title_type: "episode",
+              season_number: 1,
+              episode_number: 2,
+              episode_end_number: null,
+              episode_name: "Newly Mapped Ep",
+            },
+          ],
+          edit_note: null,
+        },
+        "tok-tv-123",
+      );
+    });
   });
 });
 
