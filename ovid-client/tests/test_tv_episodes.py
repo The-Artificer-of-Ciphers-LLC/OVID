@@ -289,8 +289,9 @@ def test_wizard_tv_series_accept_tmdb_mappings(monkeypatch) -> None:
 
     prompt_answers = iter([
         "tv_series",  # content_type override
-        "",           # edition_name
-        "1",          # season_number
+        "1",          # up-front season
+        "",           # edition_name (defaults to Season 1)
+        "1",          # season_number in episode mapper
         "a",          # accept proposed mappings
     ])
     int_answers = iter([
@@ -337,8 +338,9 @@ def test_wizard_tv_series_edit_and_manual_fallback(monkeypatch) -> None:
 
     prompt_answers = iter([
         "tv_series",  # content_type
-        "",           # edition_name
-        "2",          # season_number
+        "2",          # up-front season
+        "",           # edition_name (defaults to Season 2)
+        "2",          # season_number in episode mapper
         "5-6",        # title 0 episode range
         "Two-Part",   # title 0 episode name
         "",           # title 1 skipped
@@ -388,8 +390,9 @@ def test_wizard_tv_series_edit_proposed_mappings_and_skip(monkeypatch) -> None:
     # Edit mode: override title 0 to episode 2 and title 1 skipped, then accept re-rendered table
     prompt_answers = iter([
         "tv_series",    # content_type
+        "1",            # up-front season
         "",             # edition_name
-        "1",            # season_number
+        "1",            # season_number in episode mapper
         "e",            # edit proposed mappings
         "2",            # title 0 -> episode 2
         "Custom Name",  # title 0 episode name
@@ -410,7 +413,7 @@ def test_wizard_tv_series_edit_proposed_mappings_and_skip(monkeypatch) -> None:
     assert "episode_number" not in payload["titles"][1]
 
     # Skip mode (blank season)
-    prompt_answers_skip = iter(["tv_series", "", ""])
+    prompt_answers_skip = iter(["tv_series", "", "", ""])
     int_answers_skip = iter([1, 1])
     monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(prompt_answers_skip))
     monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: next(int_answers_skip))
@@ -554,3 +557,264 @@ def test_suggest_episode_mappings_bd_clip_names_combined_episode() -> None:
     assert mappings[0]["episode_code"] == "S02E01-E02"
     assert mappings[1]["episode_code"] == "S02E01"
     assert mappings[2]["episode_code"] == "S02E02"
+
+
+# ---------------------------------------------------------------------------
+# 6. TV Season Normalization, Volume-Label Hints & Set Filtering (#68)
+# ---------------------------------------------------------------------------
+
+
+def test_parse_season_number_and_canonical_label() -> None:
+    from ovid.scan import canonical_season_label, format_tv_edition_name, parse_season_number
+
+    assert parse_season_number("Season Five") == 5
+    assert parse_season_number("Season 5") == 5
+    assert parse_season_number("5") == 5
+    assert parse_season_number("S05") == 5
+    assert parse_season_number("s5") == 5
+    assert parse_season_number("Complete Fifth Season") == 5
+    assert parse_season_number("The Complete Third Season") == 3
+    assert parse_season_number("Twentieth Season") == 20
+    assert parse_season_number("Season Twenty") == 20
+    assert parse_season_number("5th Season") == 5
+    assert parse_season_number("Season 5 (Remastered)") == 5
+    assert parse_season_number("0") == 0
+    assert parse_season_number("Complete Series") is None
+    assert parse_season_number("Remastered") is None
+    assert parse_season_number("") is None
+    assert parse_season_number(None) is None
+
+    assert canonical_season_label(5) == "Season 5"
+    assert format_tv_edition_name("", 5) == "Season 5"
+    assert format_tv_edition_name("Remastered", 5) == "Season 5 (Remastered)"
+    assert format_tv_edition_name("Season Five", 5) == "Season Five"
+    assert format_tv_edition_name("5", 5) == "Season 5"
+    assert format_tv_edition_name("Complete Series", None) == "Complete Series"
+
+
+def test_extract_volume_label_hints() -> None:
+    from ovid.scan import extract_volume_label_hints
+
+    assert extract_volume_label_hints("STAR TREK TNG S5 D1") == (5, 1)
+    assert extract_volume_label_hints("PEANUTS_1960_COLLECTION_DISC_2") == (None, 2)
+    assert extract_volume_label_hints("BREAKING_BAD_S01_D03") == (1, 3)
+    assert extract_volume_label_hints("SHOW_S05D02") == (5, 2)
+    assert extract_volume_label_hints("TNG_SEASON_FIVE_DISC_4") == (5, 4)
+    assert extract_volume_label_hints("3D_MOVIE_2015") == (None, None)
+    assert extract_volume_label_hints(None) == (None, None)
+    assert extract_volume_label_hints("") == (None, None)
+
+
+def test_filter_matching_sets_excludes_conflicting_seasons_and_full_sets() -> None:
+    from ovid.scan import filter_matching_sets
+
+    sets = [
+        {
+            "id": "set-s3-full",
+            "release_title": "Star Trek: The Next Generation",
+            "edition_name": "Season Three",
+            "total_discs": 6,
+            "discs": [{"disc_number": i} for i in range(1, 7)],
+        },
+        {
+            "id": "set-s3-open",
+            "release_title": "Star Trek: The Next Generation",
+            "edition_name": "Season 3",
+            "total_discs": 6,
+            "discs": [{"disc_number": 1}],
+        },
+        {
+            "id": "set-s5-full",
+            "release_title": "Star Trek: The Next Generation",
+            "edition_name": "Season Five",
+            "total_discs": 6,
+            "discs": [{"disc_number": i} for i in range(1, 7)],
+        },
+        {
+            "id": "set-s5-open",
+            "release_title": "Star Trek: The Next Generation",
+            "edition_name": "Season Five",
+            "total_discs": 6,
+            "discs": [{"disc_number": 1}, {"disc_number": 2}],
+        },
+    ]
+
+    filtered = filter_matching_sets(sets, requested_season=5, requested_edition="Season 5")
+    assert [s["id"] for s in filtered] == ["set-s5-open"]
+
+    # If no open matching set exists (e.g. only Season Three 6/6 and Season Five 6/6)
+    only_conflict_or_full = filter_matching_sets(
+        [sets[0], sets[2]], requested_season=5, requested_edition="Season 5"
+    )
+    assert only_conflict_or_full == []
+
+
+def test_wizard_tng_season_five_skips_full_season_three_and_carries_season_from_volume_label(
+    monkeypatch,
+) -> None:
+    from ovid.scan import _run_wizard_with_context
+
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    disc = _make_tv_disc_mock([2700, 2700])
+    disc.volume_label = "STAR TREK TNG S5 D2"
+
+    mock_client = MagicMock()
+    # search_sets returns Season Three (6/6) and Season Three (2/6) — neither is an open Season 5 set
+    mock_client.search_sets.return_value = {
+        "results": [
+            {
+                "id": "set-tng-s3-full",
+                "release_title": "Star Trek: The Next Generation",
+                "edition_name": "Season Three",
+                "total_discs": 6,
+                "discs": [{"disc_number": i} for i in range(1, 7)],
+            },
+            {
+                "id": "set-tng-s3-open",
+                "release_title": "Star Trek: The Next Generation",
+                "edition_name": "Season Three",
+                "total_discs": 6,
+                "discs": [{"disc_number": 1, "episode_ranges": ["S03E01-E04"]}],
+            },
+        ]
+    }
+    mock_client.submit.return_value = {"status": "created"}
+
+    monkeypatch.setattr(
+        "ovid.cli._tmdb_search_flow",
+        lambda con, fn: {
+            "id": 655,
+            "title": "Star Trek: The Next Generation",
+            "year": "1987",
+            "media_type": "tv",
+        },
+    )
+    monkeypatch.setattr("ovid.tmdb.get_tv", lambda tid: {"imdb_id": "tt0092455"})
+    monkeypatch.setattr(
+        "ovid.tmdb.get_tv_season",
+        lambda tid, season: [
+            {"episode_number": i, "name": f"S5 Ep {i}", "runtime": 45, "tmdb_episode_id": 500 + i}
+            for i in range(1, 9)
+        ],
+    )
+
+    seen_defaults: dict[str, object] = {}
+
+    def fake_prompt(msg: str, **kwargs):
+        if "Content type" in msg:
+            return kwargs.get("default")
+        if msg.startswith("Season ("):
+            seen_defaults["upfront_season"] = kwargs.get("default")
+            return kwargs.get("default")  # accept "5" from volume label
+        if "Edition name" in msg:
+            seen_defaults["edition_name"] = kwargs.get("default")
+            return kwargs.get("default")  # accept "Season 5"
+        if "Season number" in msg:
+            seen_defaults["ep_season"] = kwargs.get("default")
+            return kwargs.get("default")  # accept carried-forward "5" without re-typing
+        if "Accept proposed mappings" in msg:
+            return "a"
+        raise AssertionError(f"Unexpected Prompt.ask: {msg}")
+
+    def fake_int_prompt(msg: str, **kwargs):
+        if "Total discs" in msg:
+            return 6
+        if "Disc number" in msg:
+            seen_defaults["disc_number"] = kwargs.get("default")
+            return kwargs.get("default")  # accept 2 from volume label
+        if "Starting episode" in msg:
+            return 5
+        raise AssertionError(f"Unexpected IntPrompt.ask: {msg}")
+
+    monkeypatch.setattr("rich.prompt.Prompt.ask", fake_prompt)
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", fake_int_prompt)
+    # click.prompt must NOT be called because all returned sets were filtered out
+    monkeypatch.setattr(
+        "click.prompt",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("Select set prompt should be skipped")),
+    )
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False)
+    _, ctx = _run_wizard_with_context(disc, mock_client, console=con)
+
+    output = buf.getvalue()
+    assert "No open matching set found" in output
+    assert seen_defaults["upfront_season"] == "5"
+    assert seen_defaults["edition_name"] == "Season 5"
+    assert seen_defaults["ep_season"] == "5"
+    assert seen_defaults["disc_number"] == 2
+    assert ctx.metadata.edition_name == "Season 5"
+    assert ctx.metadata.disc_number == 2
+    assert ctx.season_number == 5
+    assert ctx.disc_set_id is None
+
+    payload = mock_client.submit.call_args.args[0]
+    assert payload["edition_name"] == "Season 5"
+    assert payload["titles"][0]["season_number"] == 5
+    assert payload["titles"][0]["episode_number"] == 5
+
+
+def test_wizard_manual_s_search_preserves_unfiltered_results(monkeypatch) -> None:
+    from ovid.scan import _run_wizard_with_context
+
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    disc = _make_tv_disc_mock([2700])
+    disc.volume_label = "STAR TREK TNG S5 D1"
+
+    mock_client = MagicMock()
+    # First search returns an open Season 5 set so Select set prompt appears;
+    # user presses 's' and searches manually, which must show unfiltered results (including Season Three).
+    s5_open = {
+        "id": "set-s5",
+        "release_title": "Star Trek: The Next Generation",
+        "edition_name": "Season Five",
+        "total_discs": 6,
+        "discs": [{"disc_number": 1}],
+    }
+    s3_full = {
+        "id": "set-s3",
+        "release_title": "Star Trek: The Next Generation",
+        "edition_name": "Season Three",
+        "total_discs": 6,
+        "discs": [{"disc_number": i} for i in range(1, 7)],
+    }
+    mock_client.search_sets.side_effect = [
+        {"results": [s5_open, s3_full]},
+        {"results": [s3_full]},
+    ]
+    mock_client.submit.return_value = {"status": "created"}
+
+    monkeypatch.setattr(
+        "ovid.cli._tmdb_search_flow",
+        lambda con, fn: {"id": 655, "title": "Star Trek: The Next Generation", "year": "1987", "media_type": "tv"},
+    )
+    monkeypatch.setattr("ovid.tmdb.get_tv", lambda tid: {"imdb_id": "tt0092455"})
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, season: [])
+
+    def fake_prompt(msg: str, **kwargs):
+        if "Content type" in msg:
+            return kwargs.get("default")
+        if msg.startswith("Season ("):
+            return "5"
+        if "Edition name" in msg:
+            return "Remastered"  # tests Season 5 (Remastered) formatting
+        if "Season number" in msg:
+            return ""  # skip episode mapping
+        raise AssertionError(f"Unexpected Prompt.ask: {msg}")
+
+    int_answers = iter([6, 1])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", fake_prompt)
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: next(int_answers))
+
+    click_prompts = iter(["s", "Star Trek", "1"])
+    monkeypatch.setattr("click.prompt", lambda *args, **kwargs: next(click_prompts))
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False)
+    _, ctx = _run_wizard_with_context(disc, mock_client, console=con)
+
+    assert ctx.metadata.edition_name == "Season 5 (Remastered)"
+    # Manual 's' search showed Season Three even though it was 6/6 and Season 3
+    assert "Season Three (6/6 discs linked" in buf.getvalue()
+    assert ctx.disc_set_id == "set-s3"

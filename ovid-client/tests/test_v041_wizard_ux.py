@@ -183,7 +183,7 @@ def test_wizard_content_type_override_and_silent_new_set(monkeypatch) -> None:
     assert ctx.metadata.total_discs == 2
     assert confirm_calls == []  # No "Part of a multi-disc set?" or "Create a new set?" prompts
     mock_client.search_sets.assert_called_once_with("The Matrix")
-    assert "No existing set found" in buf.getvalue()
+    assert "No open matching set found" in buf.getvalue()
 
 
 def test_wizard_existing_set_infers_slots_season_and_next_episode(monkeypatch) -> None:
@@ -223,6 +223,8 @@ def test_wizard_existing_set_infers_slots_season_and_next_episode(monkeypatch) -
 
     def fake_prompt(msg: str, **kwargs):
         if "Content type" in msg:
+            return kwargs.get("default")
+        if msg.startswith("Season ("):
             return kwargs.get("default")
         if "Edition name" in msg:
             return ""
