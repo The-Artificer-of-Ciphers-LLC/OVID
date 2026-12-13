@@ -123,7 +123,7 @@ def submit(
 @click.option("--wait", is_flag=True, default=False, help="Wait for an optical disc to be inserted.")
 @click.option("--drive", default=None, help="Explicit optical drive device path.")
 @click.option("--eject", is_flag=True, default=False, help="Eject the optical drive after a successful scan.")
-@click.option("--no-eject", is_flag=True, default=False, help="Do not eject the optical drive after scanning.")
+@click.option("--no-eject", is_flag=True, default=False, help="Do not eject the optical drive after scanning (overrides wizard auto-eject).")
 @click.option(
     "--region",
     type=click.Choice(["A", "B", "C"], case_sensitive=False),

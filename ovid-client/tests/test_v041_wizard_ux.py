@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from click.testing import CliRunner
+import pytest
 from rich.console import Console
 
 from ovid.cli import main
@@ -1303,3 +1304,94 @@ def test_short_unmapped_bonus_titles_summary_and_list_command(monkeypatch) -> No
     assert upd.titles[1].episode_number == 2
     for idx in range(2, 9):
         assert upd.titles[idx].episode_number is None
+
+
+@pytest.mark.parametrize(
+    ("wizard", "dry_run", "eject", "no_eject", "expected_eject"),
+    [
+        (True, False, False, False, True),   # single-disc wizard auto-ejects at completion
+        (True, False, False, True, False),   # --no-eject suppresses wizard auto-eject
+        (True, True, False, False, False),   # --dry-run does not auto-eject
+        (False, False, False, False, False), # non-wizard requires explicit --eject
+    ],
+)
+def test_run_scan_single_disc_wizard_eject_policy(
+    monkeypatch,
+    wizard: bool,
+    dry_run: bool,
+    eject: bool,
+    no_eject: bool,
+    expected_eject: bool,
+) -> None:
+    """Single-disc wizard sessions auto-eject after submission unless --no-eject or --dry-run."""
+    from ovid.disc import Disc
+    from ovid.mount import MountHandle
+    from ovid.scan import WizardSessionContext, run_scan
+    from ovid.submission import ContributorMetadata
+
+    handle = MountHandle(
+        read_path="/Volumes/BRIGADOON",
+        mounted_by_us=True,
+        mount_point="/Volumes/BRIGADOON",
+        device="/dev/disk20",
+    )
+    disc = MagicMock(spec=Disc)
+    disc.fingerprint = "dvdread1-889518623c5b3bd01b9adf83add8957d"
+    disc.format = "DVD"
+    disc.disc_label = "BRIGADOON"
+    disc.structure = NormalizedDiscStructure(
+        fingerprint="dvdread1-889518623c5b3bd01b9adf83add8957d",
+        format="DVD",
+        source_type="dvd_folder",
+        titles=[],
+    )
+
+    events: list[str] = []
+    eject_flags: list[bool] = []
+
+    mock_client = MagicMock()
+    mock_client.token = "tok"
+    mock_client.web_base_url = "https://oviddb.org"
+    mock_client.lookup.return_value = None
+    mock_client.submit.side_effect = lambda payload: (events.append("submit"), {"fingerprint": payload["fingerprint"]})[1]
+    mock_client.register.side_effect = lambda payload: (events.append("register"), {"fingerprint": payload["fingerprint"]})[1]
+
+    wizard_ctx = WizardSessionContext(
+        metadata=ContributorMetadata(
+            title="Brigadoon",
+            year=1954,
+            tmdb_id=1234,
+            imdb_id="",
+            edition_name=None,
+            disc_number=1,
+            total_discs=1,
+        ),
+        disc_set_id=None,
+    )
+
+    monkeypatch.setattr("ovid.scan.select_drive", lambda *a, **kw: "/dev/disk20")
+    monkeypatch.setattr("ovid.scan.mount_device", lambda *a, **kw: handle)
+    monkeypatch.setattr("ovid.scan.normalize_disc_structure", lambda *a, **kw: disc.structure)
+    monkeypatch.setattr("ovid.scan._open_disc_for_scan", lambda *a, **kw: disc)
+    monkeypatch.setattr(
+        "ovid.scan._run_wizard_with_context",
+        lambda *a, **kw: (mock_client.submit({"fingerprint": disc.fingerprint, "format": "DVD"}), wizard_ctx),
+    )
+    monkeypatch.setattr(
+        "ovid.scan.unmount_and_eject",
+        lambda h, eject=False: (events.append(f"eject:{eject}"), eject_flags.append(eject)),
+    )
+
+    run_scan(
+        None,
+        mock_client,
+        dry_run=dry_run,
+        drive="/dev/disk20",
+        eject=eject,
+        no_eject=no_eject,
+        wizard=wizard,
+    )
+
+    assert eject_flags == [expected_eject]
+    if wizard and not dry_run:
+        assert events == ["submit", f"eject:{expected_eject}"]
