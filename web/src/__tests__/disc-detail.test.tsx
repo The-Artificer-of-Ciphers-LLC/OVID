@@ -1,8 +1,24 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import SiblingDiscs from "@/components/SiblingDiscs";
 import ChapterList from "@/components/ChapterList";
+import OwnerUnverifiedTitles from "@/components/OwnerUnverifiedTitles";
+import DiscActions from "@/components/DiscActions";
 import type { SiblingDiscSummary, ChapterResponse, DiscLookupResponse } from "@/lib/api";
+
+const mockUseAuth = vi.fn();
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => mockUseAuth(),
+}));
+
+beforeEach(() => {
+  mockUseAuth.mockReturnValue({
+    user: null,
+    token: null,
+    loading: false,
+    logout: vi.fn(),
+  });
+});
 
 // ---------------------------------------------------------------------------
 // Mock @/lib/api for DiscDetailPage (server component) tests
@@ -422,5 +438,74 @@ describe("DiscDetailPage — alias completeness + withheld edge cases (WEBUI-02 
     expect(screen.getByText("Test Movie")).toBeTruthy();
     expect(screen.getByText("dvd1-abc111")).toBeTruthy();
     expect(screen.getByText("dvdread1-def222")).toBeTruthy();
+  });
+});
+
+describe("OwnerUnverifiedTitles & DiscActions presets", () => {
+  it("fetches and renders titles + EpisodeMapper for the original submitter", async () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: "owner-1", username: "owner", role: "contributor" },
+      token: "tok-owner",
+      loading: false,
+      logout: vi.fn(),
+    });
+    const fullDisc = makeDisc({
+      status: "unverified",
+      submitted_by: "owner-1",
+      titles: [
+        {
+          title_index: 1,
+          duration_secs: 2700,
+          is_main_feature: true,
+          title_type: "episode",
+          display_name: "Pilot",
+          chapter_count: 0,
+          episode_number: 1,
+          episode_name: "Pilot",
+          audio_tracks: [],
+          subtitle_tracks: [],
+          chapters: [],
+        },
+      ],
+    });
+    vi.mocked(getDisc).mockResolvedValueOnce(fullDisc);
+
+    render(<OwnerUnverifiedTitles fingerprint="dvd1-primary123" submittedBy="owner-1" />);
+
+    await waitFor(() => {
+      expect(getDisc).toHaveBeenCalledWith("dvd1-primary123", "tok-owner");
+    });
+    expect(await screen.findByTestId("episode-mapper-toggle")).toBeTruthy();
+    expect(screen.getByTestId("title-row")).toBeTruthy();
+  });
+
+  it("withholds unverified titles for other non-admin users", () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: "other-2", username: "other", role: "contributor" },
+      token: "tok-other",
+      loading: false,
+      logout: vi.fn(),
+    });
+
+    render(<OwnerUnverifiedTitles fingerprint="dvd1-primary123" submittedBy="owner-1" />);
+    expect(
+      screen.getByText("Structure withheld until a second contributor verifies this disc."),
+    ).toBeTruthy();
+  });
+
+  it("populates dispute reason from quick presets in DiscActions", () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: "u-1", username: "alice", role: "contributor" },
+      token: "tok-1",
+      loading: false,
+      logout: vi.fn(),
+    });
+
+    render(<DiscActions disc={makeDisc()} />);
+    fireEvent.click(screen.getByTestId("flag-dispute-toggle"));
+    fireEvent.click(screen.getByText("Bad import / wrong episodes"));
+
+    const input = screen.getByLabelText("Dispute Reason") as HTMLInputElement;
+    expect(input.value).toBe("Bad import / wrong episodes");
   });
 });

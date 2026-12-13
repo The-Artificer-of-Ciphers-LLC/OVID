@@ -399,8 +399,14 @@ export function searchReleases(
   return apiFetch<SearchResponse>(`/v1/search?${params.toString()}`);
 }
 
-export function getDisc(fingerprint: string): Promise<DiscLookupResponse> {
-  return apiFetch<DiscLookupResponse>(`/v1/disc/${encodeURIComponent(fingerprint)}`);
+export function getDisc(
+  fingerprint: string,
+  token?: string | null,
+): Promise<DiscLookupResponse> {
+  return apiFetch<DiscLookupResponse>(
+    `/v1/disc/${encodeURIComponent(fingerprint)}`,
+    token ? { headers: authHeaders(token) } : {},
+  );
 }
 
 export function getDiscEdits(fingerprint: string): Promise<DiscEditsListResponse> {

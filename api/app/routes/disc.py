@@ -17,7 +17,7 @@ from app.anti_sybil import (
     client_ip_hash,
     evaluate_confirmation,
 )
-from app.auth.deps import get_current_user
+from app.auth.deps import get_current_user, get_optional_current_user
 from app.deps import get_db
 from app.federation import enqueue_federated_submission
 from app.disc_identity import (
@@ -628,7 +628,9 @@ def _build_disc_set_nested(disc: Disc) -> DiscSetNested | None:
     )
 
 
-def _disc_to_response(disc: Disc, request_id: str) -> DiscLookupResponse:
+def _disc_to_response(
+    disc: Disc, request_id: str, viewer: User | None = None
+) -> DiscLookupResponse:
     """Convert a Disc ORM object to a DiscLookupResponse schema."""
     confidence = STATUS_CONFIDENCE.get(disc.status, "low")
 
@@ -652,9 +654,13 @@ def _disc_to_response(disc: Disc, request_id: str) -> DiscLookupResponse:
     # structure (Pitfall 6). release_resp and fingerprint_aliases_resp
     # stay populated for every status (D-11). Sync serialization is a
     # separate builder in sync.py and is untouched.
+    can_view_unverified_titles = viewer is not None and (
+        viewer.role == "admin"
+        or (disc.submitted_by is not None and str(disc.submitted_by) == str(viewer.id))
+    )
     titles_resp = (
         []
-        if disc.status == "unverified"
+        if disc.status == "unverified" and not can_view_unverified_titles
         else [_build_title_response(t) for t in disc.titles]
     )
 
@@ -807,14 +813,22 @@ async def resolve_dispute_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> JSONResponse:
-    """Resolve a disputed disc — trusted/editor/admin users only."""
+    """Resolve a disputed disc — trusted/editor/admin users, or submitter rejecting own dispute."""
     request_id = str(uuid.uuid4())
-    if current_user.role not in ("trusted", "editor", "admin"):
-        return _error_response(request_id, "forbidden", "Trusted user role required", 403)
     resolution = resolve_disc_identity(db, fingerprint)
     if resolution is None:
+        if current_user.role not in ("trusted", "editor", "admin"):
+            return _error_response(request_id, "forbidden", "Trusted user role required", 403)
         return _error_response(request_id, "not_found", "Disc not found", 404)
     disc = resolution.disc
+    is_privileged = current_user.role in ("trusted", "editor", "admin")
+    is_submitter_reject = (
+        body.action == "reject"
+        and disc.submitted_by is not None
+        and str(disc.submitted_by) == str(current_user.id)
+    )
+    if not is_privileged and not is_submitter_reject:
+        return _error_response(request_id, "forbidden", "Trusted user role required", 403)
     try:
         resolve_dispute(db, disc, current_user, body.action)
     except VerificationTransitionError as exc:
@@ -853,6 +867,7 @@ def lookup_disc(
     fingerprint: str,
     request: Request,
     db: Session = Depends(get_db),
+    viewer: User | None = Depends(get_optional_current_user),
 ) -> Any:
     """Look up a disc by fingerprint with full nested metadata."""
     from app.routes.stats import increment_stats
@@ -885,7 +900,7 @@ def lookup_disc(
         )
 
     increment_stats(db, {"disc_lookups": 1, "disc_lookup_hits": 1})
-    return _disc_to_response(resolution.disc, request_id)
+    return _disc_to_response(resolution.disc, request_id, viewer=viewer)
 
 
 def _handle_existing_registered_disc(
@@ -1562,6 +1577,7 @@ def vote_on_disputed_disc(
         disc.submitted_by is not None
         and str(disc.submitted_by) == str(current_user.id)
         and body.vote == "approve"
+        and current_user.role != "admin"
     ):
         return _error_response(
             request_id,

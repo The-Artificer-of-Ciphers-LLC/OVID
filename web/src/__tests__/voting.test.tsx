@@ -27,10 +27,12 @@ vi.mock("@/lib/api", async () => {
     getDisputedDiscs: vi.fn(),
     getDisc: vi.fn(),
     getDiscEdits: vi.fn(),
+    resolveDispute: vi.fn(),
   };
 });
 
 import DisputeVoting from "@/components/DisputeVoting";
+import DisputeResolver from "@/components/DisputeResolver";
 import DisputesPage from "@/app/disputes/page";
 import DiscDetailPage from "@/app/disc/[fingerprint]/page";
 import {
@@ -39,6 +41,7 @@ import {
   getDisputedDiscs,
   getDisc,
   getDiscEdits,
+  resolveDispute,
 } from "@/lib/api";
 
 const baseSummary: DiscVoteSummaryResponse = {
@@ -359,5 +362,63 @@ describe("DiscDetailPage DisputeVoting integration", () => {
     render(ui);
 
     expect(screen.queryByTestId("dispute-voting")).toBeNull();
+  });
+});
+
+describe("DisputeResolver", () => {
+  it("allows original submitter to revert to unverified with quick presets", async () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: "owner-1", username: "owner", role: "contributor" },
+      token: "tok-owner",
+      loading: false,
+      logout: vi.fn(),
+    });
+    vi.mocked(resolveDispute).mockResolvedValueOnce({
+      request_id: "req-1",
+      status: "unverified",
+      message: "Dispute resolved",
+    });
+
+    render(
+      <DisputeResolver
+        fingerprint="fp-disputed-1"
+        submittedBy="owner-1"
+      />,
+    );
+
+    expect(screen.queryByText("Mark Verified")).toBeNull();
+    const revertBtn = screen.getByText("Revert to Unverified (Bad Import Fixed)");
+    expect(revertBtn).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Bad import fixed"));
+    fireEvent.click(revertBtn);
+
+    await waitFor(() => {
+      expect(resolveDispute).toHaveBeenCalledWith(
+        "fp-disputed-1",
+        "reject",
+        "tok-owner",
+        "Bad import fixed",
+      );
+    });
+  });
+
+  it("renders both Mark Verified and Revert to Unverified for trusted/admin users", () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: "admin-1", username: "admin", role: "admin" },
+      token: "tok-admin",
+      loading: false,
+      logout: vi.fn(),
+    });
+
+    render(
+      <DisputeResolver
+        fingerprint="fp-disputed-1"
+        submittedBy="owner-1"
+      />,
+    );
+
+    expect(screen.getByText("Mark Verified")).toBeTruthy();
+    expect(screen.getByText("Revert to Unverified")).toBeTruthy();
   });
 });
