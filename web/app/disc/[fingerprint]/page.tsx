@@ -4,6 +4,7 @@ import { getDisc, getDiscEdits, ApiError } from "@/lib/api";
 import DiscStructure from "@/components/DiscStructure";
 import EditHistory from "@/components/EditHistory";
 import DisputeResolver from "@/components/DisputeResolver";
+import DisputeVoting from "@/components/DisputeVoting";
 import DiscActions from "@/components/DiscActions";
 import EpisodeMapper from "@/components/EpisodeMapper";
 import SiblingDiscs from "@/components/SiblingDiscs";
@@ -223,9 +224,12 @@ export default async function DiscDetailPage({ params }: Props) {
         <EditHistory edits={edits} />
       </section>
 
-      {/* Dispute resolver (client component, renders only for trusted+ users) */}
+      {/* Community voting & dispute resolver */}
       {disc.status === "disputed" && (
-        <DisputeResolver fingerprint={fingerprint} conflictData={disc.conflict_data ?? null} />
+        <>
+          <DisputeVoting fingerprint={disc.fingerprint} />
+          <DisputeResolver fingerprint={fingerprint} conflictData={disc.conflict_data ?? null} />
+        </>
       )}
     </div>
   );
