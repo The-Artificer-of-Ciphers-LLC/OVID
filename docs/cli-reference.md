@@ -1,6 +1,6 @@
 # CLI Reference (`ovid-client`)
 
-`ovid-client` (`0.3.0`, Python 3.11+) provides the `ovid` CLI for authenticating, fingerprinting, scanning, looking up, and submitting optical video discs.
+`ovid-client` (`0.4.0`, Python 3.11+) provides the `ovid` CLI for authenticating, fingerprinting, scanning, looking up, and submitting optical video discs.
 
 For installation and OS library prerequisites (`libdvdread`), see [How to install ovid-client](installation.md).
 

@@ -9,8 +9,10 @@ All disc metadata is released under [CC0 1.0 Universal](data-license.md) — fre
 ## Start Here
 
 - **New to OVID?** Follow the [Tutorial: Run OVID locally with Docker Compose](docker-quickstart.md).
-- **Want to submit discs?** [How to install `ovid-client`](installation.md) and [How to submit discs to OVID](submitting-discs.md).
+- **Want to submit discs or map TV series?** [How to install `ovid-client`](installation.md), [How to submit discs to OVID](submitting-discs.md), and [How to map TV series episodes](tv-series.md).
+- **Building with JavaScript or TypeScript?** Use the [`@oviddb/client` SDK](js-client-reference.md).
 - **Running a mirror or federated node?** [How to self-host an OVID mirror](self-hosting.md) or [How to run a federated node](federation.md).
+- **Community governance & security (`v0.4.0`):** Explore [community voting on disputed entries](moderation.md) ([ADR-0003](adr/0003-community-edit-voting.md)) and [Tier-2 Post-Quantum Cryptography](post-quantum-security.md) ([ADR-0002](adr/0002-post-quantum-cryptography-posture.md)).
 
 ---
 

@@ -1,5 +1,5 @@
 # OVID — Open Video Disc Identification Database
-## Technical Specification · v0.3 Draft
+## Technical Specification · v0.4.0
 
 ---
 
@@ -1425,13 +1425,13 @@ Phases map directly to version milestones defined in the product spec. Each phas
 
 ### Phase 3 → v0.4.0 — TV Series and Scale
 
-- [ ] TV series disc entries with episode-to-title mapping (`docs/tv-series.md`)
-- [ ] Community voting on conflicting disc entries (`ADR-0003`)
-- [ ] `ovid-client` JS/TS library published to npm with cross-language fingerprint parity
-- [ ] Federated node mode: local writes + upstream submission (`ADR-0004`, `docs/federation.md`)
-- [ ] Tier-2 Post-Quantum Cryptography (`ADR-0002`) + automated 90-day `ip_hash` purge
-- [ ] Catalog seeding: best-effort ≥20 TV series (`≥10,000` total discs tracked as adoption KPI toward `1.0.0`)
-- [ ] **Tag `v0.4.0`**
+- [x] TV series disc entries with episode-to-title mapping (`docs/tv-series.md`)
+- [x] Community voting on conflicting disc entries (`ADR-0003`)
+- [x] `ovid-client` JS/TS library (`@oviddb/client`) with cross-language fingerprint parity
+- [x] Federated node mode: local writes + upstream submission (`ADR-0004`, `docs/federation.md`)
+- [x] Tier-2 Post-Quantum Cryptography (`ADR-0002`) + automated 90-day `ip_hash` purge
+- [ ] Catalog seeding: best-effort ≥20 TV series (`≥10,000` total discs tracked as adoption KPI toward `1.0.0`) *(physical seeding & community KPI ongoing)*
+- [ ] **Tag `v0.4.0`** *(pending release tagging)*
 
 *Patch releases `0.4.1`–`0.4.x`.*
 
@@ -1448,4 +1448,4 @@ Phases map directly to version milestones defined in the product spec. Each phas
 
 ---
 
-*Document status: Updated for v0.4.0 planning · Authors: Project founders · Last updated: 2026-12-12*
+*Document status: Updated for v0.4.0 release · Authors: Project founders · Last updated: 2026-12-13*

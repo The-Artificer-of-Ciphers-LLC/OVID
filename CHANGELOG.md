@@ -4,6 +4,16 @@ All notable changes to OVID are documented in this file.
 
 This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILESTONE.PATCH` during pre-release development. See the [product spec](docs/OVID-product-spec.md) for the versioning scheme.
 
+## [0.4.0] — 2026-12-12
+
+### Added
+- **TV Series Episode-to-Title Mapping (Phase 1, #41):** `season_number`/`episode_start`/`episode_end`/`episode_title` on `disc_titles` (Alembic `900000000014`), `PATCH /v1/disc/{fp}/titles`, CLI `ovid scan --wizard` TMDB season/episode mapper, ARM `SxxEyy` episode output, and Web UI `EpisodeMapper`.
+- **Community Edit Voting (Phase 2, #42, ADR-0003):** `disc_votes` table (`900000000015`), `POST/GET /v1/disc/{fp}/vote(s)`, anti-Sybil account age & `/24`/`/48` IP-diversity weighting, automatic `verified`/`disputed` threshold transitions, CLI `ovid vote`, and Web UI `DisputeVoting` + `/disputes` tallies.
+- **JavaScript / TypeScript SDK (`@oviddb/client`, Phase 3, #43):** Zero-dependency `js-client/` implementing `OVID-DVD-1`, `OVID-BD-2`, AACS Tier 1, and full REST client with 20 cross-language Python<->JS parity tests (`tests/test_js_parity.py`) and `ovid-client-js-v*` npm publish workflow.
+- **Federated Node Mode (`OVID_MODE=federated`, Phase 4, #44, ADR-0004):** `federation_outbox` table (`900000000016`), `POST/GET /v1/federation/outbox`, `sync.py` push-then-pull (`--push-only`, `SYNC_UPSTREAM_TOKEN`), conflict preservation, and `docker-compose.yml` `federated` profile.
+- **Tier-2 Post-Quantum Cryptography (Phase 5, #45, ADR-0002):** FIPS 204 `ML-DSA-87 + Ed25519` hybrid detached `.sig.json` signing (`api/app/pqc_signing.py`, `scripts/pqc_sign.py`, OpenSSL 3.5+ in `api/Dockerfile`), CC0 snapshot & GitHub Release `SHA256SUMS.txt` signing, Gate 0 verification in `sync.py --bootstrap`, and `redshirt <-> holodeck` WireGuard + 256-bit PSK + optional Rosenpass templates + `scripts/verify-pqc-lan.sh`.
+- **Privacy & CI Hardening (Phase 0, #40):** 90-day `disc_edits.ip_hash` purge (`api/scripts/purge_ip_hashes.py`, `deploy/purge_ip_hashes.sh`), reconciled specs, and `setup-node@v6` upgrade.
+
 ## [0.3.0] — 2026-12-08
 
 ### Added
@@ -72,6 +82,7 @@ This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILE
 
 **Foundation & Core Pipeline** — Initial release proving the end-to-end OVID pipeline (`OVID-DVD-1` fingerprinting, FastAPI CRUD + search, GitHub/Apple/IndieAuth auth, CLI `fingerprint`/`lookup`/`submit`, PostgreSQL + Alembic schema, and initial docs/tests).
 
+[0.4.0]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.1.1...v0.1.2
