@@ -45,6 +45,15 @@ export default function NavBar() {
           <Link href="/stats" className="hover:text-blue-600 transition-colors">
             Stats
           </Link>
+          <a
+            href="https://github.com/The-Artificer-of-Ciphers-LLC/OVID"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="OVID on GitHub"
+            className="hover:text-blue-600 transition-colors"
+          >
+            GitHub
+          </a>
 
           {loading ? (
             <span className="text-neutral-400 text-xs">…</span>
