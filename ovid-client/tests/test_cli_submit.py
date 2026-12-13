@@ -90,7 +90,7 @@ class TestSubmitHappyPath:
         result = runner.invoke(
             main,
             ["submit", "/dev/dvd", "--token", "tok123"],
-            input="The Matrix\n1\n\n1\n1\nN\n",
+            input="The Matrix\n1\n\n\n1\nN\n1\n",
         )
 
         assert result.exit_code == 0, result.output
@@ -127,7 +127,7 @@ class TestSubmitHappyPath:
         result = runner.invoke(
             main,
             ["submit", "/dev/dvd", "--token", "my-secret-token"],
-            input="The Matrix\n1\n\n1\n1\nN\n",
+            input="The Matrix\n1\n\n\n1\nN\n1\n",
         )
 
         assert result.exit_code == 0, result.output
@@ -162,7 +162,7 @@ class TestSubmitManualFallback:
         result = runner.invoke(
             main,
             ["submit", "/dev/dvd", "--token", "tok"],
-            input="The Matrix\n1999\n\n1\n1\nN\n",
+            input="The Matrix\n1999\n\n\n1\nN\n1\n",
         )
 
         assert result.exit_code == 0, result.output
@@ -209,7 +209,7 @@ class TestSubmitErrors:
         result = runner.invoke(
             main,
             ["submit", "/dev/dvd", "--token", "bad"],
-            input="The Matrix\n1\n\n1\n1\nN\n",
+            input="The Matrix\n1\n\n\n1\nN\n1\n",
         )
         assert result.exit_code != 0
         assert "401" in result.output
@@ -238,7 +238,7 @@ class TestSubmitErrors:
         result = runner.invoke(
             main,
             ["submit", "/dev/dvd", "--token", "tok"],
-            input="The Matrix\n1\n\n1\n1\nN\n",
+            input="The Matrix\n1\n\n\n1\nN\n1\n",
         )
         assert result.exit_code != 0
         assert "409" in result.output or "already exists" in result.output.lower()
@@ -271,7 +271,7 @@ class TestPayloadMapping:
         result = runner.invoke(
             main,
             ["submit", "/dev/dvd", "--token", "tok"],
-            input="The Matrix\n1\n\n1\n1\nN\n",
+            input="The Matrix\n1\n\n\n1\nN\n1\n",
         )
         assert result.exit_code == 0, result.output
 
@@ -582,7 +582,7 @@ class TestBdmtPayload:
             result = runner.invoke(
                 main,
                 ["submit", str(tmp_path), "--token", "tok", "--region", "B"],
-                input="The Matrix\n1\n\n1\n1\nN\n",
+                input="The Matrix\n1\n\n\n1\nN\n1\n",
             )
 
         assert result.exit_code == 0, result.output
@@ -623,7 +623,7 @@ class TestDVDSideAndAspectWizard:
         result = runner.invoke(
             main,
             ["submit", "/dev/dvd", "--token", "tok123"],
-            input="The Matrix\n1\n\n1\n1\nN\n",
+            input="The Matrix\n1\n\n\n1\nN\n1\n",
         )
 
         assert result.exit_code == 0, result.output
@@ -662,7 +662,7 @@ class TestDVDSideAndAspectWizard:
         result = runner.invoke(
             main,
             ["submit", "/dev/dvd", "--token", "tok123"],
-            input="The Matrix\n1\n\n1\n1\nN\n",
+            input="The Matrix\n1\n\n\n1\nN\n1\n",
         )
 
         assert result.exit_code == 0, result.output
@@ -694,7 +694,7 @@ class TestDVDSideAndAspectWizard:
         result = runner.invoke(
             main,
             ["submit", "/dev/dvd", "--token", "tok123"],
-            input="The Matrix\n1\n\n1\n1\nN\n",
+            input="The Matrix\n1\n\n\n1\nN\n1\n",
         )
 
         assert result.exit_code == 0, result.output
