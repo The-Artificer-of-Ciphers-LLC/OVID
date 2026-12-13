@@ -81,6 +81,7 @@ from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import selectinload, sessionmaker  # noqa: E402
 
 from app.models import Disc, DiscTitle, GlobalSeq, SyncState  # noqa: E402
+from app.pqc_signing import PqcSigningError, sign_file  # noqa: E402
 from app.sync import build_sync_disc  # noqa: E402
 
 logger = logging.getLogger("ovid.dump_cc0")
@@ -137,6 +138,30 @@ def _write_sidecar(artifact_path: str) -> str:
     with open(sidecar_path, "w", encoding="utf-8") as f:
         f.write(f"{digest}  {os.path.basename(artifact_path)}\n")
     return digest
+
+
+def _maybe_sign_artifact(artifact_path: str) -> str | None:
+    """Optionally sign *artifact_path* with hybrid ML-DSA-87+Ed25519 (ADR-0002).
+
+    Reads ``OVID_SIGNING_MLDSA87_KEY_PATH``, ``OVID_SIGNING_ED25519_KEY_PATH``,
+    and ``OVID_SIGNING_KEY_ID`` (default ``"ovid-snapshot-v1"``).
+    If neither key path is set, returns None. If only one is set, raises
+    ``PqcSigningError`` (never half-sign).
+    """
+    mldsa_key = os.environ.get("OVID_SIGNING_MLDSA87_KEY_PATH", "").strip()
+    ed_key = os.environ.get("OVID_SIGNING_ED25519_KEY_PATH", "").strip()
+    if not mldsa_key and not ed_key:
+        return None
+    if not mldsa_key or not ed_key:
+        raise PqcSigningError(
+            "Both OVID_SIGNING_MLDSA87_KEY_PATH and OVID_SIGNING_ED25519_KEY_PATH "
+            "must be set together (refusing to half-sign)"
+        )
+    key_id = os.environ.get("OVID_SIGNING_KEY_ID", "").strip() or "ovid-snapshot-v1"
+    sig_path = f"{artifact_path}.sig.json"
+    sign_file(artifact_path, mldsa_key, ed_key, key_id=key_id, output_path=sig_path)
+    logger.info("snapshot_signed path=%s key_id=%s", sig_path, key_id)
+    return sig_path
 
 
 def _default_output_path() -> str:
@@ -392,6 +417,7 @@ def dump_discs(
     session = _open_session(database_url)
     try:
         metadata = _write_ndjson(session, output_path, batch_size)
+        _maybe_sign_artifact(output_path)
         _write_snapshot_keys(session, metadata)
 
         logger.info(
@@ -449,9 +475,10 @@ def prune_snapshots(
         for date in sorted(groups, reverse=True)[keep:]:
             for path in groups[date]:
                 excess.append(path)
-                sidecar = path + ".sha256"
-                if os.path.exists(sidecar):
-                    excess.append(sidecar)
+                for ext in (".sha256", ".sig.json"):
+                    sidecar = path + ext
+                    if os.path.exists(sidecar):
+                        excess.append(sidecar)
         return sorted(excess)
 
     to_delete = _excess(_group(_WEEKLY_RE), weekly_keep) + _excess(
@@ -516,6 +543,8 @@ def run_monthly(
         _ping(suffix="/fail")
         return 1
     dump_digest = _write_sidecar(dump_path)
+    _maybe_sign_artifact(ndjson_path)
+    _maybe_sign_artifact(dump_path)
 
     # 3. Six sync_state keys, one commit (NDJSON contract, SYNC-02).
     session = _open_session(database_url)

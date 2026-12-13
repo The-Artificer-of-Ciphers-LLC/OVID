@@ -429,3 +429,73 @@ class TestMonthly:
         assert _read_sync_state(url) == {}
         assert not (root / "latest").exists()
         assert pings == ["/fail"]
+
+
+# ---------------------------------------------------------------------------
+# Hybrid PQC signing integration (ADR-0002)
+# ---------------------------------------------------------------------------
+
+class TestSnapshotSigning:
+    def test_half_configured_key_env_raises(self, tmp_path, monkeypatch):
+        """Setting only one signing key env var must fail loudly (never half-sign)."""
+        url = _seed_db(tmp_path / "canon.db", [{"fingerprint": "dvd-A", "seq_num": 1}])
+        gz_path = tmp_path / "ovid-snapshot-test.ndjson.gz"
+
+        monkeypatch.setenv("OVID_SIGNING_MLDSA87_KEY_PATH", str(tmp_path / "mldsa87.key.pem"))
+        monkeypatch.delenv("OVID_SIGNING_ED25519_KEY_PATH", raising=False)
+
+        with pytest.raises(dump_cc0.PqcSigningError, match="half-sign"):
+            dump_cc0.dump_discs(url, str(gz_path))
+
+    def test_dump_discs_writes_sig_json_sidecar(self, tmp_path, monkeypatch):
+        """When both signing keys are set, dump_discs writes <artifact>.sig.json."""
+        from app.pqc_signing import generate_hybrid_keypair, supports_mldsa87, verify_file_signature
+
+        url = _seed_db(tmp_path / "canon.db", [{"fingerprint": "dvd-A", "seq_num": 1}])
+        gz_path = tmp_path / "ovid-snapshot-test.ndjson.gz"
+
+        if supports_mldsa87():
+            keys = generate_hybrid_keypair(tmp_path / "keys", key_id="snap-test-v1")
+            monkeypatch.setenv("OVID_SIGNING_MLDSA87_KEY_PATH", keys["mldsa87_private_key"])
+            monkeypatch.setenv("OVID_SIGNING_ED25519_KEY_PATH", keys["ed25519_private_key"])
+            monkeypatch.setenv("OVID_SIGNING_KEY_ID", "snap-test-v1")
+
+            dump_cc0.dump_discs(url, str(gz_path))
+
+            sig_path = Path(str(gz_path) + ".sig.json")
+            assert sig_path.is_file()
+            verified = verify_file_signature(gz_path, sig_path, keys["pubkey_bundle"])
+            assert verified["key_id"] == "snap-test-v1"
+        else:
+            monkeypatch.setenv("OVID_SIGNING_MLDSA87_KEY_PATH", "/tmp/mldsa.key")
+            monkeypatch.setenv("OVID_SIGNING_ED25519_KEY_PATH", "/tmp/ed.key")
+            monkeypatch.setenv("OVID_SIGNING_KEY_ID", "snap-test-v1")
+
+            def _fake_sign(file_path, mldsa, ed, key_id="ovid-snapshot-v1", output_path=None):
+                out = Path(output_path or f"{file_path}.sig.json")
+                out.write_text(json.dumps({"version": 1, "key_id": key_id}))
+                return {"version": 1, "key_id": key_id}
+
+            monkeypatch.setattr(dump_cc0, "sign_file", _fake_sign)
+            dump_cc0.dump_discs(url, str(gz_path))
+            assert Path(str(gz_path) + ".sig.json").is_file()
+
+    def test_prune_snapshots_deletes_sig_json_sidecars(self, tmp_path):
+        """Retention pruning deletes .sig.json sidecars alongside expired artifacts."""
+        root = tmp_path / "snapshots"
+        weeklies = [
+            root / "2026" / f"ovid-snapshot-202601{d:02d}.ndjson.gz"
+            for d in range(1, 11)
+        ]
+        for p in weeklies:
+            _touch(p)
+            p.with_name(p.name + ".sig.json").write_text('{"version": 1}\n')
+
+        deleted = dump_cc0.prune_snapshots(str(root), weekly_keep=8, monthly_keep=12)
+        for old in weeklies[:2]:
+            assert str(old) in deleted
+            assert str(old.with_name(old.name + ".sha256")) in deleted
+            assert str(old.with_name(old.name + ".sig.json")) in deleted
+            assert not old.with_name(old.name + ".sig.json").exists()
+        for kept in weeklies[2:]:
+            assert kept.with_name(kept.name + ".sig.json").exists()
