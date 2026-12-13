@@ -4,6 +4,14 @@ All notable changes to OVID are documented in this file.
 
 This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILESTONE.PATCH` during pre-release development. See the [product spec](docs/OVID-product-spec.md) for the versioning scheme.
 
+## [0.4.3] — 2026-12-13
+
+### Added & Changed
+- **TV episode mapping inline UX, alternate-cut detection & layout carry-over (#74, #76, #78):** `c #`/`combine #`/`split #`, `m #`, `x 0 2 4`/`x 3-4`, `#=1-2`, `p same`/`p drop`, `l`/`list`, `u` undo, `r` reset, `?` help, twin-pair alternate-cut detection, Bonus Features Play-All & `±15%` outlier filtering, Disc 1 -> Disc 2+ layout carry-over, `--tv-layout`, and unmapped episode-length title display.
+- **Web UI unmapped titles filter & official OAuth brand buttons (#80, #84):** `Show unmapped titles (N)` toggle in `DiscStructure`, `Duration` column + `All`/`Mapped`/`Unmapped` filter in `EpisodeMapper`, official SVG brand buttons (Apple HIG, Google Identity, GitHub, Mastodon — zero emojis) in NavBar & `/settings`, Mastodon account linking, and Apple first-login `display_name` + graceful unconfigured redirect.
+- **Tier-2 cascading replication & resiliency safeguards (#81, #83):** `effective_head_seq()`, `sync_tombstones` (Alembic `900000000017`) for Tier-2 cascading rejections, `schema_revision`/`min_schema_revision` pre-flight corruption guard, self-sync `node_id` loop guard, upstream sequence-regression freeze, pagination stall guard, PostgreSQL advisory locking, and 10-node 14-scenario live QA lab (`qa/replication/`).
+- **Docs & release pipeline (#82, #85, #86):** Milestone 0.5 (ARM plugin) in `OVID-product-spec.md`, Diátaxis documentation audit, Sign in with Apple setup walkthrough (`docs/apple-signin-setup.md`), and unified `v*` npm publish with skip-existing guard.
+
 ## [0.4.2] — 2026-12-13
 
 ### Added & Changed
