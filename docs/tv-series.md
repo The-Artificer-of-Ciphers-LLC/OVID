@@ -30,6 +30,7 @@ Map individual DVD, Blu-ray, and 4K UHD disc titles to TV series episodes (`SxxE
    - **`#=1-2`** or **`# 1-2`** (also `#=1` / `# 1`, `#=s` / `# s`) — set an explicit episode range on Title `#` inline (or drop it with `s`), refreshing TMDB metadata and re-cascading subsequent titles (e.g. `0=1-2` or `2 1`).
    - **`#`** (or `t #`) — edit Title `#` interactively.
    - **`x #`** (or `d #`) — drop one or more titles (`x 0`, `x 0 2 4`, `x 0,2,4`, or `x 3-4`) and cascade remaining titles down.
+   - **`p same`** / **`p drop`** (aliases: **`pairs same`**, **`pairs drop`**) — when alternate-cut twin pairs are detected, re-run proposals to map each twin pair to the same episode (`p same`) or drop the alternate cuts (`p drop`), and carry that choice forward to subsequent discs.
    - **`u`** / **`r`** — undo the last change (`u`) or reset all mappings to the initial proposals (`r`).
    - **`e`** — full row-by-row edit mode (`s`/`-` to skip/clear a title, `b` to go back, and cascading episode defaults); after editing, `ovid` re-displays the updated table for final confirmation before submitting. If no TMDB credentials are configured, enter `season_number`, `episode_number`, and `episode_name` manually.
    - **`s`** — skip episode mapping.
@@ -58,7 +59,8 @@ You can also enter or adjust `episode_end_number` manually in the wizard or in t
 
 Some TV box sets author every disc with the same structural quirks—for example, including two matching-duration alternate cuts per episode, or pairing a two-part combined title with individual episode titles:
 
-- **Automatic alternate-cut twin detection on Disc 1:** When `ovid scan --wizard` scans Disc 1 and detects pairs of episode-length titles with matching durations and chapter counts, it displays a hint noting the detected alternate-cut pairs and that your mapping pattern can carry over to later discs.
+- **Automatic alternate-cut twin detection on Disc 1:** When `ovid scan --wizard` scans Disc 1 and detects size-2 clusters of episode-length titles with matching durations and chapter counts, it displays a hint noting the detected alternate-cut pairs and suggesting `p same` / `p drop` (or carrying your mapping pattern over to later discs).
+- **Bonus Features "Play All" & unpaired outlier filtering:** Titles whose clips compose multiple shorter bonus featurettes ("Bonus Features Play All") are excluded automatically, and on discs with 2+ detected twin pairs, unpaired duration outliers outside ±15% of the paired median runtime are filtered out so stray featurettes or specials do not shift episode numbers.
 - **One-time Disc 2 carry-over prompt:** From your accepted Disc 1 mappings, `ovid` infers how you handled alternate-cut pairs and combined/long titles. On Disc 2, it prompts once:
 
   ```text
