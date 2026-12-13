@@ -818,3 +818,163 @@ def test_wizard_manual_s_search_preserves_unfiltered_results(monkeypatch) -> Non
     # Manual 's' search showed Season Three even though it was 6/6 and Season 3
     assert "Season Three (6/6 discs linked" in buf.getvalue()
     assert ctx.disc_set_id == "set-s3"
+
+
+# ---------------------------------------------------------------------------
+# Issue #75: SeriesLayoutPrefs, detect_alternate_cut_pairs, suggest_episode_mappings
+# ---------------------------------------------------------------------------
+
+
+def test_series_layout_prefs_and_parse_tv_layout_option() -> None:
+    from ovid.tmdb import SeriesLayoutPrefs, parse_tv_layout_option
+
+    empty = SeriesLayoutPrefs()
+    assert empty.is_empty() is True
+    assert empty.describe() == "default"
+    assert parse_tv_layout_option("").is_empty() is True
+
+    p1 = parse_tv_layout_option("same-episode-alternates, combined-dup")
+    assert p1.alternate_cut_mode == "same_episode"
+    assert p1.combined_cut_mode == "combined_duplicate"
+    assert p1.is_empty() is False
+    assert "alternates: same episode" in p1.describe()
+    assert "combined: duplicate" in p1.describe()
+
+    p2 = parse_tv_layout_option("drop-alternates,drop-combined")
+    assert p2.alternate_cut_mode == "drop_alternate"
+    assert p2.combined_cut_mode == "drop"
+
+    p3 = parse_tv_layout_option("separate-alternates,consume-combined")
+    assert p3.alternate_cut_mode == "separate"
+    assert p3.combined_cut_mode == "consume"
+
+    with pytest.raises(ValueError, match="Unknown --tv-layout token"):
+        parse_tv_layout_option("same-episode-alternates,bogus-mode")
+
+
+def test_detect_alternate_cut_pairs() -> None:
+    from ovid.tmdb import detect_alternate_cut_pairs
+
+    titles = [
+        {"title_index": 0, "duration_secs": 2520.0, "chapter_count": 6},
+        {"title_index": 1, "duration_secs": 2522.5, "chapter_count": 6},
+        {"title_index": 2, "duration_secs": 5040.0, "chapter_count": 12},
+        {"title_index": 3, "duration_secs": 2550.0, "chapter_count": 6},
+        # Non-consecutive same-band pair with matching duration and None chapters on one
+        {"title_index": 4, "duration_secs": 2551.0, "chapter_count": None},
+        # Chapter mismatch should NOT pair
+        {"title_index": 5, "duration_secs": 2600.0, "chapter_count": 6},
+        {"title_index": 6, "duration_secs": 2600.0, "chapter_count": 8},
+    ]
+    assert detect_alternate_cut_pairs(titles) == [(0, 1), (3, 4)]
+
+    # Three identical titles -> each index appears in at most one pair
+    triple = [
+        {"title_index": 0, "duration_secs": 2500.0, "chapter_count": 6},
+        {"title_index": 1, "duration_secs": 2500.0, "chapter_count": 6},
+        {"title_index": 2, "duration_secs": 2500.0, "chapter_count": 6},
+    ]
+    assert detect_alternate_cut_pairs(triple) == [(0, 1)]
+
+
+def test_suggest_episode_mappings_alternate_cut_modes() -> None:
+    from ovid.tmdb import SeriesLayoutPrefs
+
+    titles = [
+        {"title_index": 0, "duration_secs": 2520.0, "chapter_count": 6},
+        {"title_index": 1, "duration_secs": 2521.0, "chapter_count": 6},
+        {"title_index": 2, "duration_secs": 2580.0, "chapter_count": 6},
+        {"title_index": 3, "duration_secs": 2582.0, "chapter_count": 6},
+    ]
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 100 + i}
+        for i in range(1, 5)
+    ]
+
+    # Default / separate: 1, 2, 3, 4
+    default_maps = suggest_episode_mappings(titles, episodes, 1, starting_episode=1)
+    assert [(m["title_index"], m["episode_number"]) for m in default_maps] == [
+        (0, 1), (1, 2), (2, 3), (3, 4)
+    ]
+    sep_maps = suggest_episode_mappings(
+        titles, episodes, 1, starting_episode=1,
+        layout_prefs=SeriesLayoutPrefs(alternate_cut_mode="separate"),
+    )
+    assert [(m["title_index"], m["episode_number"]) for m in sep_maps] == [
+        (0, 1), (1, 2), (2, 3), (3, 4)
+    ]
+
+    # drop_alternate: only 0 -> Ep 1, 2 -> Ep 2
+    drop_maps = suggest_episode_mappings(
+        titles, episodes, 1, starting_episode=1,
+        layout_prefs=SeriesLayoutPrefs(alternate_cut_mode="drop_alternate"),
+    )
+    assert [(m["title_index"], m["episode_number"]) for m in drop_maps] == [
+        (0, 1), (2, 2)
+    ]
+
+    # same_episode: 0 & 1 -> Ep 1, 2 & 3 -> Ep 2
+    same_maps = suggest_episode_mappings(
+        titles, episodes, 1, starting_episode=1,
+        layout_prefs=SeriesLayoutPrefs(alternate_cut_mode="same_episode"),
+    )
+    assert [(m["title_index"], m["episode_number"], m["episode_name"]) for m in same_maps] == [
+        (0, 1, "Ep 1"),
+        (1, 1, "Ep 1"),
+        (2, 2, "Ep 2"),
+        (3, 2, "Ep 2"),
+    ]
+
+
+def test_suggest_episode_mappings_combined_cut_modes() -> None:
+    from ovid.tmdb import SeriesLayoutPrefs
+
+    # Title 0 is a 2x combined cut whose chapters don't match 1+2 (so heuristic doesn't auto-link it)
+    titles = [
+        {"title_index": 0, "duration_secs": 5040.0, "chapter_count": 20},
+        {"title_index": 1, "duration_secs": 2520.0, "chapter_count": 6},
+        {"title_index": 2, "duration_secs": 2520.0, "chapter_count": 6},
+    ]
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 200 + i}
+        for i in range(1, 5)
+    ]
+
+    # Default / consume: Title 0 consumes Ep 1-2, Title 1->3, Title 2->4
+    consume_maps = suggest_episode_mappings(
+        titles, episodes, 1, starting_episode=1,
+        layout_prefs=SeriesLayoutPrefs(combined_cut_mode="consume"),
+    )
+    assert [(m["title_index"], m["episode_number"], m["episode_end_number"]) for m in consume_maps] == [
+        (0, 1, 2), (1, 3, None), (2, 4, None)
+    ]
+
+    # drop: Title 0 skipped, Title 1->1, Title 2->2
+    drop_maps = suggest_episode_mappings(
+        titles, episodes, 1, starting_episode=1,
+        layout_prefs=SeriesLayoutPrefs(combined_cut_mode="drop"),
+    )
+    assert [(m["title_index"], m["episode_number"], m["episode_end_number"]) for m in drop_maps] == [
+        (1, 1, None), (2, 2, None)
+    ]
+
+    # combined_duplicate: Title 0 is non-consuming combined_episode Ep 1-2, Title 1->1, Title 2->2
+    dup_maps = suggest_episode_mappings(
+        titles, episodes, 1, starting_episode=1,
+        layout_prefs=SeriesLayoutPrefs(combined_cut_mode="combined_duplicate"),
+    )
+    assert len(dup_maps) == 3
+    assert dup_maps[0]["title_index"] == 0
+    assert dup_maps[0]["episode_number"] == 1
+    assert dup_maps[0]["episode_end_number"] == 2
+    assert dup_maps[0]["is_composite"] is True
+    assert dup_maps[0]["title_type"] == "combined_episode"
+    assert dup_maps[1]["title_index"] == 1 and dup_maps[1]["episode_number"] == 1
+    assert dup_maps[2]["title_index"] == 2 and dup_maps[2]["episode_number"] == 2
+
+    # combined_duplicate with < 2 episodes remaining does not emit combined_episode
+    one_ep_left = suggest_episode_mappings(
+        titles, episodes, 1, starting_episode=4,
+        layout_prefs=SeriesLayoutPrefs(combined_cut_mode="combined_duplicate"),
+    )
+    assert [(m["title_index"], m["episode_number"]) for m in one_ep_left] == [(1, 4)]

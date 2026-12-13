@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import difflib
 import os
 import re
@@ -342,11 +343,120 @@ def _contains_clip_sequence(haystack: list[str], needle: list[str]) -> int | Non
     return None
 
 
+@dataclass
+class SeriesLayoutPrefs:
+    """Preferred handling of alternate-cut pairs and combined-cut titles across a TV series."""
+
+    alternate_cut_mode: str | None = None  # "same_episode", "drop_alternate", "separate"
+    combined_cut_mode: str | None = None  # "combined_duplicate", "drop", "consume"
+
+    def is_empty(self) -> bool:
+        """Return True when no layout preferences are set."""
+        return self.alternate_cut_mode is None and self.combined_cut_mode is None
+
+    def describe(self) -> str:
+        """Return a concise human-readable description of active preferences."""
+        parts: list[str] = []
+        alt_labels = {
+            "same_episode": "alternates: same episode",
+            "drop_alternate": "alternates: drop",
+            "separate": "alternates: separate",
+        }
+        comb_labels = {
+            "combined_duplicate": "combined: duplicate",
+            "drop": "combined: drop",
+            "consume": "combined: consume",
+        }
+        if self.alternate_cut_mode is not None:
+            parts.append(alt_labels.get(self.alternate_cut_mode, f"alternates: {self.alternate_cut_mode}"))
+        if self.combined_cut_mode is not None:
+            parts.append(comb_labels.get(self.combined_cut_mode, f"combined: {self.combined_cut_mode}"))
+        return ", ".join(parts) if parts else "default"
+
+
+_TV_LAYOUT_ALTERNATE_TOKENS: dict[str, str] = {
+    "drop-alternates": "drop_alternate",
+    "same-episode-alternates": "same_episode",
+    "separate-alternates": "separate",
+}
+
+_TV_LAYOUT_COMBINED_TOKENS: dict[str, str] = {
+    "combined-dup": "combined_duplicate",
+    "drop-combined": "drop",
+    "consume-combined": "consume",
+}
+
+
+def parse_tv_layout_option(raw: str) -> SeriesLayoutPrefs:
+    """Parse a comma-separated ``--tv-layout`` option string into ``SeriesLayoutPrefs``."""
+    prefs = SeriesLayoutPrefs()
+    if not raw or not raw.strip():
+        return prefs
+    for part in raw.split(","):
+        token = part.strip().lower()
+        if not token:
+            continue
+        if token in _TV_LAYOUT_ALTERNATE_TOKENS:
+            prefs.alternate_cut_mode = _TV_LAYOUT_ALTERNATE_TOKENS[token]
+        elif token in _TV_LAYOUT_COMBINED_TOKENS:
+            prefs.combined_cut_mode = _TV_LAYOUT_COMBINED_TOKENS[token]
+        else:
+            valid = sorted([*_TV_LAYOUT_ALTERNATE_TOKENS, *_TV_LAYOUT_COMBINED_TOKENS])
+            raise ValueError(
+                f"Unknown --tv-layout token {token!r}. Valid tokens: {', '.join(valid)}"
+            )
+    return prefs
+
+
+def detect_alternate_cut_pairs(
+    titles: Sequence[Any],
+    *,
+    duration_tolerance_secs: float = 3.0,
+) -> list[tuple[int, int]]:
+    """Pair sorted titles with matching durations (and chapter counts when present).
+
+    Each title index appears in at most one ``(primary_idx, alt_idx)`` pair.
+    """
+    sorted_titles = sorted(titles, key=_title_index)
+    used: set[int] = set()
+    pairs: list[tuple[int, int]] = []
+    n = len(sorted_titles)
+    for i in range(n):
+        t_a = sorted_titles[i]
+        idx_a = _title_index(t_a)
+        if idx_a in used:
+            continue
+        dur_a = _title_duration(t_a)
+        if dur_a is None or dur_a <= 0:
+            continue
+        ch_a = _title_chapters(t_a)
+        for j in range(i + 1, n):
+            t_b = sorted_titles[j]
+            idx_b = _title_index(t_b)
+            if idx_b in used:
+                continue
+            dur_b = _title_duration(t_b)
+            if dur_b is None or dur_b <= 0:
+                continue
+            if abs(dur_a - dur_b) > duration_tolerance_secs:
+                continue
+            ch_b = _title_chapters(t_b)
+            if ch_a is not None and ch_b is not None and ch_a != ch_b:
+                continue
+            used.add(idx_a)
+            used.add(idx_b)
+            pairs.append((idx_a, idx_b))
+            break
+    return pairs
+
+
 def suggest_episode_mappings(
     titles: Sequence[Any],
     episodes: Sequence[dict[str, Any]],
     season_number: int,
     starting_episode: int = 1,
+    *,
+    layout_prefs: SeriesLayoutPrefs | None = None,
 ) -> list[dict[str, Any]]:
     """Suggest duration-assisted episode mappings for playable disc titles."""
     remaining_eps = sorted(
@@ -412,6 +522,17 @@ def suggest_episode_mappings(
             ]
         long_candidates = []
 
+    alt_mode = layout_prefs.alternate_cut_mode if layout_prefs is not None else None
+    comb_mode = layout_prefs.combined_cut_mode if layout_prefs is not None else None
+
+    alt_by_primary: dict[int, int] = {}
+    if alt_mode in ("drop_alternate", "same_episode"):
+        alt_pairs = detect_alternate_cut_pairs(one_x_titles)
+        alt_indices = {alt_idx for _, alt_idx in alt_pairs}
+        if alt_mode == "same_episode":
+            alt_by_primary = dict(alt_pairs)
+        one_x_titles = [t for t in one_x_titles if _title_index(t) not in alt_indices]
+
     # 1. Detect composite titles (Blu-ray clip_names first, then DVD duration+chapter heuristic)
     composite_constituents: dict[int, list[Any]] = {}
 
@@ -473,7 +594,7 @@ def suggest_episode_mappings(
     individual_playable: list[Any] = [
         t for t in one_x_titles if _title_index(t) not in composite_constituents
     ]
-    if typical_secs is not None:
+    if typical_secs is not None and comb_mode not in ("drop", "combined_duplicate"):
         for t in long_candidates:
             t_idx = _title_index(t)
             if t_idx in composite_constituents:
@@ -523,6 +644,12 @@ def suggest_episode_mappings(
         }
         mappings.append(mapping)
         mapped_by_idx[_title_index(title)] = mapping
+        if _title_index(title) in alt_by_primary:
+            alt_idx = alt_by_primary[_title_index(title)]
+            alt_mapping = dict(mapping)
+            alt_mapping["title_index"] = alt_idx
+            mappings.append(alt_mapping)
+            mapped_by_idx[alt_idx] = alt_mapping
 
     # 3. Annotate composite titles WITHOUT advancing ep_idx
     for t_idx, constituents in composite_constituents.items():
@@ -555,6 +682,31 @@ def suggest_episode_mappings(
                 "title_type": title_type,
             }
         )
+
+    if comb_mode == "combined_duplicate" and len(remaining_eps) >= 2:
+        ep1 = remaining_eps[0]
+        ep2 = remaining_eps[1]
+        start_ep = ep1["episode_number"]
+        end_ep = ep2["episode_number"]
+        combined_name = f"{ep1.get('name') or ''} / {ep2.get('name') or ''}".strip(" /")[:200] or None
+        combined_code = format_episode_code(season_number, start_ep, end_ep)
+        for t in long_candidates:
+            t_idx = _title_index(t)
+            if t_idx in composite_constituents or t_idx in mapped_by_idx:
+                continue
+            mappings.append(
+                {
+                    "title_index": t_idx,
+                    "season_number": season_number,
+                    "episode_number": start_ep,
+                    "episode_end_number": end_ep,
+                    "episode_name": combined_name,
+                    "tmdb_episode_id": ep1.get("tmdb_episode_id"),
+                    "episode_code": combined_code,
+                    "is_composite": True,
+                    "title_type": "combined_episode",
+                }
+            )
 
     mappings.sort(key=lambda m: m["title_index"])
     return mappings
