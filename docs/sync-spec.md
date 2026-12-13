@@ -66,7 +66,7 @@ all computed in the same request so a mirror can pair them atomically with
 
 | Field              | Type              | Presence               | Description |
 |--------------------|-------------------|------------------------|-------------|
-| `seq`              | integer           | always                 | Current global sequence number (`0` if the counter row is absent). |
+| `seq`              | integer           | always                 | Effective sequence number: `max(global_seq.current_seq, sync_state.last_seq)` (`0` if absent). Synced mirrors never mint local `GlobalSeq` values, so advertising `sync_state.last_seq` lets Tier-2 mirrors cascade `/diff` pulls from an upstream mirror. |
 | `timestamp`        | string            | always                 | Server wall-clock, ISO-8601 UTC. Used as the staleness reference clock (§6). |
 | `protocol_version` | integer           | always (v1 canonical)  | Wire protocol version; v1 canonicals emit `1`. |
 | `counts`           | object \| absent  | optional (additive)    | Row-count parity reference; a pre-Phase-4 canonical omits it and the mirror MUST skip its parity check (§8). |

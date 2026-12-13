@@ -1,6 +1,6 @@
 # CLI Reference (`ovid-client`)
 
-`ovid-client` (`0.4.1`, Python 3.11+) provides the `ovid` CLI for authenticating, fingerprinting, scanning, looking up, and submitting optical video discs.
+`ovid-client` (`0.4.2`, Python 3.11+) provides the `ovid` CLI for authenticating, fingerprinting, scanning, looking up, and submitting optical video discs.
 
 For installation and OS library prerequisites (`libdvdread`), see [How to install ovid-client](installation.md).
 
@@ -68,7 +68,7 @@ Scans an optical drive, ISO image, or `VIDEO_TS`/`BDMV` folder; looks up the fin
 | `--eject` | `false` | Eject optical disc after a successful scan |
 | `--no-eject` | `false` | Suppress automatic ejection in multi-disc `--wizard` sessions |
 | `--tv-layout` | — | Comma-separated TV disc layout modes (`drop-alternates`, `same-episode-alternates`, `separate-alternates`, `combined-dup`, `drop-combined`, `consume-combined`) |
-| `--region` | — | Blu-ray/DVD region code (`A`, `B`, `C`, or `1`–`8`) |
+| `--region` | — | Blu-ray region code (`A`, `B`, or `C`; selects `bdmt` language variant) |
 | `--dry-run` | `false` | Fingerprint and build payload without submitting |
 | `-j`, `--json` | `false` | Emit machine-readable JSON output |
 | `--api-url` | config/env | Override API base URL |
@@ -129,6 +129,7 @@ Casts or updates your community vote on a `disputed` disc via `POST /v1/disc/{fi
 | `FINGERPRINT` | required | Target `disputed` disc fingerprint |
 | `{approve\|reject\|abstain}` | required | Vote choice (`approve` → `verified`, `reject` → `unverified`, `abstain` = neutral) |
 | `--rationale TEXT` | — | Optional explanation recorded with your vote |
+| `-j`, `--json` | `false` | Emit machine-readable JSON output |
 | `--api-url` | config/env | Override API base URL |
 | `--token` | config/env | Override Bearer JWT |
 

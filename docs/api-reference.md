@@ -163,9 +163,9 @@ Explicitly flag a disc (`verified` or `unverified`) as `disputed` with a reason.
 
 Paginated list of disputed discs (`?limit=50&offset=0`). Returns `DisputedDiscsResponse`.
 
-### `POST /v1/disc/{fingerprint}/resolve` *(Authenticated, role `trusted` | `editor` | `admin`)*
+### `POST /v1/disc/{fingerprint}/resolve` *(Authenticated, role `trusted` | `editor` | `admin`, or submitter `reject`)*
 
-Resolve a `disputed` disc (`action`: `"verify"` → `verified`, or `"reject"` → `unverified`) with optional `reason`. Closes any open community votes in the active `dispute_round`.
+Resolve a `disputed` disc (`action`: `"verify"` → `verified`, or `"reject"` → `unverified`) with optional `reason`. The original submitter (`submitted_by`) may call this endpoint with `action: "reject"` only (to clear their own `bad_import` dispute). Closes any open community votes in the active `dispute_round`.
 
 - **Responses:** `200 OK` | `403 Forbidden` (`forbidden`) | `404 Not Found` | `409 Conflict` (`invalid_state`).
 
@@ -216,7 +216,7 @@ Update `edition_name` (passing `null` clears it), `total_discs`, `add_disc_finge
 
 ### `GET /v1/stats`
 
-Returns privacy-preserving aggregate catalog counts (`movies_count`, `tv_shows_count`, `specials_count`, `total_discs`, `total_sets`, `total_titles`, `total_tracks`, `total_chapters`, `total_edits`), format/status breakdowns (`discs_by_format`, `discs_by_status`), and lookup counters (`total_lookups`, `disc_lookups`, `disc_lookup_hits`, `upc_lookups`). On mirror instances (`OVID_MODE=mirror`), lookup counters are not incremented.
+Returns privacy-preserving aggregate catalog counts (`movies_count`, `tv_shows_count`, `specials_count`, `total_discs`, `total_sets`, `total_titles`, `total_tracks`, `total_chapters`, `total_edits`), format/status breakdowns (`discs_by_format`, `discs_by_status`), and lookup counters (`total_lookups`, `disc_lookups`, `disc_lookup_hits`, `upc_lookups`). When `REDIS_URL` is configured, lookup counter increments are buffered in Redis and flushed to PostgreSQL periodically. On mirror instances (`OVID_MODE=mirror`), lookup counters are not incremented.
 
 ---
 
@@ -224,7 +224,7 @@ Returns privacy-preserving aggregate catalog counts (`movies_count`, `tv_shows_c
 
 ### `GET /v1/search?q=&type=&year=&page=1`
 
-Search releases and their attached disc summaries using multi-token and trigram/fuzzy matching.
+Search releases and their attached disc summaries using multi-token and trigram/fuzzy matching (using a SQL fast path for broad or unfiltered queries).
 
 **Response (`200 OK`, `SearchResponse`):**
 
@@ -284,7 +284,7 @@ All `/v1/auth/*` responses set `Cache-Control: no-store` via `AuthHardeningMiddl
 
 Mirror sync endpoints are normatively specified in [Sync Protocol v1](sync-spec.md):
 
-- `GET /v1/sync/head` — current `protocol_version`, `head_seq`, and `last_updated`.
+- `GET /v1/sync/head` — current `seq`, `timestamp`, `protocol_version`, and `counts`. `seq` uses `effective_head_seq()` (`max(global_seq.current_seq, sync_state.last_seq)`), so a synced Tier-2 mirror advertises its replicated sequence number to downstream mirrors.
 - `GET /v1/sync/diff?since={seq}&limit={n}` — incremental `SyncDiffRecord` stream.
 - `GET /v1/sync/snapshot` — metadata (`url`, `sha256`, `snapshot_seq`, `record_count`, `generated_at`, `size_bytes`) pointing to `https://snapshots.oviddb.org/` (`404` until first snapshot).
 

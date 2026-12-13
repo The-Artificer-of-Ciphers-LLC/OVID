@@ -24,7 +24,7 @@ ovid scan --batch ~/isos    # batch mode: recursively scan an ISO directory
 - **Hybrid DVD-Audio discs:** Discs with both a non-empty `AUDIO_TS/` and a `VIDEO_TS/` compatibility zone are auto-detected by `ovid` and default to `content_type = "special"` with `edition_name = "DVD-Audio"`. Pure `AUDIO_TS`-only discs without `VIDEO_TS/` are outside OVID's scope (use MusicBrainz/Discogs).
 - **macOS drive tips:** Pass `--drive /dev/diskN --wait` to wait for insertion on a specific drive. If macOS blocks drive access with `EPERM`, see [How to install ovid-client](installation.md).
 
-See [CLI Reference (`ovid-client`)](cli-reference.md) for all flags (`--drive`, `--wait`, `--eject`, `--region`, `--dry-run`, `--json`) and `ovid eject`.
+See [CLI Reference (`ovid-client`)](cli-reference.md) for all flags (`--drive`, `--wait`, `--eject`, `--no-eject`, `--tv-layout`, `--region`, `--dry-run`, `--json`) and `ovid eject`, or [How to map TV series episodes](tv-series.md) for TV box sets.
 
 ## Option 2: Submit via the Web UI (`/submit`)
 
