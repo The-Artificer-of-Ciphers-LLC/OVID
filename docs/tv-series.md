@@ -22,7 +22,7 @@ Map individual DVD, Blu-ray, and 4K UHD disc titles to TV series episodes (`SxxE
 3. Select the TV series from the TMDB `/search/multi` results (or enter `tv:<tmdb_id>` / a TMDB TV URL directly), and confirm or override the **Content type** (`movie` / `tv_series` / `special`) if needed.
 4. Enter the **Season** up front (pre-filled from the disc volume label when detected, e.g. `S5 D1`; or enter `complete` / leave blank). **Edition name** defaults to `Season N` (or `Season N (<variant>)` if you enter a release variant like `Remastered`), and **Total discs** / **Disc number** (pre-filled from the volume label when no existing set overrides it) filter out full sets and conflicting seasons automatically.
 5. Confirm the pre-filled **Season number** (use `0` for Specials, or `s`/`skip` to skip episode mapping) and **Starting episode number** (defaults to `1`, or the next unmapped episode across prior discs in the set).
-6. `ovid` fetches the season's episodes from TMDB and proposes duration- and structure-matched `SxxEyy` mappings for playable titles (filtering out short menus, bonus documentaries, and Play-All composites).
+6. `ovid` fetches the season's episodes from TMDB and proposes duration- and structure-matched `SxxEyy` mappings for playable titles (filtering out short menus, bonus documentaries, and Play-All composites). Any remaining episode-length unmapped titles on the disc appear in the table as `(unmapped)` so you can see their Title numbers without guessing, and any shorter unmapped bonus/menu titles are summarized below the table.
 7. **Accept, combine/split, edit, or skip** the proposed mappings (`[a/c/m/e/s/u/#]`):
    - **`a`** (default) — accept the current mappings and continue.
    - **`c #`** (aliases: **`combine #`**, **`split #`**, **`toggle #`**; or bare `c` to be prompted) — toggle a single Title `#` between 1-episode (`SxxEyy`) and 2-episode (`SxxEyy-Ezz`), automatically shifting subsequent titles and refreshing TMDB episode names (e.g. `c 0`).
@@ -33,6 +33,7 @@ Map individual DVD, Blu-ray, and 4K UHD disc titles to TV series episodes (`SxxE
    - **`p same`** / **`p drop`** (aliases: **`pairs same`**, **`pairs drop`**) — when alternate-cut twin pairs are detected, re-run proposals to map each twin pair to the same episode (`p same`) or drop the alternate cuts (`p drop`), and carry that choice forward to subsequent discs.
    - **`u`** / **`r`** — undo the last change (`u`) or reset all mappings to the initial proposals (`r`).
    - **`e`** — full row-by-row edit mode (`s`/`-` to skip/clear a title, `b` to go back, and cascading episode defaults); after editing, `ovid` re-displays the updated table for final confirmation before submitting. If no TMDB credentials are configured, enter `season_number`, `episode_number`, and `episode_name` manually.
+   - **`l`** (alias: **`list`**) — re-render the table showing **all** disc titles (including shorter unmapped bonus/menu titles) as `(unmapped)` rows without changing your current mappings.
    - **`s`** — skip episode mapping.
    - **`?`** — show inline command examples.
 
