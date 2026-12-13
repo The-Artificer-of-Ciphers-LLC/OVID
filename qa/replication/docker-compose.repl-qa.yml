@@ -18,6 +18,8 @@ x-db-common: &db-common
 x-api-env: &api-env
   OVID_ENV: development
   OVID_SECRET_KEY: qa-secret-key-at-least-48-bytes-long-for-repl-qa-001
+  OVID_UNAUTH_LIMIT: "10000/minute"
+  OVID_AUTH_LIMIT: "10000/minute"
 
 x-api-common: &api-common
   image: ovid-repl-qa-api:local

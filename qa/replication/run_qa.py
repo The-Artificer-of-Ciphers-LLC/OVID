@@ -552,6 +552,9 @@ def scenario_1_boot_and_schema(ctx: QaContext) -> str:
     _, ctx.tokens["primary_contrib"] = seed_user(
         ctx, "primary", "qa-contrib-primary", "qa-contrib-primary@ovid.local", "contributor"
     )
+    _, ctx.tokens["primary_chaos_contrib"] = seed_user(
+        ctx, "primary", "qa-chaos-primary", "qa-chaos-primary@ovid.local", "contributor"
+    )
     for fed in ("fed-1", "fed-2", "fed-3"):
         _, ctx.tokens[f"{fed}_sync"] = seed_user(
             ctx, "primary", f"qa-sync-{fed}", f"qa-sync-{fed}@ovid.local", "contributor"
@@ -1011,7 +1014,7 @@ def _print_and_assert_parity_matrix(ctx: QaContext) -> dict[str, int]:
 def scenario_9_soak_and_mutation_chaos(ctx: QaContext) -> str:
     """3-iteration soak: submit across primary+fed-1..3, mutate primary disc, sync twice, assert 10/10."""
     write_targets = [
-        ("primary", ctx.tokens["primary_contrib"]),
+        ("primary", ctx.tokens["primary_chaos_contrib"]),
         ("fed-1", ctx.tokens["fed-1_contrib"]),
         ("fed-2", ctx.tokens["fed-2_contrib"]),
         ("fed-3", ctx.tokens["fed-3_contrib"]),
@@ -1091,7 +1094,7 @@ def scenario_10_schema_skew_guard(ctx: QaContext) -> str:
             disc_side=1,
             aspect_ratio="16:9",
         )
-        submit_disc(ctx.http, primary, ctx.tokens["primary_contrib"], payload)
+        submit_disc(ctx.http, primary, ctx.tokens["primary_chaos_contrib"], payload)
 
         res = run_sync_allow_fail(mirror5, ["--once"])
         combined = f"{res.stdout}\n{res.stderr}"
@@ -1167,7 +1170,7 @@ def scenario_11_upstream_seq_regression_freeze(ctx: QaContext) -> str:
     submit_disc(
         ctx.http,
         primary,
-        ctx.tokens["primary_contrib"],
+        ctx.tokens["primary_chaos_contrib"],
         make_movie_payload(fp, f"QA Seq Reg {ctx.chaos_iter}", 2024, 930000 + ctx.chaos_iter, chapters=2),
     )
 
@@ -1238,7 +1241,7 @@ def scenario_12_parity_drift_freeze(ctx: QaContext) -> str:
     submit_disc(
         ctx.http,
         primary,
-        ctx.tokens["primary_contrib"],
+        ctx.tokens["primary_chaos_contrib"],
         make_movie_payload(fp, f"QA Drift {ctx.chaos_iter}", 2024, 940000 + ctx.chaos_iter, chapters=2),
     )
 
@@ -1276,7 +1279,7 @@ def scenario_13_concurrent_lock_contention(ctx: QaContext) -> str:
         submit_disc(
             ctx.http,
             primary,
-            ctx.tokens["primary_contrib"],
+            ctx.tokens["primary_chaos_contrib"],
             make_movie_payload(
                 fp,
                 f"QA Lock Burst {ctx.chaos_iter}-{i}",
