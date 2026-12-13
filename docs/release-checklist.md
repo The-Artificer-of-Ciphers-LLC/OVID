@@ -37,7 +37,6 @@ Run this checklist before tagging any public OVID or `ovid-client` release.
 
 ## 5. Publication
 
-- [ ] Tag and push `ovid-client-v<version>` **first** → wait for all release jobs (`Test suite`, `Publish to PyPI`, 3 `CLI binary` jobs, `GitHub Release (ovid-client)`) to succeed before tagging `v<version>`
-- [ ] Tag and push `ovid-client-js-v<version>` → wait for `Test suite`, `Publish to npm` (`@oviddb/client` with `--provenance`), and `GitHub Release (ovid-client-js)` to succeed, and verify `npm view @oviddb/client version`
+- [ ] Tag and push `v<version>` → wait for all release jobs (`Test suite`, `Publish to PyPI` via the `pypi` GitHub Environment, `Docker image`, `Docker web image`, 3 `CLI binary` jobs, and `GitHub Release`) to succeed; verify `ovid-client` on PyPI and `ovid-api` / `ovid-web` multi-arch (`linux/amd64`, `linux/arm64`) manifests in GHCR *(use `ovid-client-v<version>` only for standalone client-only hotfixes)*
+- [ ] If `@oviddb/client` changed, tag and push `ovid-client-js-v<version>` → wait for `Test suite`, `Publish to npm` (`@oviddb/client` with `--provenance`), and `GitHub Release (ovid-client-js)` to succeed, and verify `npm view @oviddb/client version`
 - [ ] Verify `GET https://api.oviddb.org/v1/sync/snapshot` and `curl -fsSI https://snapshots.oviddb.org/latest` (`200` + `Range` `206`), and `docker compose --profile mirror up`
-- [ ] Tag and push `v<version>` → verify `ovid-api` and `ovid-web` multi-arch (`linux/amd64`, `linux/arm64`) manifests in GHCR, 3 CLI binaries, and GitHub Release

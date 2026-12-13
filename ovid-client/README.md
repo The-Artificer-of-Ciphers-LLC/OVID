@@ -2,12 +2,14 @@
 
 **OVID disc fingerprinting client** — generates stable, deterministic identifiers for DVD, Blu-ray, and 4K UHD discs.
 
-Part of the [OVID (Open Video Disc Identification Database)](https://github.com/The-Artificer-of-Ciphers-LLC/OVID) project.
+Part of [OVID (Open Video Disc Identification Database)](https://oviddb.org) ([GitHub](https://github.com/The-Artificer-of-Ciphers-LLC/OVID)).
 
 ## Installation
 
 ```bash
 pip install ovid-client
+# or isolated CLI install via pipx:
+pipx install ovid-client
 ```
 
 Requires Python 3.11+.
@@ -17,38 +19,35 @@ Requires Python 3.11+.
 ### Fingerprint a disc
 
 ```bash
-# DVD (VIDEO_TS folder or ISO)
+# DVD (VIDEO_TS folder, ISO, or optical drive)
 ovid fingerprint /path/to/VIDEO_TS
 
-# Blu-ray / UHD (BDMV folder)
+# Blu-ray / 4K UHD (BDMV folder or optical drive)
 ovid fingerprint /path/to/BDMV
 
 # JSON output
 ovid fingerprint /path/to/VIDEO_TS --json
 ```
 
-### Authenticate & Scan
+### Authenticate, Scan & Submit
 
 ```bash
 ovid login
-ovid scan /dev/sr0
-ovid scan --wizard /path/to/disc
-ovid scan --batch /path/to/isos
+ovid scan --wizard --wait          # interactive scan & TMDB/TV episode mapping
+ovid scan /dev/sr0                 # look up a disc in the OVID database
+ovid scan --batch /path/to/isos    # batch-scan ISOs or folders
+ovid eject                         # eject the optical drive
 ```
 
-### Look up a disc in the OVID database
+### Look up, Submit & Vote
 
 ```bash
-ovid lookup <fingerprint>
-```
-
-### Submit a disc
-
-```bash
+ovid lookup dvdread1-a55f0dad707e0293e7d2493f2093838f
 ovid submit /path/to/VIDEO_TS
+ovid vote <edit-id> approve
 ```
 
-The `submit` command runs an interactive wizard: fingerprint → TMDB search → pick release → edition/disc number → submit.
+The `scan --wizard` and `submit` commands run an interactive wizard: fingerprint → TMDB search → pick release → edition/multi-disc set → TV episode mapping (when applicable) → submit.
 
 ## Python API
 
@@ -56,7 +55,7 @@ The `submit` command runs an interactive wizard: fingerprint → TMDB search →
 from ovid.disc import Disc
 
 disc = Disc.from_path("/path/to/VIDEO_TS")
-print(disc.fingerprint)   # e.g. "ovid-dvd1-a1b2c3d4..."
+print(disc.fingerprint)   # e.g. "dvdread1-a55f0dad707e0293e7d2493f2093838f" or "bd2-..."
 print(disc.disc_type)     # "dvd" or "bluray"
 print(len(disc.titles))   # number of titles on the disc
 ```
@@ -65,16 +64,16 @@ print(len(disc.titles))   # number of titles on the disc
 from ovid.client import OVIDClient
 
 client = OVIDClient(base_url="https://api.oviddb.org")
-result = client.lookup("ovid-dvd1-a1b2c3d4...")
+result = client.lookup("dvdread1-a55f0dad707e0293e7d2493f2093838f")
 ```
 
 ## Supported Formats
 
 | Format | Algorithm | Status |
 |--------|-----------|--------|
-| DVD    | OVID-DVD-1 (IFO structural hash) | ✅ Stable |
-| Blu-ray | OVID-BD-1 (MPLS structural hash) | ✅ Stable |
-| 4K UHD | OVID-BD-1 (same as Blu-ray) | ✅ Stable |
+| DVD | `dvdread1-*` (`libdvdread` CRC64 primary + `dvd1-*` IFO structural alias) | ✅ Stable |
+| Blu-ray | `bd2-*` (`BD2` MPLS/AACS structural hash) | ✅ Stable |
+| 4K UHD | `bd2-*` (same as Blu-ray) | ✅ Stable |
 
 ## License
 
