@@ -36,7 +36,7 @@ Map individual DVD, Blu-ray, and 4K UHD disc titles to TV series episodes (`SxxE
    - **`?`** — show inline command examples.
 
    For example, if Title `0` is a two-part premiere proposed as `S01E01`: enter `c 0` (or `0=1-2`) to combine it into `S01E01-E02` and shift Title `1` to `S01E03`, or `u` to undo if you change your mind, then `a` to accept.
-8. For multi-disc TV sets (`Total discs > 1`), `ovid` automatically searches for an open matching set, shows imported disc slots, carries forward the season and next starting episode across discs, and ejects after every disc (including the final disc; pass `--no-eject` to keep the tray closed).
+8. For multi-disc TV sets (`Total discs > 1`), `ovid` automatically searches for an open matching set, shows imported disc slots, carries forward the season, next starting episode, and (after a one-time Disc 2 confirmation) your Disc 1 layout pattern across discs, and ejects after every disc (including the final disc; pass `--no-eject` to keep the tray closed).
 
 See [CLI Reference (`ovid-client`)](cli-reference.md) for all `ovid scan` flags.
 
@@ -51,6 +51,29 @@ When a single disc title contains a standalone two-part episode (roughly 1.65–
 - **Play-All / composite titles:** When a disc includes both individual episode titles and a Play-All or combined title covering those same episodes, `ovid` maps the individual episodes sequentially without shifting their episode numbers and labels the composite title (`[play_all]` or `[combined]`). ARM omits redundant composite duplicates when all constituent episodes are already present.
 
 You can also enter or adjust `episode_end_number` manually in the wizard or in the Web UI Episode Mapper.
+
+---
+
+## Multi-disc layout detection & `--tv-layout`
+
+Some TV box sets author every disc with the same structural quirks—for example, including two matching-duration alternate cuts per episode, or pairing a two-part combined title with individual episode titles:
+
+- **Automatic alternate-cut twin detection on Disc 1:** When `ovid scan --wizard` scans Disc 1 and detects pairs of episode-length titles with matching durations and chapter counts, it displays a hint noting the detected alternate-cut pairs and that your mapping pattern can carry over to later discs.
+- **One-time Disc 2 carry-over prompt:** From your accepted Disc 1 mappings, `ovid` infers how you handled alternate-cut pairs and combined/long titles. On Disc 2, it prompts once:
+
+  ```text
+  Apply Disc 1 layout pattern (...)? [Y/n]
+  ```
+
+  - Answering **`Y`** (default) applies that layout pattern automatically across **Disc 2..N** without re-prompting.
+  - Answering **`n`** clears the carried-over pattern for the rest of the session so Disc 3+ will not ask again.
+- **Pre-selecting a pattern with `--tv-layout`:** Pass `--tv-layout` to `ovid scan --wizard` with one or more comma-separated modes to apply a layout pattern immediately from Disc 1:
+  - Alternate cuts: `drop-alternates` (skip the second title in each pair), `same-episode-alternates` (map both titles to the same episode without consuming the next), or `separate-alternates` (map as separate episodes).
+  - Combined / long titles: `combined-dup` (keep as a non-consuming combined duplicate), `drop-combined` (skip unmatched combined titles), or `consume-combined` (consume a 2-episode range).
+
+  ```bash
+  ovid scan --wizard --tv-layout drop-alternates,combined-dup /dev/sr0
+  ```
 
 ---
 
