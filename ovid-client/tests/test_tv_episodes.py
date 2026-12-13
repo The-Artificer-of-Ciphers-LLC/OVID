@@ -680,14 +680,18 @@ def test_wizard_tng_season_five_skips_full_season_three_and_carries_season_from_
     }
     mock_client.submit.return_value = {"status": "created"}
 
-    monkeypatch.setattr(
-        "ovid.cli._tmdb_search_flow",
-        lambda con, fn: {
+    def fake_search_flow(con, fn, *, default_query=None):
+        assert default_query == "Star Trek Tng"
+        return {
             "id": 655,
             "title": "Star Trek: The Next Generation",
             "year": "1987",
             "media_type": "tv",
-        },
+        }
+
+    monkeypatch.setattr(
+        "ovid.cli._tmdb_search_flow",
+        fake_search_flow,
     )
     monkeypatch.setattr("ovid.tmdb.get_tv", lambda tid: {"imdb_id": "tt0092455"})
     monkeypatch.setattr(
@@ -785,9 +789,18 @@ def test_wizard_manual_s_search_preserves_unfiltered_results(monkeypatch) -> Non
     ]
     mock_client.submit.return_value = {"status": "created"}
 
+    def fake_search_flow(con, fn, *, default_query=None):
+        assert default_query == "Star Trek Tng"
+        return {
+            "id": 655,
+            "title": "Star Trek: The Next Generation",
+            "year": "1987",
+            "media_type": "tv",
+        }
+
     monkeypatch.setattr(
         "ovid.cli._tmdb_search_flow",
-        lambda con, fn: {"id": 655, "title": "Star Trek: The Next Generation", "year": "1987", "media_type": "tv"},
+        fake_search_flow,
     )
     monkeypatch.setattr("ovid.tmdb.get_tv", lambda tid: {"imdb_id": "tt0092455"})
     monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, season: [])

@@ -71,3 +71,9 @@ class DriveReader(DiscReader):
 
     def close(self) -> None:
         self._delegate.close()
+
+    def has_audio_ts(self) -> bool:
+        return self._delegate.has_audio_ts()
+
+    def volume_label(self) -> str | None:
+        return self._delegate.volume_label()

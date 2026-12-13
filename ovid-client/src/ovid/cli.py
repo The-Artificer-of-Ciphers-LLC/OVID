@@ -425,6 +425,8 @@ def _disc_identity_set(disc: Any) -> DiscIdentitySet | None:
 def _tmdb_search_flow(
     console: "rich.console.Console",  # noqa: F821
     search_fn,
+    *,
+    default_query: str | None = None,
 ) -> dict | None:
     """Run the TMDB search → pick loop.
 
@@ -446,8 +448,16 @@ def _tmdb_search_flow(
         )
         return None
 
+    first_attempt = True
     while True:
-        query = Prompt.ask("\nSearch TMDB for title (or movie:ID / tv:ID / URL)")
+        if first_attempt and default_query:
+            query = Prompt.ask(
+                "\nSearch TMDB for title (or movie:ID / tv:ID / URL)",
+                default=default_query,
+            )
+        else:
+            query = Prompt.ask("\nSearch TMDB for title (or movie:ID / tv:ID / URL)")
+        first_attempt = False
         try:
             results = search_fn(query)
         except TMDBAuthError as exc:

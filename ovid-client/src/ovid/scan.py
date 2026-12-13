@@ -371,6 +371,204 @@ def extract_volume_label_hints(volume_label: str | None) -> tuple[int | None, in
     return season, disc_num
 
 
+_GENERIC_VOLUME_LABELS = frozenset({
+    "DVD",
+    "DVD VIDEO",
+    "DVDVIDEO",
+    "DVD ROM",
+    "DVDROM",
+    "VIDEO TS",
+    "AUDIO TS",
+    "BDMV",
+    "CDROM",
+    "CD ROM",
+    "DISC",
+    "DISK",
+    "NEW",
+    "UNTITLED",
+    "VOLUME",
+    "MY DVD",
+    "MY DISC",
+    "LOGICAL VOLUME ID",
+    "UDF VOLUME",
+    "DVD VR",
+    "VR MOVIE",
+    "MOVIE",
+    "VIDEO",
+    "DATA",
+    "UNKNOWN",
+    "SONYDADC",
+    "NONE",
+})
+
+_STRIP_ANYWHERE_RE = re.compile(
+    rf"\b(?:"
+    rf"S0*\d{{1,2}}D0*\d{{1,2}}"
+    rf"|(?:SEASON|SERIES)\s+(?:0*\d{{1,2}}|(?:{_SEASON_WORDS_PATTERN}))"
+    rf"|(?:DISC|DISK)\s*0*\d{{1,2}}"
+    rf"|SIDE\s*[AB12]"
+    rf")\b",
+    re.IGNORECASE,
+)
+
+_TRAILING_NOISE_RE = re.compile(
+    r"(?:\s+|\b)(?:"
+    r"FULL\s+SCREEN|SPECIAL\s+EDITION|COLLECTOR(?:'?S)?\s+EDITION"
+    r"|DIRECTOR(?:'?S)?\s+CUT|EXTENDED\s+(?:EDITION|CUT)"
+    r"|DVD\s+VIDEO|BLU\s+RAY|BONUS\s+(?:DISC|FEATURES)"
+    r"|S0*\d{1,2}|D0*\d{1,2}|VOL(?:UME)?\s*0*\d{1,2}"
+    r"|WS|FS|WIDESCREEN|FULLSCREEN|LBX|ANAMORPHIC|LETTERBOX"
+    r"|16X9|4X3|NTSC|PAL|R[1-6]|DVD|DVDVIDEO|DVDROM|BLURAY|UHD|4K"
+    r"|SE|CE|UNRATED|THEATRICAL|REMASTERED|BONUS|EXTRAS"
+    r")\s*$",
+    re.IGNORECASE,
+)
+
+
+def _humanize_volume_title(text: str) -> str:
+    """Format a cleaned volume label for use as a TMDB search query."""
+    if any(c.islower() for c in text) and any(c.isupper() for c in text):
+        return text
+    words = []
+    for w in text.split():
+        if re.fullmatch(r"\d+[A-Za-z]", w):
+            words.append(w.upper())
+        else:
+            words.append(w[0].upper() + w[1:].lower())
+    return " ".join(words)
+
+
+def extract_volume_title_hint(volume_label: str | None) -> str | None:
+    """Extract a human-readable title search hint from a disc volume label."""
+    if not volume_label or not isinstance(volume_label, str):
+        return None
+
+    text = re.sub(r"[_\-\.]+", " ", volume_label).strip()
+    if not text:
+        return None
+
+    text = _STRIP_ANYWHERE_RE.sub(" ", text).strip()
+
+    while text:
+        updated = _TRAILING_NOISE_RE.sub("", text).strip()
+        if updated == text:
+            break
+        text = updated
+
+    cleaned = " ".join(text.split()).strip()
+    if not cleaned or len(cleaned) < 2:
+        return None
+    if cleaned.upper() in _GENERIC_VOLUME_LABELS:
+        return None
+    if re.fullmatch(r"\d{5,}", cleaned):
+        return None
+    if re.fullmatch(r"(?=.*\d)[0-9A-Fa-f]{8,}", cleaned):
+        return None
+    if not re.search(r"[A-Za-z0-9]", cleaned):
+        return None
+
+    return _humanize_volume_title(cleaned)
+
+
+_GENERIC_VOLUME_LABELS = frozenset({
+    "DVD",
+    "DVD VIDEO",
+    "DVDVIDEO",
+    "DVD ROM",
+    "DVDROM",
+    "VIDEO TS",
+    "AUDIO TS",
+    "BDMV",
+    "CDROM",
+    "CD ROM",
+    "DISC",
+    "DISK",
+    "NEW",
+    "UNTITLED",
+    "VOLUME",
+    "MY DVD",
+    "MY DISC",
+    "LOGICAL VOLUME ID",
+    "UDF VOLUME",
+    "DVD VR",
+    "VR MOVIE",
+    "MOVIE",
+    "VIDEO",
+    "DATA",
+    "UNKNOWN",
+    "SONYDADC",
+    "NONE",
+})
+
+_STRIP_ANYWHERE_RE = re.compile(
+    rf"\b(?:"
+    rf"S0*\d{{1,2}}D0*\d{{1,2}}"
+    rf"|(?:SEASON|SERIES)\s+(?:0*\d{{1,2}}|(?:{_SEASON_WORDS_PATTERN}))"
+    rf"|(?:DISC|DISK)\s*0*\d{{1,2}}"
+    rf"|SIDE\s*[AB12]"
+    rf")\b",
+    re.IGNORECASE,
+)
+
+_TRAILING_NOISE_RE = re.compile(
+    r"(?:\s+|\b)(?:"
+    r"FULL\s+SCREEN|SPECIAL\s+EDITION|COLLECTOR(?:'?S)?\s+EDITION"
+    r"|DIRECTOR(?:'?S)?\s+CUT|EXTENDED\s+(?:EDITION|CUT)"
+    r"|DVD\s+VIDEO|BLU\s+RAY|BONUS\s+(?:DISC|FEATURES)"
+    r"|S0*\d{1,2}|D0*\d{1,2}|VOL(?:UME)?\s*0*\d{1,2}"
+    r"|WS|FS|WIDESCREEN|FULLSCREEN|LBX|ANAMORPHIC|LETTERBOX"
+    r"|16X9|4X3|NTSC|PAL|R[1-6]|DVD|DVDVIDEO|DVDROM|BLURAY|UHD|4K"
+    r"|SE|CE|UNRATED|THEATRICAL|REMASTERED|BONUS|EXTRAS"
+    r")\s*$",
+    re.IGNORECASE,
+)
+
+
+def _humanize_volume_title(text: str) -> str:
+    """Format a cleaned volume label for use as a TMDB search query."""
+    if any(c.islower() for c in text) and any(c.isupper() for c in text):
+        return text
+    words = []
+    for w in text.split():
+        if re.fullmatch(r"\d+[A-Za-z]", w):
+            words.append(w.upper())
+        else:
+            words.append(w[0].upper() + w[1:].lower())
+    return " ".join(words)
+
+
+def extract_volume_title_hint(volume_label: str | None) -> str | None:
+    """Extract a human-readable title search hint from a disc volume label."""
+    if not volume_label or not isinstance(volume_label, str):
+        return None
+
+    text = re.sub(r"[_\-\.]+", " ", volume_label).strip()
+    if not text:
+        return None
+
+    text = _STRIP_ANYWHERE_RE.sub(" ", text).strip()
+
+    while text:
+        updated = _TRAILING_NOISE_RE.sub("", text).strip()
+        if updated == text:
+            break
+        text = updated
+
+    cleaned = " ".join(text.split()).strip()
+    if not cleaned or len(cleaned) < 2:
+        return None
+    if cleaned.upper() in _GENERIC_VOLUME_LABELS:
+        return None
+    if re.fullmatch(r"\d{5,}", cleaned):
+        return None
+    if re.fullmatch(r"(?=.*\d)[0-9A-Fa-f]{8,}", cleaned):
+        return None
+    if not re.search(r"[A-Za-z0-9]", cleaned):
+        return None
+
+    return _humanize_volume_title(cleaned)
+
+
 def filter_matching_sets(
     sets: list[dict[str, Any]],
     *,
@@ -1346,6 +1544,12 @@ def _run_wizard_with_context(
     disc_side: int | None = None
     aspect_ratio: str | None = None
     is_dvd_audio_hybrid = not is_bd and getattr(disc, "has_audio_ts", False) is True
+    raw_vol_label = getattr(disc, "volume_label", None)
+    volume_label = (
+        raw_vol_label.strip()
+        if isinstance(raw_vol_label, str) and raw_vol_label.strip()
+        else None
+    )
     con.print(f"\n[bold]Disc fingerprint:[/bold] {disc.fingerprint}")
     if is_bd:
         fmt_label = "UHD" if disc.format_type == "uhd" else "Blu-ray"
@@ -1358,6 +1562,8 @@ def _run_wizard_with_context(
             summary += f"  ·  {hint}"
         if is_dvd_audio_hybrid:
             summary += "  ·  DVD-Audio hybrid"
+        if volume_label:
+            summary += f"  ·  Volume: {volume_label}"
         con.print(summary)
 
     tmdb_id: int | None = None
@@ -1365,8 +1571,13 @@ def _run_wizard_with_context(
     title = ""
     year = ""
 
+    search_hint = None if is_bd else extract_volume_title_hint(volume_label)
     selected_media_type = "movie"
-    results = _tmdb_search_flow(con, search_movies)
+    results = (
+        _tmdb_search_flow(con, search_movies, default_query=search_hint)
+        if search_hint
+        else _tmdb_search_flow(con, search_movies)
+    )
     if results is not None:
         tmdb_id = results["id"]
         title = results["title"]
@@ -1379,7 +1590,11 @@ def _run_wizard_with_context(
         except requests.RequestException as exc:
             con.print(f"[yellow]Could not fetch TMDB details ({exc}); continuing without IMDb ID.[/yellow]")
     else:
-        title = Prompt.ask("\nMovie title")
+        title = (
+            Prompt.ask("\nMovie title", default=search_hint)
+            if search_hint
+            else Prompt.ask("\nMovie title")
+        )
         year = Prompt.ask("Release year")
 
     vol_season, vol_disc = extract_volume_label_hints(getattr(disc, "volume_label", None))
