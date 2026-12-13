@@ -111,6 +111,36 @@ class ISOReader(DiscReader):
             return False
         return False
 
+    _GENERIC_ISO_LABELS = frozenset({
+        "CDROM",
+        "DVD",
+        "DVD_VIDEO",
+        "DVDVIDEO",
+        "DVD_ROM",
+        "DVDROM",
+        "VIDEO_TS",
+        "AUDIO_TS",
+        "BDMV",
+        "NEW",
+        "UNTITLED",
+        "LOGICAL_VOLUME_ID",
+    })
+
+    def volume_label(self) -> str | None:
+        """Return the ISO 9660 PVD volume identifier, or None if unset/generic."""
+        raw = getattr(getattr(self._iso, "pvd", None), "volume_identifier", None)
+        if isinstance(raw, bytes):
+            decoded = raw.decode("latin-1", errors="replace")
+        elif isinstance(raw, str):
+            decoded = raw
+        else:
+            return None
+
+        label = decoded.strip("\x00 ").strip()
+        if not label or label.upper() in self._GENERIC_ISO_LABELS:
+            return None
+        return label[:100]
+
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------

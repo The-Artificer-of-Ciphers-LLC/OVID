@@ -29,6 +29,10 @@ class DiscReader(abc.ABC):
         """Return True if a non-empty AUDIO_TS directory is present (DVD-Audio hybrid)."""
         return False
 
+    def volume_label(self) -> str | None:
+        """Return the disc volume label if available, otherwise None."""
+        return None
+
     # -- context manager support --
 
     def __enter__(self) -> "DiscReader":
