@@ -66,7 +66,7 @@ Scans an optical drive, ISO image, or `VIDEO_TS`/`BDMV` folder; looks up the fin
 | `--wait` | `false` | Wait for a disc to be inserted into the optical drive |
 | `--drive` | auto | Explicit optical drive device path |
 | `--eject` | `false` | Eject optical disc after a successful scan |
-| `--no-eject` | `false` | Suppress automatic ejection in multi-disc `--wizard` sessions |
+| `--no-eject` | `false` | Suppress automatic ejection in `--wizard` sessions |
 | `--tv-layout` | — | Comma-separated TV disc layout modes (`drop-alternates`, `same-episode-alternates`, `separate-alternates`, `combined-dup`, `drop-combined`, `consume-combined`) |
 | `--region` | — | Blu-ray region code (`A`, `B`, or `C`; selects `bdmt` language variant) |
 | `--dry-run` | `false` | Fingerprint and build payload without submitting |
@@ -76,7 +76,7 @@ Scans an optical drive, ISO image, or `VIDEO_TS`/`BDMV` folder; looks up the fin
 
 In auto mode (without `--wizard`), if the disc has a non-empty volume label it submits to `POST /v1/disc` with that provisional title; otherwise it registers the fingerprint-only record via `POST /v1/disc/register` (`pending_identification`).
 
-When scanning an optical drive with `--wizard` and `Total discs > 1`, `ovid` skips redundant set prompts, automatically searches for existing sets (showing imported disc slots and defaulting to the lowest missing slot), carries forward the season and next starting episode across discs, and ejects after every disc including the final disc (pass `--no-eject` to keep the tray closed).
+When scanning an optical drive with `--wizard`, `ovid` automatically ejects the disc when the wizard completes (pass `--no-eject` to keep the tray closed). For multi-disc sets (`Total discs > 1`), `ovid` also skips redundant set prompts, automatically searches for existing sets (showing imported disc slots and defaulting to the lowest missing slot), carries forward the season and next starting episode across discs, and ejects after every disc including the final disc.
 
 **TMDB matching, TV episode mapping, DVD metadata & platform notes:**
 - `ovid scan --wizard` and `ovid submit` search TMDB via `/search/multi` (both movies and TV series) with progressive partial-title fallback, accept direct `movie:<id>`, `tv:<id>`, or full TMDB URLs, and allow confirming or overriding the **Content type** (`movie`, `tv_series`, `special`). Set `TMDB_ACCESS_TOKEN` or `TMDB_API_KEY` to enable TMDB lookup.

@@ -1747,7 +1747,7 @@ def run_multidisc_wizard_followup(
             ).strip().lower()
             if action in ("q", "quit"):
                 if next_handle is not None:
-                    unmount_and_eject(next_handle, eject=eject)
+                    unmount_and_eject(next_handle, eject=not no_eject)
                 break
             if action in ("r", "retry"):
                 if next_handle is not None:
@@ -1798,7 +1798,7 @@ def run_multidisc_wizard_followup(
                             unmount_and_eject(next_handle, eject=True)
                             next_handle = None
                             continue
-                        unmount_and_eject(next_handle, eject=eject)
+                        unmount_and_eject(next_handle, eject=not no_eject)
                         next_handle = None
                         break
                 else:
@@ -1863,7 +1863,7 @@ def run_multidisc_wizard_followup(
                         unmount_and_eject(next_handle, eject=True)
                         next_handle = None
                         continue
-                    unmount_and_eject(next_handle, eject=eject)
+                    unmount_and_eject(next_handle, eject=not no_eject)
                     next_handle = None
                     break
 
@@ -2042,7 +2042,10 @@ def run_scan(
     finally:
         # D-10 cleanup policy: unmount/eject only on success; leave mount on failure for debugging
         if handle is not None and success:
-            unmount_and_eject(handle, eject=eject)
+            should_eject = (eject or (wizard and not dry_run)) and not no_eject
+            if should_eject and handle.device:
+                _emit("Ejecting optical drive...")
+            unmount_and_eject(handle, eject=should_eject)
 
 
 def walk_sources(root: str, *, recursive: bool = True) -> list[str]:
