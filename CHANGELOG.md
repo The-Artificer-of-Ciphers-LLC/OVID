@@ -4,6 +4,13 @@ All notable changes to OVID are documented in this file.
 
 This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILESTONE.PATCH` during pre-release development. See the [product spec](docs/OVID-product-spec.md) for the versioning scheme.
 
+## [0.4.4] — 2026-12-13
+
+### Added & Changed
+- **Single-disc wizard auto-eject (#88/#89):** Automatically eject optical discs when single-disc `ovid scan --wizard` sessions complete (unless `--no-eject` is passed).
+- **DVD volume title TMDB search hint (#90/#91):** Added `volume_label()` to `DiscReader`, `ISOReader`, and `DriveReader`, plus `extract_volume_title_hint()` to display `Volume:` in wizard mode and pre-fill the first TMDB search prompt default.
+- **Non-TMDB title naming & typing (#92/#93):** Added inline CLI wizard commands (`n # <name>`, `n # doc: <name>`) and `--label-titles` flag for naming and typing non-TMDB titles, plus Web UI `EpisodeMapper` editable `Display Name` and expanded `TITLE_TYPES` and `DiscStructure` formatted `title_type` badges.
+
 ## [0.4.3] — 2026-12-13
 
 ### Added & Changed
