@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: ovid
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - postgres.yaml
+  - redis.yaml
+  - api.yaml
+  - web.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+  - cronjobs.yaml
+
+# NOTE: secret.example.yaml is intentionally excluded; create the `ovid-secrets`
+# Secret out-of-band (kubectl create secret / SealedSecrets / External Secrets).
+
+images:
+  # Bump newTag to "v0.5.0" at release.
+  - name: ghcr.io/the-artificer-of-ciphers-llc/ovid-api
+    newTag: "v0.4.4"
+  - name: ghcr.io/the-artificer-of-ciphers-llc/ovid-web
+    newTag: "v0.4.4"

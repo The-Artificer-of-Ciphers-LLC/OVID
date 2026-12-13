@@ -1,0 +1,36 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ovid-ingress
+  labels:
+    app.kubernetes.io/part-of: ovid
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - oviddb.example.com
+        - api.oviddb.example.com
+      secretName: ovid-tls
+  rules:
+    - host: oviddb.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ovid-web
+                port:
+                  number: 3000
+    - host: api.oviddb.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ovid-api
+                port:
+                  number: 8000

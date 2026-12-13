@@ -432,6 +432,7 @@ No features are added in patch releases — only fixes to the preceding mileston
 - [ ] Verified end-to-end against both `api.oviddb.org` and a self-hosted local OVID mirror (`OVID_API_URL`) for offline ripping
 - [ ] Automated test suite covering DVD/BD/UHD lookup, TV episode auto-import, unknown-disc auto-registration, and timeout/error fallback
 - [ ] Installation, configuration, and upgrade documentation published (`docs/arm-integration.md`) and plugin/upstream integration released
+- [x] Cloud-ready Kubernetes (Kustomize) deployment stack (`deploy/k8s/`) and guide (`docs/kubernetes-deployment.md`) shipped
 
 **Patch window:** `0.5.1` – `0.5.x`.
 
@@ -515,6 +516,7 @@ Each milestone ships documentation alongside the software. Documentation is neve
 |---|---|---|---|
 | ARM plugin installation & auto-import guide | `docs/arm-integration.md` | ARM users | Final |
 | ARM plugin configuration & troubleshooting reference | `docs/arm-integration.md` | Operators | Final |
+| Kubernetes (Kustomize) deployment guide | `docs/kubernetes-deployment.md` | Cloud / cluster operators | Final |
 | CHANGELOG | `CHANGELOG.md` | All | Updated |
 
 ---

@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ovid-sync
+  labels:
+    app: ovid-sync
+    app.kubernetes.io/name: ovid-sync
+    app.kubernetes.io/part-of: ovid
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ovid-sync
+  template:
+    metadata:
+      labels:
+        app: ovid-sync
+        app.kubernetes.io/name: ovid-sync
+        app.kubernetes.io/part-of: ovid
+    spec:
+      containers:
+        - name: sync
+          image: ghcr.io/the-artificer-of-ciphers-llc/ovid-api
+          command: ["python", "scripts/sync.py", "--daemon"]
+          envFrom:
+            - configMapRef:
+                name: ovid-config
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: DATABASE_URL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

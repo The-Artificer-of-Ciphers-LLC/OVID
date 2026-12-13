@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ovid-config
+data:
+  OVID_MODE: "federated"
+  SYNC_SOURCE_URL: "https://api.oviddb.org"
+  SYNC_INTERVAL_MINUTES: "60"
+  SYNC_SNAPSHOT_MAX_AGE_DAYS: "14"

@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ovid-config
+  labels:
+    app.kubernetes.io/part-of: ovid
+data:
+  OVID_ENV: "production"
+  OVID_MODE: "canonical"
+  OVID_WORKERS: "4"
+  SESSION_COOKIE_SECURE: "true"
+  LOG_LEVEL: "info"
+  CORS_ORIGINS: "https://oviddb.example.com"
+  OVID_API_URL: "https://api.oviddb.example.com"
+  NEXT_PUBLIC_API_URL: "https://api.oviddb.example.com"
+  API_URL: "http://ovid-api:8000"
+  REDIS_URL: "redis://ovid-redis:6379/0"
+  OVID_FORWARDED_ALLOW_IPS: "*"
