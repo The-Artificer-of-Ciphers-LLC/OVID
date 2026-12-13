@@ -680,3 +680,26 @@ class FederationOutbox(Base):
     )
 
     disc: Mapped["Disc | None"] = relationship()
+
+
+# ---------------------------------------------------------------------------
+# sync_tombstones — Tier-2 cascading rejection tombstones
+# ---------------------------------------------------------------------------
+class SyncTombstone(Base):
+    """Tombstone for rejected discs deleted on a Tier-1 mirror.
+
+    Recorded when a mirror processes a ``status == "rejected"`` diff record so
+    downstream Tier-2 mirrors cascading from it still receive the rejection
+    even though the ``Disc`` row itself was hard-deleted.
+    """
+
+    __tablename__ = "sync_tombstones"
+
+    fingerprint: Mapped[str] = mapped_column(String(255), primary_key=True)
+    format: Mapped[str] = mapped_column(String(20), nullable=False, default="dvd")
+    seq_num: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    rejected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )

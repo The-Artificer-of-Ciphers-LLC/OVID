@@ -4,7 +4,18 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from app.models import Disc, DiscChapter, DiscRelease, DiscSet, DiscTitle, DiscTrack, GlobalSeq, Release, SyncState
+from app.models import (
+    Disc,
+    DiscChapter,
+    DiscRelease,
+    DiscSet,
+    DiscTitle,
+    DiscTrack,
+    GlobalSeq,
+    Release,
+    SyncState,
+    SyncTombstone,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -603,3 +614,94 @@ class TestSyncSnapshotGeneratedAt:
         resp = client.get("/v1/sync/snapshot")
         assert resp.status_code == 404
         assert "snapshot_record_count" in resp.json()["detail"]
+
+
+# ---------------------------------------------------------------------------
+# Schema version advertising & Tier-2 cascading tombstones
+# ---------------------------------------------------------------------------
+class TestSyncSchemaAndTombstones:
+    def test_schema_revision_order_matches_alembic_chain(self):
+        """SCHEMA_REVISION_ORDER must match the actual Alembic migration chain."""
+        import glob
+        import re
+        from pathlib import Path
+
+        from app.sync import CURRENT_SCHEMA_REVISION, SCHEMA_REVISION_ORDER
+
+        versions_dir = Path(__file__).parent.parent / "alembic" / "versions"
+        revs: dict[str, str | None] = {}
+        for path in glob.glob(str(versions_dir / "*.py")):
+            text = Path(path).read_text()
+            rev = re.search(r"revision[^=]*=\s*['\"]([^'\"]+)['\"]", text).group(1)
+            down_m = re.search(
+                r"down_revision[^=]*=\s*(?:['\"]([^'\"]+)['\"]|None)", text
+            )
+            down_rev = down_m.group(1) if down_m else None
+            revs[rev] = down_rev
+
+        # Walk from root (down_revision is None) to head
+        chain: list[str] = []
+        current: str | None = None
+        while True:
+            nxt = [r for r, d in revs.items() if d == current]
+            if not nxt:
+                break
+            assert len(nxt) == 1, f"Branching migration detected at {current}: {nxt}"
+            chain.append(nxt[0])
+            current = nxt[0]
+
+        assert tuple(chain) == SCHEMA_REVISION_ORDER
+        assert CURRENT_SCHEMA_REVISION == chain[-1]
+
+    def test_sync_head_returns_schema_and_readonly_node_id(self, client, db_session):
+        """GET /v1/sync/head advertises schema_revision, min_schema_revision, and read-only node_id."""
+        from app.sync import CURRENT_SCHEMA_REVISION, MIN_SYNC_SCHEMA_REVISION
+
+        resp = client.get("/v1/sync/head")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["schema_revision"] == CURRENT_SCHEMA_REVISION
+        assert data["min_schema_revision"] == MIN_SYNC_SCHEMA_REVISION
+        assert data["node_id"] is None
+        # Zero writes on GET
+        assert db_session.query(SyncState).filter_by(key="install_uuid").first() is None
+
+        # When install_uuid is seeded, /head exposes it
+        db_session.add(SyncState(key="install_uuid", value="node-abc-123"))
+        db_session.commit()
+        resp2 = client.get("/v1/sync/head")
+        assert resp2.status_code == 200
+        assert resp2.json()["node_id"] == "node-abc-123"
+
+    def test_sync_diff_merges_tombstones_for_tier2(self, client, db_session):
+        """GET /v1/sync/diff merges SyncTombstone rows so Tier-2 mirrors see rejections."""
+        _seed_disc_with_seq(db_session, "dvd-live-1", seq_num=2)
+        db_session.add(
+            SyncTombstone(fingerprint="dvd-rejected-1", format="DVD", seq_num=3)
+        )
+        # Equal seq_num collision: live Disc wins
+        _seed_disc_with_seq(db_session, "dvd-collision", seq_num=4)
+        db_session.add(
+            SyncTombstone(fingerprint="dvd-collision", format="DVD", seq_num=4)
+        )
+        # Higher seq_num tombstone wins over older live Disc
+        _seed_disc_with_seq(db_session, "dvd-re-rejected", seq_num=5)
+        db_session.add(
+            SyncTombstone(fingerprint="dvd-re-rejected", format="DVD", seq_num=6)
+        )
+        db_session.commit()
+
+        resp = client.get("/v1/sync/diff", params={"since": 0, "limit": 10})
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["next_since"] == 6
+        assert data["has_more"] is False
+
+        by_fp = {r["fingerprint"]: r for r in data["records"]}
+        assert by_fp["dvd-live-1"]["status"] == "unverified"
+        assert by_fp["dvd-rejected-1"]["status"] == "rejected"
+        assert by_fp["dvd-rejected-1"]["seq_num"] == 3
+        assert by_fp["dvd-rejected-1"]["titles"] == []
+        assert by_fp["dvd-collision"]["status"] == "unverified"
+        assert by_fp["dvd-re-rejected"]["status"] == "rejected"
+        assert by_fp["dvd-re-rejected"]["seq_num"] == 6

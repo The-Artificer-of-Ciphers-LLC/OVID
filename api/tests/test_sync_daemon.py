@@ -31,6 +31,7 @@ from app.models import (  # noqa: E402
     DiscTrack,
     Release,
     SyncState,
+    SyncTombstone,
 )
 
 
@@ -884,3 +885,170 @@ class TestParityFreeze:
         assert db_session.query(SyncState).filter_by(key="parity_mismatch_streak").first() is None
         assert db_session.query(Disc).count() == 1  # never wipes data
         assert sync_daemon.get_last_seq(db_session) == 5
+
+
+# ---------------------------------------------------------------------------
+# Replication resiliency safeguards
+# ---------------------------------------------------------------------------
+
+class TestReplicationResiliencySafeguards:
+    def test_rejected_disc_tombstone_round_trip(self, db_session):
+        """Rejection deletes Disc and upserts SyncTombstone; un-rejection removes it."""
+        seed = _make_diff_record(fingerprint="dvd-tomb-1", seq_num=3)
+        sync_daemon.apply_diff(db_session, [seed])
+        db_session.commit()
+        assert db_session.query(Disc).filter_by(fingerprint="dvd-tomb-1").count() == 1
+
+        rejected = _make_diff_record(fingerprint="dvd-tomb-1", seq_num=4, status="rejected")
+        sync_daemon.apply_diff(db_session, [rejected])
+        db_session.commit()
+
+        assert db_session.query(Disc).filter_by(fingerprint="dvd-tomb-1").first() is None
+        tomb = db_session.query(SyncTombstone).filter_by(fingerprint="dvd-tomb-1").first()
+        assert tomb is not None
+        assert tomb.seq_num == 4
+        assert tomb.format == "Blu-ray"
+
+        # Un-rejection at a higher seq_num removes the tombstone and restores the disc
+        restored = _make_diff_record(fingerprint="dvd-tomb-1", seq_num=5, status="verified")
+        sync_daemon.apply_diff(db_session, [restored])
+        db_session.commit()
+
+        assert db_session.query(SyncTombstone).filter_by(fingerprint="dvd-tomb-1").first() is None
+        assert db_session.query(Disc).filter_by(fingerprint="dvd-tomb-1").first() is not None
+
+    def test_check_local_schema_ready(self, db_session):
+        """Refuses downgraded alembic_version; passes on CURRENT_SCHEMA_REVISION."""
+        from sqlalchemy import text
+        from app.sync import CURRENT_SCHEMA_REVISION
+
+        # Without alembic_version table on SQLite, returns None without error
+        assert sync_daemon.check_local_schema_ready(db_session) is None
+
+        db_session.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
+        db_session.execute(text("INSERT INTO alembic_version (version_num) VALUES ('900000000012')"))
+        db_session.commit()
+
+        with pytest.raises(sync_daemon.SchemaVersionError):
+            sync_daemon.check_local_schema_ready(db_session)
+
+        db_session.execute(
+            text("UPDATE alembic_version SET version_num = :rev"),
+            {"rev": CURRENT_SCHEMA_REVISION},
+        )
+        db_session.commit()
+
+        assert sync_daemon.check_local_schema_ready(db_session) == CURRENT_SCHEMA_REVISION
+
+    def test_upstream_min_schema_revision_refusal(self, db_session):
+        """Upstream requiring a newer min_schema_revision raises SchemaVersionError without advancing last_seq."""
+        sync_daemon.set_last_seq(db_session, 10)
+        db_session.commit()
+
+        client = MagicMock(spec=httpx.Client)
+        head_resp = MagicMock()
+        head_resp.json.return_value = {
+            "seq": 20,
+            "timestamp": "2026-12-13T00:00:00+00:00",
+            "protocol_version": 1,
+            "min_schema_revision": "900000000099",
+        }
+        client.get.return_value = head_resp
+
+        with pytest.raises(sync_daemon.SchemaVersionError):
+            sync_daemon.sync_once("http://fake", db_session, client=client)
+
+        assert sync_daemon.get_last_seq(db_session) == 10
+
+    def test_upstream_schema_ahead_logs_warning(self, db_session, caplog):
+        """Upstream advertising an unknown/newer schema_revision logs a warning but proceeds."""
+        sync_daemon.set_last_seq(db_session, 10)
+        db_session.commit()
+
+        client = MagicMock(spec=httpx.Client)
+        head_resp = MagicMock()
+        head_resp.json.return_value = {
+            "seq": 10,
+            "timestamp": "2026-12-13T00:00:00+00:00",
+            "protocol_version": 1,
+            "schema_revision": "900000000099",
+        }
+        client.get.return_value = head_resp
+
+        with caplog.at_level(logging.WARNING, logger="ovid.sync"):
+            applied = sync_daemon.sync_once("http://fake", db_session, client=client)
+
+        assert applied == 0
+        assert any("sync_upstream_schema_ahead" in r.getMessage() for r in caplog.records)
+
+    def test_self_sync_loop_refusal(self, db_session):
+        """Matching node_id == local install_uuid raises SyncLoopError."""
+        db_session.add(SyncState(key="install_uuid", value="self-node-uuid"))
+        db_session.commit()
+
+        client = MagicMock(spec=httpx.Client)
+        head_resp = MagicMock()
+        head_resp.json.return_value = {
+            "seq": 5,
+            "timestamp": "2026-12-13T00:00:00+00:00",
+            "protocol_version": 1,
+            "node_id": "self-node-uuid",
+        }
+        client.get.return_value = head_resp
+
+        with pytest.raises(sync_daemon.SyncLoopError):
+            sync_daemon.sync_once("http://fake", db_session, client=client)
+
+    def test_upstream_seq_regression_freezes_mirror(self, db_session):
+        """head_seq < last_seq freezes the mirror and refuses subsequent diffs until unfreeze."""
+        sync_daemon.set_last_seq(db_session, 50)
+        db_session.commit()
+
+        client = MagicMock(spec=httpx.Client)
+        head_resp = MagicMock()
+        head_resp.json.return_value = {
+            "seq": 25,
+            "timestamp": "2026-12-13T00:00:00+00:00",
+            "protocol_version": 1,
+        }
+        client.get.return_value = head_resp
+
+        assert sync_daemon.sync_once("http://fake", db_session, client=client) == 0
+        reason = sync_daemon.get_frozen_reason(db_session)
+        assert reason is not None
+        assert "upstream seq regression" in reason
+
+        # Subsequent sync_once is refused immediately before even calling /head
+        client.get.reset_mock()
+        assert sync_daemon.sync_once("http://fake", db_session, client=client) == 0
+        client.get.assert_not_called()
+
+        # Unfreeze clears it
+        assert sync_daemon.unfreeze(db_session) is True
+        assert sync_daemon.get_frozen_reason(db_session) is None
+
+    def test_stalled_pagination_raises_value_error(self, db_session):
+        """has_more=True with next_since == since raises ValueError and does not advance last_seq."""
+        sync_daemon.set_last_seq(db_session, 10)
+        db_session.commit()
+
+        head_resp = MagicMock()
+        head_resp.json.return_value = {
+            "seq": 20,
+            "timestamp": "2026-12-13T00:00:00+00:00",
+            "protocol_version": 1,
+        }
+        diff_resp = MagicMock()
+        diff_resp.json.return_value = {
+            "records": [],
+            "next_since": 10,
+            "has_more": True,
+        }
+
+        client = MagicMock(spec=httpx.Client)
+        client.get.side_effect = [head_resp, diff_resp]
+
+        with pytest.raises(ValueError, match="stalled"):
+            sync_daemon.sync_once("http://fake", db_session, client=client)
+
+        assert sync_daemon.get_last_seq(db_session) == 10

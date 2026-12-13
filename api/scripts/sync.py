@@ -32,8 +32,9 @@ import tempfile
 import time
 import urllib.parse
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
-from sqlalchemy import create_engine, func
+from sqlalchemy import create_engine, func, text
 from sqlalchemy.orm import Session, sessionmaker
 
 # Ensure the api/ package root is on sys.path so `app.*` imports work
@@ -58,8 +59,14 @@ from app.models import (  # noqa: E402
     DiscTrack,
     Release,
     SyncState,
+    SyncTombstone,
 )
 from app.pqc_signing import PqcSigningError, verify_file_signature  # noqa: E402
+from app.sync import (  # noqa: E402
+    CURRENT_SCHEMA_REVISION,
+    get_db_schema_revision,
+    is_schema_revision_compatible,
+)
 
 logger = logging.getLogger("ovid.sync")
 
@@ -76,6 +83,69 @@ __version__ = "0.4.2"
 # never committed, never logged — _ping logs the env var NAME only (T-04-14).
 SYNC_PING_URL_ENV = "HEALTHCHECK_SYNC_PING_URL"
 SYNC_FAIL_URL_ENV = "HEALTHCHECK_SYNC_FAIL_URL"
+
+_SYNC_ADVISORY_LOCK_KEY = 5716851618749576771
+
+
+class SchemaVersionError(RuntimeError):
+    """Raised when local or upstream Alembic schema revision is incompatible."""
+
+
+class SyncLoopError(RuntimeError):
+    """Raised when a mirror attempts to sync from itself (matching node_id)."""
+
+
+def check_local_schema_ready(db: Session) -> str | None:
+    """Verify the local database schema matches ``CURRENT_SCHEMA_REVISION``."""
+    local_rev = get_db_schema_revision(db)
+    dialect = db.get_bind().dialect.name
+    if dialect == "postgresql" and local_rev is None:
+        logger.error(
+            "sync_refused_alembic_missing — run 'alembic upgrade head'"
+        )
+        _ping(SYNC_FAIL_URL_ENV, suffix="/fail")
+        raise SchemaVersionError(
+            "alembic_version table missing — run 'alembic upgrade head'"
+        )
+    if local_rev is not None and local_rev != CURRENT_SCHEMA_REVISION:
+        logger.error(
+            "sync_refused_local_schema_mismatch local_rev=%s expected_rev=%s — run 'alembic upgrade head'",
+            local_rev,
+            CURRENT_SCHEMA_REVISION,
+        )
+        _ping(SYNC_FAIL_URL_ENV, suffix="/fail")
+        raise SchemaVersionError(
+            f"local schema revision {local_rev} != expected {CURRENT_SCHEMA_REVISION} — run 'alembic upgrade head'"
+        )
+    return local_rev
+
+
+@contextmanager
+def _sync_advisory_lock(db: Session):
+    """Acquire a session-level PostgreSQL advisory lock against concurrent syncs."""
+    dialect = db.get_bind().dialect.name
+    if dialect != "postgresql":
+        yield True
+        return
+
+    acquired = bool(
+        db.execute(
+            text("SELECT pg_try_advisory_lock(:key)"),
+            {"key": _SYNC_ADVISORY_LOCK_KEY},
+        ).scalar()
+    )
+    try:
+        yield acquired
+    finally:
+        if acquired:
+            try:
+                db.rollback()
+                db.execute(
+                    text("SELECT pg_advisory_unlock(:key)"),
+                    {"key": _SYNC_ADVISORY_LOCK_KEY},
+                )
+            except Exception:
+                logger.warning("sync_advisory_unlock_failed", exc_info=True)
 
 # ---------------------------------------------------------------------------
 # Database helpers
@@ -502,6 +572,27 @@ def apply_diff(db: Session, records: list[dict]) -> int:
                 logger.info(
                     "sync_rejected_deleted fingerprint=%s", record["fingerprint"]
                 )
+            if isinstance(seq, int):
+                tombstone = (
+                    db.query(SyncTombstone)
+                    .filter_by(fingerprint=record["fingerprint"])
+                    .first()
+                )
+                fmt = record.get("format") or "dvd"
+                if tombstone is None:
+                    db.add(
+                        SyncTombstone(
+                            fingerprint=record["fingerprint"],
+                            format=fmt,
+                            seq_num=seq,
+                            rejected_at=datetime.now(timezone.utc),
+                        )
+                    )
+                else:
+                    tombstone.format = fmt
+                    tombstone.seq_num = seq
+                    tombstone.rejected_at = datetime.now(timezone.utc)
+                db.flush()
             count += 1
             if isinstance(seq, int):
                 prev_seq = max(prev_seq, seq)
@@ -530,7 +621,8 @@ def apply_diff(db: Session, records: list[dict]) -> int:
                 record.get("fingerprint"), record.get("seq_num"),
             )
 
-        # 2. Upsert disc
+        # 2. Upsert disc (and remove any prior rejection tombstone on un-rejection)
+        db.query(SyncTombstone).filter_by(fingerprint=record["fingerprint"]).delete()
         disc = _upsert_disc(db, record)
 
         # 2b. Apply set membership from the nested object
@@ -569,97 +661,162 @@ def sync_once(source_url: str, db: Session, client: httpx.Client | None = None) 
     If *client* is None a new httpx.Client is created (and closed) for
     this call.  Tests pass a mock client.
     """
-    own_client = client is None
-    if own_client:
-        client = _sync_client(db, httpx.Timeout(30.0, read=60.0))
-
-    try:
-        # D-19: while frozen, the mirror serves last known-good and refuses
-        # to apply ANY diffs — no auto-unfreeze, no auto-wipe.  The operator
-        # decides between resume, backfill, or re-bootstrap (--unfreeze).
-        frozen = get_frozen_reason(db)
-        if frozen is not None:
-            logger.warning(
-                "sync_refused_frozen reason=%s — diffs not applied "
-                "(sync.py --unfreeze to resume)", frozen,
-            )
-            _ping(SYNC_FAIL_URL_ENV, suffix="/fail")
+    with _sync_advisory_lock(db) as acquired:
+        if not acquired:
+            logger.info("sync_skipped reason=advisory_lock_held")
             return 0
 
-        if is_federated_mode():
-            push_federated_outbox(source_url, db, client=client)
+        local_rev = check_local_schema_ready(db)
 
-        # Check head
-        logger.info("sync_check_head url=%s", source_url)
-        head_resp = client.get(f"{source_url}/v1/sync/head")
-        head_resp.raise_for_status()
-        head_data = head_resp.json()
-        head_seq = head_data["seq"]
-
-        # D-21: refuse a feed advertising an unsupported protocol version.
-        # A missing field means an older canonical — proceed (pre-v1 compatible).
-        advertised = head_data.get("protocol_version")
-        if advertised is not None and advertised != SUPPORTED_PROTOCOL_VERSION:
-            logger.error(
-                "sync_protocol_unsupported advertised=%s supported=%s",
-                advertised, SUPPORTED_PROTOCOL_VERSION,
-            )
-            raise ValueError(
-                f"canonical feed advertises protocol_version={advertised}, "
-                f"daemon supports {SUPPORTED_PROTOCOL_VERSION} — refusing sync"
-            )
-
-        last_seq = get_last_seq(db)
-
-        if head_seq <= last_seq:
-            logger.info("sync_up_to_date seq=%d", last_seq)
-            # D-18: parity cross-check even on idle caught-up cycles — this
-            # is where silent drift becomes visible.
-            check_parity(db, head_data.get("counts"))
-            return 0
-
-        # Paged diff loop
-        total = 0
-        since = last_seq
-
-        while True:
-            logger.info("sync_page since=%d", since)
-            diff_resp = client.get(
-                f"{source_url}/v1/sync/diff",
-                params={"since": since, "limit": 500},
-            )
-            diff_resp.raise_for_status()
-            diff_data = diff_resp.json()
-
-            records = diff_data["records"]
-            applied = apply_diff(db, records)
-            total += applied
-
-            next_since = diff_data["next_since"]
-            has_more = diff_data["has_more"]
-
-            set_last_seq(db, next_since)
-            db.commit()
-
-            logger.info(
-                "sync_page records=%d next_since=%d has_more=%s",
-                applied, next_since, has_more,
-            )
-
-            if not has_more:
-                break
-
-            since = next_since
-
-        logger.info("sync_complete total=%d", total)
-        # D-18: the cycle ended caught-up (cursor advanced to the head) —
-        # cross-check row counts against the canonical head counts.
-        check_parity(db, head_data.get("counts"))
-        return total
-
-    finally:
+        own_client = client is None
         if own_client:
-            client.close()
+            client = _sync_client(db, httpx.Timeout(30.0, read=60.0))
+
+        try:
+            # D-19: while frozen, the mirror serves last known-good and refuses
+            # to apply ANY diffs — no auto-unfreeze, no auto-wipe.  The operator
+            # decides between resume, backfill, or re-bootstrap (--unfreeze).
+            frozen = get_frozen_reason(db)
+            if frozen is not None:
+                logger.warning(
+                    "sync_refused_frozen reason=%s — diffs not applied "
+                    "(sync.py --unfreeze to resume)", frozen,
+                )
+                _ping(SYNC_FAIL_URL_ENV, suffix="/fail")
+                return 0
+
+            if is_federated_mode():
+                push_federated_outbox(source_url, db, client=client)
+
+            # Check head
+            logger.info("sync_check_head url=%s", source_url)
+            head_resp = client.get(f"{source_url}/v1/sync/head")
+            head_resp.raise_for_status()
+            head_data = head_resp.json()
+            head_seq = head_data["seq"]
+
+            # Self-sync loop guard
+            upstream_node_id = head_data.get("node_id")
+            local_node_id = _get_state(db, "install_uuid")
+            if upstream_node_id and local_node_id and upstream_node_id == local_node_id:
+                logger.error("sync_refused_self_loop node_id=%s", local_node_id)
+                _ping(SYNC_FAIL_URL_ENV, suffix="/fail")
+                raise SyncLoopError(
+                    f"refusing self-sync loop (node_id={local_node_id})"
+                )
+
+            # Upstream schema compatibility guards
+            effective_local_rev = local_rev or CURRENT_SCHEMA_REVISION
+            upstream_min_rev = head_data.get("min_schema_revision")
+            if upstream_min_rev and not is_schema_revision_compatible(
+                effective_local_rev, upstream_min_rev
+            ):
+                logger.error(
+                    "sync_refused_upstream_schema_required local_rev=%s min_required=%s",
+                    effective_local_rev,
+                    upstream_min_rev,
+                )
+                _ping(SYNC_FAIL_URL_ENV, suffix="/fail")
+                raise SchemaVersionError(
+                    f"local schema {effective_local_rev} older than upstream min_schema_revision={upstream_min_rev}"
+                )
+
+            upstream_rev = head_data.get("schema_revision")
+            if upstream_rev and not is_schema_revision_compatible(
+                effective_local_rev, upstream_rev
+            ):
+                logger.warning(
+                    "sync_upstream_schema_ahead local_rev=%s upstream_rev=%s",
+                    effective_local_rev,
+                    upstream_rev,
+                )
+
+            # D-21: refuse a feed advertising an unsupported protocol version.
+            # A missing field means an older canonical — proceed (pre-v1 compatible).
+            advertised = head_data.get("protocol_version")
+            if advertised is not None and advertised != SUPPORTED_PROTOCOL_VERSION:
+                logger.error(
+                    "sync_protocol_unsupported advertised=%s supported=%s",
+                    advertised, SUPPORTED_PROTOCOL_VERSION,
+                )
+                raise ValueError(
+                    f"canonical feed advertises protocol_version={advertised}, "
+                    f"daemon supports {SUPPORTED_PROTOCOL_VERSION} — refusing sync"
+                )
+
+            last_seq = get_last_seq(db)
+
+            if head_seq < last_seq:
+                reason = (
+                    f"upstream seq regression: head_seq={head_seq} < last_seq={last_seq}"
+                )
+                _set_state(db, FROZEN_REASON_KEY, reason)
+                logger.error("sync_upstream_seq_regression %s", reason)
+                _ping(SYNC_FAIL_URL_ENV, suffix="/fail")
+                return 0
+
+            if head_seq == last_seq:
+                logger.info("sync_up_to_date seq=%d", last_seq)
+                # D-18: parity cross-check even on idle caught-up cycles — this
+                # is where silent drift becomes visible.
+                check_parity(db, head_data.get("counts"))
+                return 0
+
+            # Paged diff loop
+            total = 0
+            since = last_seq
+
+            while True:
+                logger.info("sync_page since=%d", since)
+                diff_resp = client.get(
+                    f"{source_url}/v1/sync/diff",
+                    params={"since": since, "limit": 500},
+                )
+                diff_resp.raise_for_status()
+                diff_data = diff_resp.json()
+
+                records = diff_data["records"]
+                next_since = diff_data["next_since"]
+                has_more = diff_data["has_more"]
+
+                if next_since < since:
+                    db.rollback()
+                    raise ValueError(
+                        f"sync_diff pagination regressed: next_since={next_since} < since={since}"
+                    )
+                if has_more and next_since <= since:
+                    db.rollback()
+                    raise ValueError("sync_diff pagination stalled")
+
+                try:
+                    applied = apply_diff(db, records)
+                    set_last_seq(db, next_since)
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                    raise
+
+                total += applied
+
+                logger.info(
+                    "sync_page records=%d next_since=%d has_more=%s",
+                    applied, next_since, has_more,
+                )
+
+                if not has_more:
+                    break
+
+                since = next_since
+
+            logger.info("sync_complete total=%d", total)
+            # D-18: the cycle ended caught-up (cursor advanced to the head) —
+            # cross-check row counts against the canonical head counts.
+            check_parity(db, head_data.get("counts"))
+            return total
+
+        finally:
+            if own_client:
+                client.close()
 
 
 # ---------------------------------------------------------------------------
@@ -837,6 +994,27 @@ def bootstrap(
         SystemExit: non-zero on refusal (non-empty DB, D-11) or any gate
             failure — the DB is left untouched / rolled back.
     """
+    with _sync_advisory_lock(db) as acquired:
+        if not acquired:
+            logger.info("sync_skipped reason=advisory_lock_held")
+            return 0
+        check_local_schema_ready(db)
+        return _bootstrap_impl(
+            source_url,
+            db,
+            client=client,
+            pubkey_bundle_path=pubkey_bundle_path,
+            require_signature=require_signature,
+        )
+
+
+def _bootstrap_impl(
+    source_url: str,
+    db: Session,
+    client: httpx.Client | None = None,
+    pubkey_bundle_path: str | None = None,
+    require_signature: bool | None = None,
+) -> int:
     if pubkey_bundle_path is None:
         pubkey_bundle_path = os.environ.get("SYNC_VERIFY_PUBKEY_BUNDLE", "").strip() or None
     if require_signature is None:

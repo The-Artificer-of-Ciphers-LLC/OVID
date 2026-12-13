@@ -501,6 +501,9 @@ class SyncHeadResponse(BaseModel):
     timestamp: str
     protocol_version: int = 1  # D-21: version-mismatched mirrors refuse the feed
     counts: SyncHeadCounts | None = None  # D-18: additive, computed same-request
+    schema_revision: str | None = None
+    min_schema_revision: str | None = None
+    node_id: str | None = None
 
 
 class SyncSnapshotResponse(BaseModel):
