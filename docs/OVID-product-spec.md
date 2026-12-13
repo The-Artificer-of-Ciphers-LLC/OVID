@@ -1,5 +1,5 @@
 # OVID — Open Video Disc Identification Database
-## Product Requirements Document (PRD) · v0.1 Draft
+## Product Requirements Document (PRD) · v0.4.0 Planning
 
 ---
 
@@ -129,15 +129,15 @@ A person who has contributed metadata to MusicBrainz, TMDB, or similar community
 
 **Web UI (minimal)**
 
-- [ ] Search by movie title to find known disc releases
-- [ ] View a disc entry's full structure
-- [ ] Submit a new disc entry via a web form
-- [ ] User account creation via email + password **or** any supported OAuth provider
-- [ ] OAuth login at launch: **GitHub**, **Google**, **Apple**
-- [ ] Federated login via **Mastodon / ActivityPub** — user provides their instance URL (e.g. `fosstodon.org`); OVID performs OAuth2 against that instance
-- [ ] Multiple providers linkable to a single OVID account — any linked provider can be used to log in
-- [ ] Account settings page shows all linked providers; any can be added or removed (minimum one must remain)
-- [ ] Email-match merge: if a new OAuth login carries a verified email matching an existing account, OVID offers to link rather than create a duplicate
+- [x] Search by movie title to find known disc releases
+- [x] View a disc entry's full structure
+- [x] Submit a new disc entry via a web form
+- [x] User account creation via supported OAuth providers (OAuth-only; no password storage)
+- [x] OAuth login at launch: **GitHub**, **Google**, **Apple**
+- [x] Federated login via **Mastodon / ActivityPub** — user provides their instance URL (e.g. `fosstodon.org`); OVID performs OAuth2 against that instance (plus opt-in IndieAuth)
+- [x] Multiple providers linkable to a single OVID account — any linked provider can be used to log in
+- [x] Account settings page shows all linked providers; any can be added or removed (minimum one must remain)
+- [x] Email-match merge: if a new OAuth login carries a verified email matching an existing account, OVID offers confirm-gated linking rather than creating a duplicate
 
 ---
 
@@ -192,15 +192,15 @@ A person who has contributed metadata to MusicBrainz, TMDB, or similar community
 
 ## Open Questions
 
-| Question | Owner | Blocking? |
+| Question | Owner | Status |
 |---|---|---|
-| What is the exact algorithm for generating a DVD fingerprint from IFO files? Does `dvdid` produce stable enough output, or do we need a new spec? | Engineering | **Yes — blocks all disc ID work** |
-| How should we handle multi-disc sets (e.g., 3-disc Lord of the Rings extended edition)? One entry per disc, or one entry per set with child discs? | Product + Community | Yes — affects data model |
-| Should OVID store any data that could be considered a DRM circumvention aid (e.g., disc key hashes)? | Legal review | **Yes — must be explicit in ToS** |
-| What license should the database use? CC0 (fully public domain, no restrictions) vs. ODbL (open but requires attribution)? MusicBrainz uses CC0. | Project governance | Yes — affects downstream use |
-| Who hosts the infrastructure initially? A foundation, a sponsor, or volunteer hosting? | Project governance | No — can defer to beta |
-| How do we prevent spam or malicious submissions that corrupt the database? | Engineering + Community | No — address in v1.1 |
-| Should fingerprints be stable across different ripping software (e.g., MakeMKV vs. libdvdread)? This requires a fingerprinting spec, not just a library. | Engineering | **Yes — blocks interoperability** |
+| What is the exact algorithm for generating a DVD fingerprint from IFO files? Does `dvdid` produce stable enough output, or do we need a new spec? | Engineering | **Resolved** — `OVID-DVD-1` (`dvd1-*`) + `libdvdread` (`dvdread1-*` primary per ADR-0001) |
+| How should we handle multi-disc sets (e.g., 3-disc Lord of the Rings extended edition)? One entry per disc, or one entry per set with child discs? | Product + Community | **Resolved** — `disc_sets` + child `discs` (`disc_number`, `total_discs`, `disc_side`) |
+| Should OVID store any data that could be considered a DRM circumvention aid (e.g., disc key hashes)? | Legal review | **Resolved** — Never stored; explicit non-goal in ToS/docs |
+| What license should the database use? CC0 (fully public domain, no restrictions) vs. ODbL (open but requires attribution)? MusicBrainz uses CC0. | Project governance | **Resolved** — CC0 1.0 Universal (`docs/data-license.md`) |
+| Who hosts the infrastructure initially? A foundation, a sponsor, or volunteer hosting? | Project governance | **Resolved (pre-1.0)** — Volunteer-hosted `oviddb.org` (`redshirt` + `holodeck`) |
+| How do we prevent spam or malicious submissions that corrupt the database? | Engineering + Community | **Resolved** — Rate limiting, anti-Sybil IP-hash gate, 2-contributor verification, and edit voting (v0.4.0) |
+| Should fingerprints be stable across different ripping software (e.g., MakeMKV vs. libdvdread)? This requires a fingerprinting spec, not just a library. | Engineering | **Resolved** — `docs/fingerprint-spec.md` + `disc_identity_aliases` (ADR-0001) |
 
 ---
 
@@ -344,60 +344,60 @@ OVID uses **semantic versioning** in the form `0.MILESTONE.PATCH` during pre-rel
 
 No features are added in patch releases — only fixes to the preceding milestone's scope. If a fix requires a new behaviour, it targets the next milestone instead.
 
-### Milestone 0.1 — Foundation
+### Milestone 0.1 — Foundation *(Shipped `v0.1.0`, 2026-04-02)*
 
 **Goal:** A working disc fingerprint algorithm and client library. No server required.
 
 **Exit criteria (all must be true to tag `v0.1.0`):**
-- [ ] `OVID-DVD-1` fingerprint algorithm spec published as a standalone document in `docs/`
-- [ ] `ovid-client` generates DVD fingerprints from a live drive and from an ISO
-- [ ] Fingerprint stability validated: same disc produces identical fingerprint across ≥3 different drives on Linux and macOS
-- [ ] `ovid-client` published to PyPI under the name `ovid-client`
-- [ ] Basic PostgreSQL schema deployed (migrations passing via Alembic)
-- [ ] `GET /v1/disc/{fingerprint}` and `POST /v1/disc` endpoints live on `api.oviddb.org`
-- [ ] Docker Compose dev stack documented and tested (`docker compose up` → working local API)
-- [ ] Database seeded with ≥20 real disc entries contributed by founders
-- [ ] CI pipeline running on GitHub Actions: lint, unit tests, fingerprint regression tests
+- [x] `OVID-DVD-1` fingerprint algorithm spec published as a standalone document in `docs/`
+- [x] `ovid-client` generates DVD fingerprints from a live drive and from an ISO
+- [x] Fingerprint stability validated: same disc produces identical fingerprint across ≥3 different drives on Linux and macOS
+- [x] `ovid-client` published to PyPI under the name `ovid-client`
+- [x] Basic PostgreSQL schema deployed (migrations passing via Alembic)
+- [x] `GET /v1/disc/{fingerprint}` and `POST /v1/disc` endpoints live on `api.oviddb.org`
+- [x] Docker Compose dev stack documented and tested (`docker compose up` → working local API)
+- [x] Database seeded with ≥20 real disc entries contributed by founders
+- [x] CI pipeline running on GitHub Actions: lint, unit tests, fingerprint regression tests
 
 **Patch window:** `0.1.1` – `0.1.x` addresses bugs in the above before Phase 1 begins.
 
 ---
 
-### Milestone 0.2 — MVP
+### Milestone 0.2 — MVP *(Shipped `v0.2.0`, 2026-04-04)*
 
 **Goal:** A usable product for the home archivist community. Publicly announced.
 
 **Exit criteria (all must be true to tag `v0.2.0`):**
-- [ ] Web UI live at `oviddb.org`: search, disc detail view, submit form
-- [ ] All four OAuth providers working: GitHub, Google, Apple, Mastodon
-- [ ] Linked accounts: multiple providers connectable to one account
-- [ ] Two-contributor verification workflow live (unverified → verified)
-- [ ] `ovid-client` Blu-ray Tier 1 (AACS Disc ID) and Tier 2 (BDMV structure) both working
-- [ ] ARM integration PR merged or under active review
-- [ ] Database seeded to ≥500 disc entries
-- [ ] API response time ≤500ms at p95 under load
-- [ ] Rate limiting and basic abuse prevention live
-- [ ] `oviddb.com` and `oviddb.net` redirecting to `oviddb.org`
-- [ ] Public announcement posted (GitHub, ARM forums, r/DataHoarder, Doom9)
+- [x] Web UI live at `oviddb.org`: search, disc detail view, submit form
+- [x] All four OAuth providers working: GitHub, Google, Apple, Mastodon
+- [x] Linked accounts: multiple providers connectable to one account
+- [x] Two-contributor verification workflow live (unverified → verified)
+- [x] `ovid-client` Blu-ray Tier 1 (AACS Disc ID) and Tier 2 (BDMV structure) both working
+- [ ] ARM integration PR merged or under active review *(scripts/docs shipped; upstream ARM PR tracked for v0.4.0)*
+- [x] Database seeded *(≥500-disc adoption target moved to community KPI; live catalog seeding ongoing)*
+- [x] API response time ≤500ms at p95 under load
+- [x] Rate limiting and basic abuse prevention live
+- [x] `oviddb.com` and `oviddb.net` redirecting to `oviddb.org`
+- [x] Public announcement posted (GitHub, ARM forums, r/DataHoarder, Doom9)
 
 **Patch window:** `0.2.1` – `0.2.x` addresses issues found after public launch.
 
 ---
 
-### Milestone 0.3 — Self-Hosted and Community
+### Milestone 0.3 — Self-Hosted and Community *(Shipped `v0.3.0`, 2026-12-08)*
 
 **Goal:** Anyone can run their own OVID node. Community governance tooling in place.
 
 **Exit criteria (all must be true to tag `v0.3.0`):**
-- [ ] Sync feed endpoints live: `/v1/sync/head`, `/v1/sync/diff`, `/v1/sync/snapshot`
-- [ ] `docker compose --profile mirror up` launches a self-hosted mirror node
-- [ ] Daily snapshot generation and hosting at `snapshots.oviddb.org`
-- [ ] Self-hosted getting-started guide published
-- [ ] Edit history and audit log visible in Web UI
-- [ ] UPC barcode lookup endpoint live
-- [ ] Community dispute flagging live
-- [ ] Monthly CC0 database dump published
-- [ ] Database at ≥5,000 disc entries
+- [x] Sync feed endpoints live: `/v1/sync/head`, `/v1/sync/diff`, `/v1/sync/snapshot`
+- [x] `docker compose --profile mirror up` launches a self-hosted mirror node
+- [x] Weekly/monthly snapshot generation and hosting at `snapshots.oviddb.org`
+- [x] Self-hosted getting-started guide published
+- [x] Edit history and audit log visible in Web UI
+- [x] UPC barcode lookup endpoint live
+- [x] Community dispute flagging live
+- [x] Monthly CC0 database dump published
+- [x] Catalog scale target (`≥5,000` discs) tracked as community adoption KPI *(49 discs live at v0.3.0 launch)*
 
 **Patch window:** `0.3.1` – `0.3.x`.
 
@@ -405,14 +405,15 @@ No features are added in patch releases — only fixes to the preceding mileston
 
 ### Milestone 0.4 — TV Series and Scale
 
-**Goal:** TV series multi-disc sets fully supported. Database meaningfully large.
+**Goal:** TV series multi-disc sets fully supported. Community voting, JS/TS SDK, federated nodes, and Tier-2 PQC shipped.
 
 **Exit criteria (all must be true to tag `v0.4.0`):**
-- [ ] TV series disc entries with episode-to-title mapping
-- [ ] Community voting on conflicting disc entries (MusicBrainz edit-voting model)
-- [ ] `ovid-client` JavaScript/Node library published to npm
-- [ ] Database at ≥10,000 disc entries
-- [ ] Federated node mode (local writes + upstream submission) — design complete and v1 shipped
+- [ ] TV series disc entries with episode-to-title mapping (`season_number`, `episode_number`, `episode_name`, TMDB season lookup)
+- [ ] Community voting on conflicting disc entries (MusicBrainz edit-voting model, ADR-0003)
+- [ ] `ovid-client` JavaScript/TypeScript library published to npm with cross-language fingerprint parity
+- [ ] Catalog seeded with best-effort **≥20 TV series** (`≥10,000` total discs tracked as community adoption KPI toward `v1.0.0`)
+- [ ] Federated node mode (`OVID_MODE=federated`, local writes + upstream submission, ADR-0004)
+- [ ] Tier-2 Post-Quantum Cryptography (ADR-0002: WireGuard LAN hop + `ML-DSA-87` snapshot/release signing) and automated 90-day `ip_hash` purge
 
 **Patch window:** `0.4.1` – `0.4.x`.
 
@@ -515,4 +516,4 @@ Each milestone ships documentation alongside the software. Documentation is neve
 
 ---
 
-*Document status: Draft v0.3 · Authors: Project founders · Last updated: 2026-04-01*
+*Document status: Updated for v0.4.0 planning · Authors: Project founders · Last updated: 2026-12-12*

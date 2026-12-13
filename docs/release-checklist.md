@@ -19,6 +19,7 @@ Run this checklist before tagging any public OVID or `ovid-client` release.
 
 - [ ] Run `./scripts/verify-pqc-tls.sh` against `oviddb.org`, `api.oviddb.org`, and `snapshots.oviddb.org` (`X25519MLKEM768` + HSTS)
 - [ ] Confirm `OVID_ENV=production`, `SESSION_COOKIE_SECURE=true`, `OVID_SECRET_KEY` (≥ 48 bytes), and daily `deploy/backup_db.sh` (`age -r age1pq1...`)
+- [ ] Confirm `0` open GitHub CodeQL code-scanning alerts (`gh api 'repos/The-Artificer-of-Ciphers-LLC/OVID/code-scanning/alerts?state=open'` returns `[]`)
 
 ## 4. Hardware Real-Disc Gate
 
@@ -32,6 +33,6 @@ Run this checklist before tagging any public OVID or `ovid-client` release.
 
 ## 5. Publication
 
-- [ ] Push `ovid-client-v<version>` tag → verify PyPI (`ovid-client==<version>`) and GitHub Release tarballs + `SHA256SUMS.txt`
-- [ ] Verify `https://snapshots.oviddb.org/latest` (`200` + `Range` `206`) and `docker compose --profile mirror up`
-- [ ] Push `v<version>` tag → verify GitHub Release
+- [ ] Tag and push `ovid-client-v<version>` **first** → wait for all release jobs (`Test suite`, `Publish to PyPI`, 3 `CLI binary` jobs, `GitHub Release (ovid-client)`) to succeed before tagging `v<version>`
+- [ ] Verify `GET https://api.oviddb.org/v1/sync/snapshot` and `curl -fsSI https://snapshots.oviddb.org/latest` (`200` + `Range` `206`), and `docker compose --profile mirror up`
+- [ ] Tag and push `v<version>` → verify `ovid-api` and `ovid-web` multi-arch (`linux/amd64`, `linux/arm64`) manifests in GHCR, 3 CLI binaries, and GitHub Release
