@@ -74,7 +74,9 @@ Look up a disc by primary fingerprint or any registered alias (`dvd1-*`, `dvdrea
         "aspect_ratio": "16:9",
         "main_title": "Special Features",
         "duration_secs": 3600,
-        "track_count": 2
+        "track_count": 2,
+        "season_number": null,
+        "episode_range": null
       }
     ]
   },
@@ -93,6 +95,11 @@ Look up a disc by primary fingerprint or any registered alias (`dvd1-*`, `dvdrea
       "chapter_count": 36,
       "is_main_feature": true,
       "display_name": "The Matrix",
+      "season_number": null,
+      "episode_number": null,
+      "episode_end_number": null,
+      "episode_name": null,
+      "tmdb_episode_id": null,
       "audio_tracks": [
         {"index": 0, "language": "en", "codec": "ac3", "channels": 6, "is_default": true}
       ],
@@ -116,7 +123,7 @@ Look up a disc by primary fingerprint or any registered alias (`dvd1-*`, `dvdrea
 Submit a new disc, attach metadata to a `pending_identification` disc, confirm an `unverified` disc (auto-promoting to `verified` on structural + release match), or flag a structural/release mismatch as `disputed`.
 
 - **Server primary selection:** When `fingerprint_aliases` includes `dvdread1-*` alongside `dvd1-*`, the server promotes `dvdread1-*` to primary on new disc creation.
-- **Request fields:** `fingerprint` (required), `format` (required), `region_code`, `disc_label`, `disc_side` (`1` = Side A | `2` = Side B), `aspect_ratio` (`"16:9"` | `"4:3"`), `upc`, `edition_name`, `disc_number`, `total_discs`, `disc_set_id`, `fingerprint_aliases[]`, `release` (`title` required min 1 char, `year`, `content_type`, `tmdb_id`, `imdb_id`, `original_language`), `titles[]` (optional; each with `title_index`, `title_type`, `duration_secs`, `chapter_count`, `is_main_feature`, `display_name`, `audio_tracks[]`, `subtitle_tracks[]`, `chapters[]`).
+- **Request fields:** `fingerprint` (required), `format` (required), `region_code`, `disc_label`, `disc_side` (`1` = Side A | `2` = Side B), `aspect_ratio` (`"16:9"` | `"4:3"`), `upc`, `edition_name`, `disc_number`, `total_discs`, `disc_set_id`, `fingerprint_aliases[]`, `release` (`title` required min 1 char, `year`, `content_type`, `tmdb_id`, `imdb_id`, `original_language`), `titles[]` (optional; each with `title_index`, `title_type`, `duration_secs`, `chapter_count`, `is_main_feature`, `display_name`, `season_number` (`int | null`, `>= 0`; `0` = Specials), `episode_number` (`int | null`, `>= 1`), `episode_end_number` (`int | null`, `>= episode_number` for 2-part episodes), `episode_name` (`str | null`, max 200 chars), `tmdb_episode_id` (`int | null`, `>= 1`), `audio_tracks[]`, `subtitle_tracks[]`, `chapters[]`). Note: if `episode_number` is set, `season_number` is required; if `episode_end_number` is set, `episode_number` is required and `episode_end_number >= episode_number`.
 - **Responses:**
   - `201 Created`: new disc created (`status: "unverified"`).
   - `200 OK`: existing disc updated/verified/disputed (`verified`, `disputed`, or `unverified` after identifying `pending_identification`).
@@ -138,6 +145,12 @@ Register an untitled disc fingerprint (`status: "pending_identification"`, no `r
 Update disc metadata (`edition_name`, `region_code`, `upc`, `disc_label`, `disc_side` (`1` | `2`), `aspect_ratio` (`"16:9"` | `"4:3"`), `disc_number`, `total_discs`, `disc_set_id`, `edit_note`). Passing explicit `null` for nullable fields (`edition_name`, `disc_label`, `disc_side`, `aspect_ratio`, `disc_set_id`) clears them. Records `disc_edits` audit entries.
 
 - **Responses:** `200 OK` (`DiscLookupResponse`) | `404 Not Found` (`disc` or `disc_set_id` not found) | `409 Conflict` (`integrity_error`) | `422 Unprocessable Entity`.
+
+### `PATCH /v1/disc/{fingerprint}/titles` *(Authenticated)*
+
+Update per-title episode mappings and `title_type` on an existing disc (`DiscTitlesPatchRequest`: `titles[]` with `title_index` required plus any of `title_type`, `season_number`, `episode_number`, `episode_end_number`, `episode_name`, `tmdb_episode_id`, and optional `edit_note`). Uses Pydantic `model_fields_set` semantics: omitted fields are left unchanged, while passing explicit `null` clears the corresponding nullable field. Records `disc_edits` audit entries.
+
+- **Responses:** `200 OK` (`DiscLookupResponse`) | `404 Not Found` (`disc` or referenced `title_index` not found) | `405 Method Not Allowed` (`mirror_mode` on read-only mirrors) | `422 Unprocessable Entity` (invalid episode ordering/dependency or schema failure).
 
 ### `POST /v1/disc/{fingerprint}/dispute` *(Authenticated)*
 
@@ -178,7 +191,7 @@ Search sets by release title or edition name using multi-token and trigram/fuzzy
 
 ### `GET /v1/set/{set_id}`
 
-Fetch a set (`id`, `release_id`, `release_title`, `release_year`, `edition_name`, `total_discs`) and its member disc summaries (`fingerprint`, `disc_number`, `format`, `edition_name`, `disc_label`, `disc_side`, `aspect_ratio`, `main_title`, `duration_secs`, `track_count`; unverified discs keep structural fields redacted). Returns `200 OK` | `404 Not Found` | `422 Unprocessable Entity`.
+Fetch a set (`id`, `release_id`, `release_title`, `release_year`, `edition_name`, `total_discs`) and its member disc summaries (`SiblingDiscSummary`: `fingerprint`, `disc_number`, `format`, `edition_name`, `disc_label`, `disc_side`, `aspect_ratio`, `main_title`, `duration_secs`, `track_count`, `season_number`, `episode_range`; unverified discs keep structural fields, `season_number`, and `episode_range` redacted as `null`). Returns `200 OK` | `404 Not Found` | `422 Unprocessable Entity`.
 
 ### `PATCH /v1/set/{set_id}` *(Authenticated)*
 

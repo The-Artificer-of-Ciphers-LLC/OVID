@@ -11,6 +11,19 @@ Integrate [OVID](https://oviddb.org) into [ARM (Automatic Ripping Machine)](http
 3. **Auto-register misses (`POST /v1/disc/register`):** When `OVID_API_TOKEN` is set and a disc is not yet in OVID, registers the fingerprint as `pending_identification`.
 4. **Fallback:** On miss, low confidence, or timeout, `arm/identify.py` delegates cleanly to ARM's original `identify_original.py`.
 
+### TV Series Episode Extraction
+
+When OVID returns mapped titles (`season_number` and `episode_number` present), `arm/identify_ovid.py` includes an `"episodes"` list on the extracted result, sorted by `title_index` (or `"episodes": []` when no titles have episode mappings):
+
+- `title_index` (`int`)
+- `episode_code` (`"S01E01"` for single episodes, `"S01E01-E02"` for combined multi-part episodes)
+- `season_number` (`int`)
+- `episode_number` (`int`)
+- `episode_end_number` (`int | null`)
+- `episode_name` (`str | null`)
+- `tmdb_episode_id` (`int | null`)
+- `duration_secs` (`int | null`)
+
 See [README](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/blob/main/README.md) for why OVID complements TMDB/OMDb, and [How to submit discs to OVID](submitting-discs.md) for contributing full metadata.
 
 ---

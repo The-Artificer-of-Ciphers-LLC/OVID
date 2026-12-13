@@ -76,8 +76,9 @@ In auto mode (without `--wizard`), if the disc has a non-empty volume label it s
 
 When scanning an optical drive with `--wizard` and `Total discs > 1`, `ovid` automatically ejects after each disc, prompts to insert the next disc in sequence, and confirms `Is this Disc X? [y/n/# to change]` so multi-disc sets (including Blu-ray + DVD combo packs) can be imported in one session.
 
-**TMDB matching, DVD metadata & platform notes:**
+**TMDB matching, TV episode mapping, DVD metadata & platform notes:**
 - `ovid scan --wizard` and `ovid submit` search TMDB via `/search/multi` (both movies and TV series) with progressive partial-title fallback, and also accept direct `movie:<id>`, `tv:<id>`, or full TMDB URLs. Set `TMDB_ACCESS_TOKEN` or `TMDB_API_KEY` to enable TMDB lookup.
+- **TV series episode matching:** When `content_type == "tv_series"`, `ovid scan --wizard` (and `ovid submit`) prompts for an optional Season number (`0` = Specials), fetches `/tv/{tmdb_id}/season/{season_number}` when TMDB credentials and `tmdb_id` are present, proposes duration-matched `SxxEyy` (or `SxxEyy-Ezz` for ~2× runtime 2-part episodes) mappings while filtering short menus/extras, and lets you accept, edit, or skip each title (with manual fallback when TMDB is unavailable). Mapped discs include `season_number`, `episode_number`, `episode_end_number`, `episode_name`, and `tmdb_episode_id` on `titles[]`. See [How to map TV series episodes](tv-series.md).
 - DVD IFO parsing extracts `disc_side` (`1` = Side A, `2` = Side B, VMG `0x002A`) and `aspect_ratio` (`4:3`/`16:9`, VTS `0x0200`) automatically and submits them in the payload.
 - **Hybrid DVD-Audio discs** (containing both `AUDIO_TS` and `VIDEO_TS`) are automatically fingerprinted from `VIDEO_TS` using the standard DVD pipeline.
 - On macOS, `ovid scan` reuses existing `/Volumes/...` mounts, retries transient drive spin-up errors, honors `--wait` when `--drive` is specified, and auto-discovers Homebrew `libdvdread.dylib`. If macOS blocks drive access with `EPERM`, grant Removable Volumes permission or mount the disc in Finder first (see [How to install ovid-client](installation.md)).
@@ -116,6 +117,10 @@ Interactive submission wizard for a disc folder, ISO, or drive.
 | `--region` | — | Disc region code |
 | `--api-url` | config/env | Override API base URL |
 | `--token` | config/env | Override Bearer JWT |
+
+## Python Client (`ovid.client`)
+
+In addition to the CLI commands above, `ovid.client.patch_disc_titles(fingerprint, titles, edit_note=None)` calls `PATCH /v1/disc/{fingerprint}/titles` to update or clear per-title episode mappings programmatically.
 
 ## Exit Codes
 
