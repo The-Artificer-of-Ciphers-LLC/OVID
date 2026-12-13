@@ -306,6 +306,42 @@ def whoami(api_url: str | None, token: str | None) -> None:
     click.echo(f"{user.get('username', 'unknown')} ({client.base_url})")
 
 
+@main.command()
+@click.argument("fingerprint")
+@click.argument(
+    "vote",
+    type=click.Choice(["approve", "reject", "abstain"], case_sensitive=False),
+)
+@click.option("--rationale", default=None, help="Optional rationale for your vote.")
+@click.option("--api-url", default=None, help="OVID API base URL.")
+@click.option("--token", default=None, help="Bearer token for API auth.")
+@click.option("--json", "-j", "output_json", is_flag=True, default=False, help="Output structured JSON.")
+def vote(
+    fingerprint: str,
+    vote: str,
+    rationale: str | None,
+    api_url: str | None,
+    token: str | None,
+    output_json: bool,
+) -> None:
+    """Cast a community vote (approve, reject, or abstain) on a disc."""
+    from ovid.client import OVIDClient
+
+    client = OVIDClient(base_url=api_url, token=token)
+    if not client.token:
+        click.echo("Not logged in. Run `ovid login`.", err=True)
+        sys.exit(1)
+
+    normalized_vote = vote.lower()
+    summary = client.vote_disc(fingerprint, normalized_vote, rationale=rationale)
+
+    if output_json:
+        click.echo(json.dumps(summary, indent=2))
+        return
+
+    _render_vote_summary(summary, normalized_vote)
+
+
 # ------------------------------------------------------------------
 # Auto-detection helpers
 # ------------------------------------------------------------------
@@ -528,6 +564,42 @@ def _render_lookup(data: dict) -> None:
         )
 
     console.print(table)
+
+
+def _render_vote_summary(summary: dict[str, Any], vote: str) -> None:
+    """Render community vote tally and consensus status."""
+    from rich.console import Console
+
+    console = Console()
+    fp = summary.get("fingerprint", "?")
+    status = summary.get("status", "unknown")
+    approve_count = summary.get("approve_count", 0)
+    reject_count = summary.get("reject_count", 0)
+    abstain_count = summary.get("abstain_count", 0)
+    approve_weight = summary.get("approve_weight", 0.0)
+    reject_weight = summary.get("reject_weight", 0.0)
+    total_voters = summary.get("total_voters", 0)
+    quorum_required = summary.get("quorum_required", 0)
+    weight_threshold = summary.get("weight_threshold", 0.0)
+    auto_resolved = bool(summary.get("auto_resolved", False))
+    resolved_action = summary.get("resolved_action")
+
+    console.print(f"\n[green]✓[/green] Vote recorded: [bold]{vote}[/bold] on {fp}")
+    console.print(f"  Disc status: {status}")
+    console.print(
+        f"  Tally: approve={approve_count} (weight {approve_weight}), "
+        f"reject={reject_count} (weight {reject_weight}), "
+        f"abstain={abstain_count}"
+    )
+    console.print(
+        f"  Quorum: {total_voters}/{quorum_required} voters "
+        f"(weight threshold: {weight_threshold})"
+    )
+    if auto_resolved:
+        action_str = f" — action: {resolved_action}" if resolved_action else ""
+        console.print(f"  [bold green]Consensus reached: auto-resolved{action_str}[/bold green]")
+    else:
+        console.print("  [dim]Consensus pending (not yet auto-resolved)[/dim]")
 
 
 if __name__ == "__main__":

@@ -224,6 +224,38 @@ class OVIDClient:
         self._raise_for_status(resp, "patch_disc_titles")
 
     # ------------------------------------------------------------------
+    # Voting
+    # ------------------------------------------------------------------
+
+    def vote_disc(
+        self,
+        fingerprint: str,
+        vote: str,
+        rationale: str | None = None,
+    ) -> dict[str, Any]:
+        """Cast or update a community vote on a disc via POST /v1/disc/{fingerprint}/vote."""
+        headers: dict[str, str] = {}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        url = f"{self.base_url}/v1/disc/{fingerprint}/vote"
+        payload: dict[str, Any] = {"vote": vote}
+        if rationale is not None:
+            payload["rationale"] = rationale
+
+        resp = self._post_with_retry(url, payload, headers)
+        if resp.status_code in (200, 201):
+            return resp.json()
+        self._raise_for_status(resp, "vote_disc")
+
+    def get_disc_votes(self, fingerprint: str) -> dict[str, Any]:
+        """Fetch community vote tally for a disc via GET /v1/disc/{fingerprint}/votes."""
+        url = f"{self.base_url}/v1/disc/{fingerprint}/votes"
+        resp = self._session.get(url)
+        if resp.status_code == 200:
+            return resp.json()
+        self._raise_for_status(resp, "get_disc_votes")
+
+    # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
 
