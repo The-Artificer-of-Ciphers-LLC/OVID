@@ -874,7 +874,14 @@ def test_detect_alternate_cut_pairs() -> None:
         {"title_index": 1, "duration_secs": 2500.0, "chapter_count": 6},
         {"title_index": 2, "duration_secs": 2500.0, "chapter_count": 6},
     ]
-    assert detect_alternate_cut_pairs(triple) == [(0, 1)]
+    assert detect_alternate_cut_pairs(triple) == []
+
+    # Four identical-duration regular episodes -> NOT flagged as alternate-cut twins
+    four_regular = [
+        {"title_index": i, "duration_secs": 2700.0, "chapter_count": 6}
+        for i in range(4)
+    ]
+    assert detect_alternate_cut_pairs(four_regular) == []
 
 
 def test_suggest_episode_mappings_alternate_cut_modes() -> None:
@@ -978,3 +985,63 @@ def test_suggest_episode_mappings_combined_cut_modes() -> None:
         layout_prefs=SeriesLayoutPrefs(combined_cut_mode="combined_duplicate"),
     )
     assert [(m["title_index"], m["episode_number"]) for m in one_ep_left] == [(1, 4)]
+
+
+def test_blakes7_disc3_bonus_play_all_and_unpaired_outlier_filter() -> None:
+    from ovid.tmdb import SeriesLayoutPrefs
+
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 50, "tmdb_episode_id": 500 + i}
+        for i in range(1, 9)
+    ]
+
+    # Case A: DVD / without Blu-ray clip names (unpaired +21.5% outlier Title 0 excluded)
+    dvd_titles = [
+        {"title_index": 0, "duration_secs": 3686.0, "chapter_count": 7},   # 1:01:26 bonus play-all
+        {"title_index": 1, "duration_secs": 3084.0, "chapter_count": 6},   # 51:24 Ep 5
+        {"title_index": 2, "duration_secs": 3084.0, "chapter_count": 6},   # 51:24 Ep 5 alt
+        {"title_index": 3, "duration_secs": 2985.0, "chapter_count": 6},   # 49:45 Ep 6
+        {"title_index": 4, "duration_secs": 2985.0, "chapter_count": 6},   # 49:45 Ep 6 alt
+    ]
+    dvd_maps = suggest_episode_mappings(
+        dvd_titles,
+        episodes,
+        1,
+        starting_episode=5,
+        layout_prefs=SeriesLayoutPrefs(alternate_cut_mode="same_episode"),
+    )
+    assert [(m["title_index"], m["episode_code"]) for m in dvd_maps] == [
+        (1, "S01E05"),
+        (2, "S01E05"),
+        (3, "S01E06"),
+        (4, "S01E06"),
+    ]
+
+    # Case B: Blu-ray with short bonus clips (Bonus Features Play-All filter excludes Title 0)
+    bd_titles = [
+        {
+            "title_index": 0,
+            "duration_secs": 3686.0,
+            "chapter_count": 7,
+            "clip_names": ["00010", "00011", "00012"],
+        },
+        {"title_index": 1, "duration_secs": 3084.0, "chapter_count": 6, "clip_names": ["00001"]},
+        {"title_index": 2, "duration_secs": 3084.0, "chapter_count": 6, "clip_names": ["00002"]},
+        {"title_index": 3, "duration_secs": 2985.0, "chapter_count": 6, "clip_names": ["00003"]},
+        {"title_index": 4, "duration_secs": 2985.0, "chapter_count": 6, "clip_names": ["00004"]},
+        {"title_index": 5, "duration_secs": 900.0, "chapter_count": 1, "clip_names": ["00010"]},
+        {"title_index": 6, "duration_secs": 1200.0, "chapter_count": 1, "clip_names": ["00011"]},
+    ]
+    bd_maps = suggest_episode_mappings(
+        bd_titles,
+        episodes,
+        1,
+        starting_episode=5,
+        layout_prefs=SeriesLayoutPrefs(alternate_cut_mode="same_episode"),
+    )
+    assert [(m["title_index"], m["episode_code"]) for m in bd_maps] == [
+        (1, "S01E05"),
+        (2, "S01E05"),
+        (3, "S01E06"),
+        (4, "S01E06"),
+    ]

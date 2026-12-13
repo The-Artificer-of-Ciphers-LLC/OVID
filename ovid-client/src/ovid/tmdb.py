@@ -413,40 +413,49 @@ def detect_alternate_cut_pairs(
     *,
     duration_tolerance_secs: float = 3.0,
 ) -> list[tuple[int, int]]:
-    """Pair sorted titles with matching durations (and chapter counts when present).
+    """Pair sorted titles whose duration+chapter cluster has exact size 2.
 
-    Each title index appears in at most one ``(primary_idx, alt_idx)`` pair.
+    Groups titles into connected clusters where any two titles match when
+    durations are within ``duration_tolerance_secs`` and chapter counts match
+    (when both are present). Only clusters of exact size ``2`` are emitted so
+    3+ identical-duration regular episodes are never flagged as alternate cuts.
     """
     sorted_titles = sorted(titles, key=_title_index)
-    used: set[int] = set()
+    valid: list[tuple[int, float, int | None]] = []
+    for t in sorted_titles:
+        dur = _title_duration(t)
+        if dur is None or dur <= 0:
+            continue
+        valid.append((_title_index(t), dur, _title_chapters(t)))
+
+    n = len(valid)
+    visited = [False] * n
     pairs: list[tuple[int, int]] = []
-    n = len(sorted_titles)
+
     for i in range(n):
-        t_a = sorted_titles[i]
-        idx_a = _title_index(t_a)
-        if idx_a in used:
+        if visited[i]:
             continue
-        dur_a = _title_duration(t_a)
-        if dur_a is None or dur_a <= 0:
-            continue
-        ch_a = _title_chapters(t_a)
-        for j in range(i + 1, n):
-            t_b = sorted_titles[j]
-            idx_b = _title_index(t_b)
-            if idx_b in used:
-                continue
-            dur_b = _title_duration(t_b)
-            if dur_b is None or dur_b <= 0:
-                continue
-            if abs(dur_a - dur_b) > duration_tolerance_secs:
-                continue
-            ch_b = _title_chapters(t_b)
-            if ch_a is not None and ch_b is not None and ch_a != ch_b:
-                continue
-            used.add(idx_a)
-            used.add(idx_b)
-            pairs.append((idx_a, idx_b))
-            break
+        visited[i] = True
+        queue = [i]
+        cluster: list[int] = [i]
+        while queue:
+            cur = queue.pop(0)
+            _, dur_a, ch_a = valid[cur]
+            for j in range(n):
+                if visited[j]:
+                    continue
+                _, dur_b, ch_b = valid[j]
+                if abs(dur_a - dur_b) > duration_tolerance_secs:
+                    continue
+                if ch_a is not None and ch_b is not None and ch_a != ch_b:
+                    continue
+                visited[j] = True
+                queue.append(j)
+                cluster.append(j)
+        if len(cluster) == 2:
+            idx_a = valid[cluster[0]][0]
+            idx_b = valid[cluster[1]][0]
+            pairs.append((min(idx_a, idx_b), max(idx_a, idx_b)))
     return pairs
 
 
@@ -525,14 +534,6 @@ def suggest_episode_mappings(
     alt_mode = layout_prefs.alternate_cut_mode if layout_prefs is not None else None
     comb_mode = layout_prefs.combined_cut_mode if layout_prefs is not None else None
 
-    alt_by_primary: dict[int, int] = {}
-    if alt_mode in ("drop_alternate", "same_episode"):
-        alt_pairs = detect_alternate_cut_pairs(one_x_titles)
-        alt_indices = {alt_idx for _, alt_idx in alt_pairs}
-        if alt_mode == "same_episode":
-            alt_by_primary = dict(alt_pairs)
-        one_x_titles = [t for t in one_x_titles if _title_index(t) not in alt_indices]
-
     # 1. Detect composite titles (Blu-ray clip_names first, then DVD duration+chapter heuristic)
     composite_constituents: dict[int, list[Any]] = {}
 
@@ -589,6 +590,72 @@ def suggest_episode_mappings(
                         best_slice = slice_t
             if best_slice is not None:
                 composite_constituents[t_idx] = best_slice
+
+    # 1b. Bonus Features Play-All filter (Blu-ray clip_names containing >= 2 short titles)
+    if typical_secs is not None:
+        short_titles = [
+            t for t in sorted_titles
+            if (dur := _title_duration(t)) is not None and 30.0 <= dur < one_x_min and _title_clip_names(t)
+        ]
+        if short_titles:
+            bonus_play_all_indices: set[int] = set()
+            for t in [*one_x_titles, *long_candidates]:
+                t_idx = _title_index(t)
+                if t_idx in composite_constituents or t_idx in bonus_play_all_indices:
+                    continue
+                clips_a = _title_clip_names(t)
+                if len(clips_a) < 2:
+                    continue
+                dur_a = _title_duration(t)
+                matched_shorts: set[int] = set()
+                for st in short_titles:
+                    st_idx = _title_index(st)
+                    if st_idx == t_idx:
+                        continue
+                    clips_b = _title_clip_names(st)
+                    if not clips_b or len(clips_b) >= len(clips_a):
+                        continue
+                    dur_b = _title_duration(st)
+                    if dur_a is not None and dur_b is not None and dur_b >= dur_a:
+                        continue
+                    if _contains_clip_sequence(clips_a, clips_b) is not None:
+                        matched_shorts.add(st_idx)
+                        if len(matched_shorts) >= 2:
+                            bonus_play_all_indices.add(t_idx)
+                            break
+            if bonus_play_all_indices:
+                one_x_titles = [t for t in one_x_titles if _title_index(t) not in bonus_play_all_indices]
+                long_candidates = [t for t in long_candidates if _title_index(t) not in bonus_play_all_indices]
+
+    # 1c. Unpaired duration-outlier filter on twin-paired discs
+    twin_pairs = detect_alternate_cut_pairs(one_x_titles)
+    if len(twin_pairs) >= 2:
+        paired_indices = {idx for pair in twin_pairs for idx in pair}
+        paired_durs = [
+            dur for t in one_x_titles
+            if _title_index(t) in paired_indices and (dur := _title_duration(t)) is not None
+        ]
+        if paired_durs:
+            paired_median = statistics.median(paired_durs)
+            low_bound = 0.85 * paired_median
+            high_bound = 1.15 * paired_median
+            one_x_titles = [
+                t for t in one_x_titles
+                if _title_index(t) in paired_indices
+                or (
+                    (dur := _title_duration(t)) is not None
+                    and low_bound <= dur <= high_bound
+                )
+            ]
+
+    # 1d. Apply alternate-cut mode preferences before episode assignment
+    alt_by_primary: dict[int, int] = {}
+    if alt_mode in ("drop_alternate", "same_episode"):
+        alt_pairs = detect_alternate_cut_pairs(one_x_titles)
+        alt_indices = {alt_idx for _, alt_idx in alt_pairs}
+        if alt_mode == "same_episode":
+            alt_by_primary = dict(alt_pairs)
+        one_x_titles = [t for t in one_x_titles if _title_index(t) not in alt_indices]
 
     # 2. Assign sequential episodes to individual (and standalone 2-part) titles FIRST
     individual_playable: list[Any] = [

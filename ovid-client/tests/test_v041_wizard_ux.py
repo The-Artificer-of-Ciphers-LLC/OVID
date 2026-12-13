@@ -960,7 +960,7 @@ def test_disc1_alternate_cut_tip_and_carryover_yes_disc2_disc3(monkeypatch) -> N
         console=con1,
         layout_state_out=layout_state1,
     )
-    assert "Detected 1 matching-duration alternate-cut pair(s) (e.g. Titles 0 & 1)" in buf1.getvalue()
+    assert "Detected 1 alternate-cut pair(s) (e.g. Titles 0 & 1)" in buf1.getvalue()
     assert upd1.titles[0].episode_number == 1
     assert upd1.titles[1].episode_number == 1
     assert next_ep == 2
@@ -1148,3 +1148,61 @@ def test_cli_scan_tv_layout_option_valid_and_invalid(monkeypatch, tmp_path: Path
         alternate_cut_mode="same_episode",
         combined_cut_mode="combined_duplicate",
     )
+
+
+def test_p_same_and_p_drop_inline_commands_blakes7_disc3(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 50, "tmdb_episode_id": 6000 + i}
+        for i in range(1, 9)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # Blake's 7 Disc 3: Title 0 (3686s, 7ch) + Titles 1&2 (3084s, 6ch) + Titles 3&4 (2985s, 6ch)
+    s_disc3 = NormalizedDiscStructure(
+        fingerprint="fp-b7-d3",
+        format="dvd",
+        source_type="dvd_folder",
+        titles=[
+            NormalizedTitle(title_index=0, duration_secs=3686, chapter_count=7, is_main_feature=True),
+            NormalizedTitle(title_index=1, duration_secs=3084, chapter_count=6, is_main_feature=False),
+            NormalizedTitle(title_index=2, duration_secs=3084, chapter_count=6, is_main_feature=False),
+            NormalizedTitle(title_index=3, duration_secs=2985, chapter_count=6, is_main_feature=False),
+            NormalizedTitle(title_index=4, duration_secs=2985, chapter_count=6, is_main_feature=False),
+        ],
+    )
+
+    answers = iter(["1", "p same", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 5)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    layout_state: dict = {}
+    upd, _, next_ep = _prompt_tv_episode_mappings(
+        s_disc3, tmdb_id=777, console=con, default_starting_episode=5, layout_state_out=layout_state
+    )
+    assert "Detected 2 alternate-cut pair(s) (e.g. Titles 1 & 2)" in buf.getvalue()
+    assert upd.titles[0].episode_number is None
+    assert upd.titles[1].episode_number == 5
+    assert upd.titles[2].episode_number == 5
+    assert upd.titles[3].episode_number == 6
+    assert upd.titles[4].episode_number == 6
+    assert next_ep == 7
+    assert layout_state["prefs"].alternate_cut_mode == "same_episode"
+
+    # Also test 'p drop'
+    answers_drop = iter(["1", "p drop", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers_drop))
+    layout_state_drop: dict = {}
+    upd_drop, _, next_ep_drop = _prompt_tv_episode_mappings(
+        s_disc3, tmdb_id=777, console=Console(file=StringIO(), force_terminal=False, width=200),
+        default_starting_episode=5, layout_state_out=layout_state_drop,
+    )
+    assert upd_drop.titles[0].episode_number is None
+    assert upd_drop.titles[1].episode_number == 5
+    assert upd_drop.titles[2].episode_number is None
+    assert upd_drop.titles[3].episode_number == 6
+    assert upd_drop.titles[4].episode_number is None
+    assert next_ep_drop == 7
+    assert layout_state_drop["prefs"].alternate_cut_mode == "drop_alternate"

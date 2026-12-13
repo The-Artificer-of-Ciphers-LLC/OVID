@@ -659,6 +659,7 @@ def _prompt_tv_episode_mappings(
         layout_prefs if (layout_prefs is not None and not layout_prefs.is_empty()) else None
     )
 
+    starting_episode: int = default_starting_episode
     suggestions: list[dict[str, Any]] = []
     if episodes:
         starting_episode = IntPrompt.ask(
@@ -686,8 +687,8 @@ def _prompt_tv_episode_mappings(
             if pairs:
                 first_a, first_b = pairs[0]
                 console.print(
-                    f"[dim]Detected {len(pairs)} matching-duration alternate-cut pair(s) "
-                    f"(e.g. Titles {first_a} & {first_b}) — your mapping pattern can carry over to Disc 2+.[/dim]"
+                    f"[dim]Detected {len(pairs)} alternate-cut pair(s) "
+                    f"(e.g. Titles {first_a} & {first_b}) — enter 'p same' to map twins to the same episode or 'p drop' to drop alternates.[/dim]"
                 )
         suggestions = suggest_episode_mappings(
             structure.titles,
@@ -943,7 +944,7 @@ def _prompt_tv_episode_mappings(
             console.print("[dim]No episode mappings currently selected.[/dim]")
         console.print(
             "[dim]Commands: \\[a] accept  \\[c #] toggle Title # 1-ep <-> 2-ep (e.g. 'c 0')  "
-            "\\[m #] mark combined dup  \\[#=1-2] set range  "
+            "\\[m #] mark combined dup  \\[p same|drop] twin pairs  \\[#=1-2] set range  "
             "\\[x #] drop (e.g. 'x 0 2' or 'x 0-2')  \\[#] edit Title #  "
             "\\[u] undo  \\[r] reset  \\[e] edit all  \\[s] skip  \\[?] help[/dim]"
         )
@@ -971,6 +972,7 @@ def _prompt_tv_episode_mappings(
                     "  a         accept current mappings\n"
                     "  c 0       toggle Title 0 between 1-ep and 2-ep (aliases: combine 0, split 0, toggle 0)\n"
                     "  m 0       toggle Title 0 as non-consuming combined duplicate (aliases: dup 0, composite 0)\n"
+                    "  p same    map alternate-cut twin pairs to the same episode (or 'p drop' to drop alternates; aliases: pairs same/drop)\n"
                     "  0=1-2     set Title 0 to episodes 1-2 (or 0 1-2, 2 1, 0=s / 0 s to drop)\n"
                     "  0         edit Title 0 interactively\n"
                     "  x 0       drop Title 0 (or multi-drop: 'x 0 2 4', 'x 0,2,4', 'x 3-4') and shift subsequent titles\n"
@@ -993,6 +995,31 @@ def _prompt_tv_episode_mappings(
             if action_low in ("e", "edit"):
                 undo_stack.append(copy.deepcopy(current_by_idx))
                 current_by_idx = _run_edit_loop(current_by_idx)
+                break
+
+            m_pairs = re.fullmatch(r"(?:p|pairs)\s+(same|drop)", action_low)
+            if m_pairs:
+                if not episodes:
+                    console.print("[yellow]No TMDB episode list loaded; map manually.[/yellow]")
+                    continue
+                mode = "same_episode" if m_pairs.group(1) == "same" else "drop_alternate"
+                undo_stack.append(copy.deepcopy(current_by_idx))
+                comb_mode = active_prefs.combined_cut_mode if active_prefs is not None else None
+                active_prefs = SeriesLayoutPrefs(
+                    alternate_cut_mode=mode,
+                    combined_cut_mode=comb_mode,
+                )
+                if layout_state_out is not None:
+                    layout_state_out["prefs"] = active_prefs
+                new_suggestions = suggest_episode_mappings(
+                    structure.titles,
+                    episodes,
+                    season_number,
+                    starting_episode=starting_episode,
+                    layout_prefs=active_prefs,
+                )
+                current_by_idx = {m["title_index"]: dict(m) for m in new_suggestions}
+                console.print(f"[dim]Applied {active_prefs.describe()} to proposed mappings.[/dim]")
                 break
 
             m_combine = re.fullmatch(r"(?:c|combine|split|toggle)(?:\s+(.*))?", action_low)
