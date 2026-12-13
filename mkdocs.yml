@@ -47,6 +47,7 @@ nav:
   - Reference:
     - REST API: api-reference.md
     - CLI (ovid-client): cli-reference.md
+    - JS/TS SDK (@oviddb/client): js-client-reference.md
     - Disc Fingerprint Specification: fingerprint-spec.md
     - Sync Protocol (v1): sync-spec.md
     - Data Dump Format: dump-format.md
