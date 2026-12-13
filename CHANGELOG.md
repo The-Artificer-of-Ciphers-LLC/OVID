@@ -4,6 +4,13 @@ All notable changes to OVID are documented in this file.
 
 This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILESTONE.PATCH` during pre-release development. See the [product spec](docs/OVID-product-spec.md) for the versioning scheme.
 
+## [0.4.2] — 2026-12-13
+
+### Added & Changed
+- **TV season/edition prompts, set matching, and inline combine/split (#68, #71):** Upfront TV season prompt, volume-label season/disc hints, improved set filtering/matching, and inline TV episode combine/split with automatic re-cascade in `ovid scan --wizard`.
+- **Web UI & README polish (#65, #66, #67):** Added GitHub repository link to the Web UI `NavBar` and `Footer`, added CI/Release/PyPI/npm/Docs/License status badges to `README.md`, and reordered `Status & Releases` in reverse chronological order.
+- **PyPI Trusted Publisher & unified release pipeline (#69):** Scoped PyPI Trusted Publishing to the `pypi` GitHub environment, unified releases on `v*` tags, and refreshed `ovid-client` PyPI metadata.
+
 ## [0.4.1] — 2026-12-13
 
 ### Changed & Improved
@@ -89,6 +96,7 @@ This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILE
 
 **Foundation & Core Pipeline** — Initial release proving the end-to-end OVID pipeline (`OVID-DVD-1` fingerprinting, FastAPI CRUD + search, GitHub/Apple/IndieAuth auth, CLI `fingerprint`/`lookup`/`submit`, PostgreSQL + Alembic schema, and initial docs/tests).
 
+[0.4.2]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.2.0...v0.3.0

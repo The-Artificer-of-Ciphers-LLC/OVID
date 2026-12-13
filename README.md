@@ -8,7 +8,7 @@
 [![Code License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE)
 [![Data License](https://img.shields.io/badge/data%20license-CC0%201.0-lightgrey)](docs/data-license.md)
 
-OVID (`v0.4.1`) is an open, community-driven database of optical disc fingerprints (DVD, Blu-ray, and 4K UHD). It lets media software identify discs by structure, retrieve accurate metadata, and integrate with tools like [ARM (Automatic Ripping Machine)](docs/arm-integration.md).
+OVID (`v0.4.2`) is an open, community-driven database of optical disc fingerprints (DVD, Blu-ray, and 4K UHD). It lets media software identify discs by structure, retrieve accurate metadata, and integrate with tools like [ARM (Automatic Ripping Machine)](docs/arm-integration.md).
 
 All disc metadata is dedicated to the public domain under **[CC0 1.0 Universal](docs/data-license.md)**. Software is licensed under **[AGPL-3.0-or-later](LICENSE)**.
 
@@ -50,6 +50,7 @@ docker compose exec api python scripts/seed.py
 
 ## Status & Releases
 
+- **`v0.4.2`** (2026-12-13, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.4.2), `ovid-client` on PyPI) — TV season/edition prompts, volume-label hints, set matching, and inline episode combine/split with re-cascade (#68, #71); Web UI GitHub repository links (#65); README status badges & reverse-chronological releases (#66, #67); and `pypi` Trusted Publisher + unified `v*` release pipeline (#69).
 - **`v0.4.1`** (2026-12-13, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.4.1), `ovid-client` on PyPI) — Multi-disc & TV wizard UX overhaul (`--no-eject`, carried-forward season/episode/set state, edit-loop re-confirmation with cascading defaults), Play-All / composite & bonus documentary filtering, ARM duplicate-episode suppression, admin self-approve override, and submitter `bad_import` self-revert + inline `unverified` episode editing.
 - **`v0.4.0`** (2026-12-12, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.4.0), `ovid-client` on PyPI, `@oviddb/client` on npm) — TV series episode-to-title mapping (`PATCH /v1/disc/{fp}/titles`, ARM `SxxEyy`, Web UI `EpisodeMapper`), community edit voting (`ADR-0003`), `@oviddb/client` JS/TS SDK, federated node mode (`OVID_MODE=federated`, `ADR-0004`), Tier-2 PQC hybrid `ML-DSA-87 + Ed25519` signing (`ADR-0002`), and 90-day IP-hash purge.
 - **`v0.3.0`** (2026-12-08, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.3.0), `ovid-client` on PyPI) — Public Launch: `dvdread1-*` primary migration, multi-disc sets & double-sided DVD metadata (`disc_side`, `aspect_ratio`, `disc_label`), sequential multi-disc `ovid scan --wizard` & `ovid eject`, hybrid DVD-Audio auto-detection, TMDB `/search/multi` + OVID multi-token/fuzzy search, chapter names & `bdmt`, `/stats` & `GET /v1/stats`, Sync Protocol v1 + `snapshots.oviddb.org`, `HttpOnly` cookie auth, Tier-1 Post-Quantum Cryptography (`X25519MLKEM768`, `HS384`, AES-256-GCM, `age1pq1` backups), and hardened release pipelines.
