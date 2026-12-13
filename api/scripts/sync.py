@@ -44,6 +44,11 @@ if _api_root not in sys.path:
     sys.path.insert(0, _api_root)
 
 from app.database import Base  # noqa: E402
+from app.federation import (  # noqa: E402
+    has_unsynced_outbox_items,
+    is_federated_mode,
+    push_federated_outbox,
+)
 from app.models import (  # noqa: E402
     Disc,
     DiscChapter,
@@ -64,7 +69,7 @@ SUPPORTED_PROTOCOL_VERSION = 1
 
 # Daemon version reported in the D-23 User-Agent convention (mirrors the
 # FastAPI app version line in main.py).
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 # Dead-man switch env vars (D-22).  Ping URLs are bearer secrets: env-only,
 # never committed, never logged — _ping logs the env var NAME only (T-04-14).
@@ -160,8 +165,9 @@ def get_install_uuid(db: Session) -> str:
 def _sync_client(db: Session | None = None, timeout: httpx.Timeout | None = None) -> httpx.Client:
     """httpx.Client carrying the D-23 User-Agent on every /v1/sync request."""
     install_uuid = get_install_uuid(db) if db is not None else "no-db"
+    mode_label = "federated" if is_federated_mode() else "mirror"
     headers = {
-        "User-Agent": f"ovid-sync-daemon/{__version__} (mirror; {install_uuid})"
+        "User-Agent": f"ovid-sync-daemon/{__version__} ({mode_label}; {install_uuid})"
     }
     if timeout is None:
         timeout = httpx.Timeout(30.0, read=60.0)
@@ -238,6 +244,10 @@ def check_parity(db: Session, head_counts: dict | None) -> str:
     resets the streak.  Returns "ok" | "mismatch" | "frozen" | "skipped".
     """
     if not head_counts:
+        return "skipped"
+
+    if is_federated_mode() and has_unsynced_outbox_items(db):
+        logger.info("sync_parity_skipped reason=federated_unsynced_outbox")
         return "skipped"
 
     local = _local_counts(db)
@@ -574,6 +584,9 @@ def sync_once(source_url: str, db: Session, client: httpx.Client | None = None) 
             )
             _ping(SYNC_FAIL_URL_ENV, suffix="/fail")
             return 0
+
+        if is_federated_mode():
+            push_federated_outbox(source_url, db, client=client)
 
         # Check head
         logger.info("sync_check_head url=%s", source_url)
@@ -1053,6 +1066,10 @@ def main():
         help="Run a single sync pass and exit",
     )
     group.add_argument(
+        "--push-only", action="store_true",
+        help="Push pending federated outbox items upstream and exit",
+    )
+    group.add_argument(
         "--daemon", action="store_true", default=True,
         help="Run continuously (default)",
     )
@@ -1095,6 +1112,20 @@ def main():
             logger.info("bootstrap_done records=%d", imported)
         finally:
             db.close()
+
+    if args.push_only:
+        engine = make_engine()
+        SessionLocal = make_session_factory(engine)
+        db = SessionLocal()
+        try:
+            stats = push_federated_outbox(source_url, db)
+            logger.info(
+                "federated_push_only_complete pushed=%d synced=%d conflict=%d failed=%d",
+                stats["pushed"], stats["synced"], stats["conflict"], stats["failed"],
+            )
+        finally:
+            db.close()
+        return
 
     if args.once:
         engine = make_engine()

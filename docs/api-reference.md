@@ -290,6 +290,21 @@ Mirror sync endpoints are normatively specified in [Sync Protocol v1](sync-spec.
 
 ---
 
+## Federation (`/v1/federation`)
+
+Operator endpoints for managing the local `federation_outbox` queue when running with `OVID_MODE=federated` (see [How to run a federated node](federation.md) and [ADR-0004](adr/0004-federated-node-mode.md)).
+
+- **Authentication & Role:** Requires `editor` or `admin` role.
+- **Mode Guard:** Returns `404` (`federation_disabled`) when `OVID_MODE` is not `federated`.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/v1/federation/outbox` | List outbox items (optional `status` filter, e.g. `pending`, `conflict`, `synced`, `dismissed`). |
+| `POST` | `/v1/federation/outbox/{item_id}/retry` | Reset a `conflict` outbox item back to `pending` so the next sync cycle re-attempts pushing it. |
+| `POST` | `/v1/federation/outbox/{item_id}/dismiss` | Mark a `conflict` outbox item as `dismissed` to accept canonical state. |
+
+---
+
 ## Error Envelopes
 
 OVID returns JSON errors in one of three shapes depending on the layer:
@@ -298,7 +313,7 @@ OVID returns JSON errors in one of three shapes depending on the layer:
 2. **Auth & Sync FastAPI `HTTPException`s:** `{ "detail": "..." }`
 3. **Mirror read-only middleware (`OVID_MODE=mirror`):** HTTP `405` `{ "error": "mirror_mode", "message": "..." }`
 
-Common status codes: `400` (`invalid_submission`, `validation_error`, `link_requires_domain`, `cannot_unlink_last`), `401` (`unauthorized`), `403` (`forbidden`, `insufficient_trust`, `self_vote_forbidden`), `404` (`not_found`), `405` (`mirror_mode`), `409` (`identity_conflict`, `invalid_state`, `email_conflict`, `pending_link_invalid`), `422` (Pydantic validation), `429` (`rate_limited`), `501` (provider not configured), `504` (`gateway_timeout`).
+Common status codes: `400` (`invalid_submission`, `validation_error`, `link_requires_domain`, `cannot_unlink_last`), `401` (`unauthorized`), `403` (`forbidden`, `insufficient_trust`, `self_vote_forbidden`), `404` (`not_found`, `federation_disabled`), `405` (`mirror_mode`), `409` (`identity_conflict`, `invalid_state`, `email_conflict`, `pending_link_invalid`), `422` (Pydantic validation), `429` (`rate_limited`), `501` (provider not configured), `504` (`gateway_timeout`).
 
 ---
 

@@ -179,6 +179,7 @@ _PRIVATE_PGDUMP_TABLES = (
     "mastodon_oauth_clients",
     "disc_edits",
     "disc_votes",
+    "federation_outbox",
 )
 
 

@@ -27,6 +27,14 @@ canonical OVID server and self-hosted mirrors: the three `/v1/sync/*`
 endpoints, the diff record schema, the CC0 snapshot format, the bootstrap
 handshake, and the integrity/observability contract.
 
+> **Federated mode (`OVID_MODE=federated`):** Federated nodes are fully compatible
+> with Sync Protocol v1 (`protocol_version = 1`). In federated mode, `sync.py`
+> runs a **push-then-pull** cycle: it first pushes queued `federation_outbox`
+> items to the upstream canonical server (`SYNC_UPSTREAM_TOKEN`) and then runs the
+> standard v1 pull (`GET /v1/sync/head`, `GET /v1/sync/diff`) with canonical-wins
+> reconciliation. See [ADR-0004](adr/0004-federated-node-mode.md) and
+> [How to run a federated node](federation.md).
+
 - The wire protocol version is carried as an integer `protocol_version`
   field, currently **1**, in two places: the snapshot header line (§5) and
   the `/v1/sync/head` response (§2.1).
@@ -432,6 +440,12 @@ Row-count integrity check between mirror and canonical:
 
   ```
   User-Agent: ovid-sync-daemon/<version> (mirror; <install-uuid>)
+  ```
+
+  In `OVID_MODE=federated`, the daemon identifies itself as:
+
+  ```
+  User-Agent: ovid-sync-daemon/0.4.0 (federated; <install_uuid>)
   ```
 
   where `<version>` is the daemon's software version and `<install-uuid>` is

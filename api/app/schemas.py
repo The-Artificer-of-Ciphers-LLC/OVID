@@ -599,3 +599,31 @@ class StatsResponse(BaseModel):
     upc_lookups: int
     discs_by_format: dict[str, int]
     discs_by_status: dict[str, int]
+
+
+# ---------------------------------------------------------------------------
+# Federation outbox schemas (ADR-0004)
+# ---------------------------------------------------------------------------
+class FederationOutboxItem(BaseModel):
+    id: str
+    disc_id: str | None = None
+    fingerprint: str
+    source_node_id: str
+    status: str
+    attempts: int
+    upstream_status_code: int | None = None
+    last_error: str | None = None
+    created_at: str
+    updated_at: str
+    synced_at: str | None = None
+
+
+class FederationOutboxListResponse(BaseModel):
+    request_id: str
+    mode: str
+    source_node_id: str
+    total: int
+    pending_count: int
+    conflict_count: int
+    synced_count: int
+    items: list[FederationOutboxItem] = Field(default_factory=list)
