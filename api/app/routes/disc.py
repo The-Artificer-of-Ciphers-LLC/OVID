@@ -39,6 +39,7 @@ from app.verification import (
     resolve_dispute,
     verify,
 )
+from app.voting import cast_vote, close_open_votes, get_active_vote_summary
 from app.schemas import (
     STATUS_CONFIDENCE,
     ChapterResponse,
@@ -51,6 +52,8 @@ from app.schemas import (
     DiscSubmitRequest,
     DiscSubmitResponse,
     DiscTitlesPatchRequest,
+    DiscVoteRequest,
+    DiscVoteSummaryResponse,
     DisputeFlagRequest,
     DisputeResolveRequest,
     DisputedDiscsResponse,
@@ -811,6 +814,7 @@ async def resolve_dispute_endpoint(
     if body.reason:
         edit_note = f"{edit_note} — {body.reason.strip()}"
     disc.seq_num = next_seq(db)
+    close_open_votes(db, disc.id)
     db.add(
         DiscEdit(
             disc_id=disc.id,
@@ -1507,6 +1511,61 @@ def flag_disc_dispute(
     )
     db.commit()
     return {"request_id": request_id, "fingerprint": disc.fingerprint, "status": "disputed"}
+
+
+@router.post("/disc/{fingerprint}/vote", response_model=DiscVoteSummaryResponse)
+@limiter.shared_limit(AUTH_WRITE_LIMIT, scope="disc_write:vote")
+@limiter.limit(_dynamic_limit)
+def vote_on_disputed_disc(
+    fingerprint: str,
+    body: DiscVoteRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """Cast or update a weighted community vote on a disputed disc (ADR-0003)."""
+    request_id: str = getattr(request.state, "request_id", None) or str(uuid.uuid4())
+    resolution = resolve_disc_identity(db, fingerprint)
+    if resolution is None:
+        return _error_response(request_id, "not_found", "Disc not found", 404)
+    disc = resolution.disc
+
+    if disc.status != "disputed":
+        return _error_response(
+            request_id,
+            "invalid_state",
+            "Voting is only allowed on disputed discs",
+            409,
+        )
+
+    if (
+        disc.submitted_by is not None
+        and str(disc.submitted_by) == str(current_user.id)
+        and body.vote == "approve"
+    ):
+        return _error_response(
+            request_id,
+            "self_vote_forbidden",
+            "Original submitter cannot vote approve on their own disputed disc",
+            403,
+        )
+
+    return cast_vote(db, disc, current_user, body.vote, body.rationale, request_id)
+
+
+@router.get("/disc/{fingerprint}/votes", response_model=DiscVoteSummaryResponse)
+@limiter.limit(_dynamic_limit)
+def get_disc_votes(
+    fingerprint: str,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> Any:
+    """Return active dispute round votes and consensus tally for a disc."""
+    request_id: str = getattr(request.state, "request_id", None) or str(uuid.uuid4())
+    resolution = resolve_disc_identity(db, fingerprint)
+    if resolution is None:
+        return _error_response(request_id, "not_found", "Disc not found", 404)
+    return get_active_vote_summary(db, resolution.disc, request_id)
 
 
 @router.get("/disc/{fingerprint}/edits", response_model=DiscEditsListResponse)

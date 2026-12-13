@@ -107,6 +107,9 @@ class Disc(Base):
         secondary="disc_releases", back_populates="discs"
     )
     edits: Mapped[list["DiscEdit"]] = relationship(back_populates="disc")
+    votes: Mapped[list["DiscVote"]] = relationship(
+        back_populates="disc", cascade="all, delete-orphan"
+    )
     disc_set: Mapped["DiscSet | None"] = relationship(back_populates="discs")
     identity_aliases: Mapped[list["DiscIdentityAlias"]] = relationship(
         back_populates="disc",
@@ -589,3 +592,50 @@ class StatsCounter(Base):
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+
+
+# ---------------------------------------------------------------------------
+# disc_votes — community consensus voting on disputed discs (ADR-0003)
+# ---------------------------------------------------------------------------
+class DiscVote(Base):
+    __tablename__ = "disc_votes"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    disc_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("discs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    dispute_round: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    vote: Mapped[str] = mapped_column(String(16), nullable=False)
+    weight: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    disc: Mapped["Disc"] = relationship(back_populates="votes")
+    user: Mapped["User"] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint(
+            "disc_id",
+            "user_id",
+            "dispute_round",
+            name="uq_disc_votes_disc_user_round",
+        ),
+    )

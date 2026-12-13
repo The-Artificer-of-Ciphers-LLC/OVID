@@ -178,6 +178,7 @@ _PRIVATE_PGDUMP_TABLES = (
     "oauth_states",
     "mastodon_oauth_clients",
     "disc_edits",
+    "disc_votes",
 )
 
 

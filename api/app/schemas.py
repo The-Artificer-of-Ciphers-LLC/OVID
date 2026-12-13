@@ -220,6 +220,40 @@ class DisputeFlagRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
 
 
+class DiscVoteRequest(BaseModel):
+    vote: Literal["approve", "reject", "abstain"]
+    rationale: str | None = Field(default=None, max_length=1000)
+
+
+class DiscVoteItem(BaseModel):
+    user_id: str
+    username: str
+    display_name: str | None = None
+    role: str
+    vote: str
+    weight: int
+    rationale: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class DiscVoteSummaryResponse(BaseModel):
+    request_id: str
+    fingerprint: str
+    status: str
+    quorum_required: int = 3
+    weight_threshold: int = 4
+    approve_count: int = 0
+    reject_count: int = 0
+    abstain_count: int = 0
+    approve_weight: int = 0
+    reject_weight: int = 0
+    total_voters: int = 0
+    auto_resolved: bool = False
+    resolved_action: Literal["verify", "reject"] | None = None
+    votes: list[DiscVoteItem] = Field(default_factory=list)
+
+
 class DiscPatchRequest(BaseModel):
     edition_name: str | None = None
     region_code: str | None = None
