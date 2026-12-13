@@ -882,3 +882,327 @@ def test_inline_space_separated_assignment_alternate_cuts(monkeypatch) -> None:
     assert updated.titles[2].episode_number == 1
     assert updated.titles[3].episode_number == 2
     assert updated.titles[4].episode_number == 2
+
+
+# ---------------------------------------------------------------------------
+# Issue #75: Layout inference, Disc 1 -> 2 -> 3 carry-over, and --tv-layout CLI
+# ---------------------------------------------------------------------------
+
+
+def test_infer_layout_prefs_from_mappings() -> None:
+    from ovid.scan import _infer_layout_prefs_from_mappings
+
+    structure = NormalizedDiscStructure(
+        fingerprint="fp-infer",
+        format="dvd",
+        source_type="dvd_folder",
+        titles=[
+            NormalizedTitle(title_index=0, duration_secs=5040, chapter_count=20, is_main_feature=True),
+            NormalizedTitle(title_index=1, duration_secs=2520, chapter_count=6, is_main_feature=False),
+            NormalizedTitle(title_index=2, duration_secs=2521, chapter_count=6, is_main_feature=False),
+        ],
+    )
+    suggestions = [
+        {"title_index": 0, "episode_number": 1, "episode_end_number": 2},
+        {"title_index": 1, "episode_number": 3, "episode_end_number": None},
+        {"title_index": 2, "episode_number": 4, "episode_end_number": None},
+    ]
+
+    # Case 1: Title 0 marked combined_duplicate, Title 1 & 2 mapped to same episode
+    final_same = {
+        0: {"title_index": 0, "episode_number": 1, "episode_end_number": 2, "is_composite": True, "title_type": "combined_episode"},
+        1: {"title_index": 1, "episode_number": 1, "episode_end_number": None},
+        2: {"title_index": 2, "episode_number": 1, "episode_end_number": None},
+    }
+    inferred1 = _infer_layout_prefs_from_mappings(structure, suggestions, final_same)
+    assert inferred1 is not None
+    assert inferred1.alternate_cut_mode == "same_episode"
+    assert inferred1.combined_cut_mode == "combined_duplicate"
+
+    # Case 2: Title 0 dropped, Title 2 dropped
+    final_drop = {
+        1: {"title_index": 1, "episode_number": 1, "episode_end_number": None},
+    }
+    inferred2 = _infer_layout_prefs_from_mappings(structure, suggestions, final_drop)
+    assert inferred2 is not None
+    assert inferred2.alternate_cut_mode == "drop_alternate"
+    assert inferred2.combined_cut_mode == "drop"
+
+    # Case 3: Sequential separate mappings -> None
+    final_seq = {
+        0: {"title_index": 0, "episode_number": 1, "episode_end_number": 2},
+        1: {"title_index": 1, "episode_number": 3, "episode_end_number": None},
+        2: {"title_index": 2, "episode_number": 4, "episode_end_number": None},
+    }
+    assert _infer_layout_prefs_from_mappings(structure, suggestions, final_seq) is None
+
+
+def test_disc1_alternate_cut_tip_and_carryover_yes_disc2_disc3(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 3000 + i}
+        for i in range(1, 10)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # Disc 1: Titles 0 & 1 are matching-duration alternate cuts
+    s1 = _make_ep_structure([2520, 2521])
+    disc1_answers = iter(["1", "1 1", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(disc1_answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf1 = StringIO()
+    con1 = Console(file=buf1, force_terminal=False, width=200)
+    layout_state1: dict = {}
+    upd1, chosen_season, next_ep = _prompt_tv_episode_mappings(
+        s1,
+        tmdb_id=999,
+        console=con1,
+        layout_state_out=layout_state1,
+    )
+    assert "Detected 1 alternate-cut pair(s) (e.g. Titles 0 & 1)" in buf1.getvalue()
+    assert upd1.titles[0].episode_number == 1
+    assert upd1.titles[1].episode_number == 1
+    assert next_ep == 2
+    inferred = layout_state1["prefs"]
+    assert inferred is not None
+    assert inferred.alternate_cut_mode == "same_episode"
+
+    # Now run Disc 2 and Disc 3 via run_multidisc_wizard_followup with Yes confirmation on Disc 2
+    disc2_mock = _make_dvd_mock([2520, 2521])
+    disc2_mock.fingerprint = "fp-disc2"
+    disc3_mock = _make_dvd_mock([2520, 2521])
+    disc3_mock.fingerprint = "fp-disc3"
+    discs_iter = iter([disc2_mock, disc3_mock])
+
+    monkeypatch.setattr("ovid.scan.select_drive", lambda **kwargs: "/dev/disk9")
+    monkeypatch.setattr(
+        "ovid.scan.mount_device",
+        lambda dev: MountHandle(device=dev, read_path="/tmp/fake", mounted_by_us=False),
+    )
+    monkeypatch.setattr("ovid.scan.unmount_and_eject", lambda *args, **kwargs: None)
+    monkeypatch.setattr("ovid.scan.eject_device", lambda *args, **kwargs: None)
+    monkeypatch.setattr("ovid.scan._open_disc_for_scan", lambda p: next(discs_iter))
+
+    submitted_payloads: list[dict] = []
+    mock_client = MagicMock()
+    mock_client.lookup.return_value = None
+    mock_client.submit.side_effect = lambda p: (submitted_payloads.append(p), {"status": "created"})[1]
+
+    # click.prompt: Enter for Disc 2, 'y' for Disc 2 slot, Enter for Disc 3, 'y' for Disc 3 slot
+    click_prompts = iter(["", "y", "", "y"])
+    monkeypatch.setattr("click.prompt", lambda *args, **kwargs: next(click_prompts))
+
+    confirm_prompts: list[str] = []
+
+    def fake_confirm(msg: str, default: bool = True) -> bool:
+        confirm_prompts.append(msg)
+        return True
+
+    monkeypatch.setattr("click.confirm", fake_confirm)
+
+    # Disc 2 & Disc 3: season="", starting ep=default, accept="a"
+    followup_prompts = iter(["1", "a", "1", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(followup_prompts))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: kwargs.get("default", 1))
+
+    ctx = WizardSessionContext(
+        metadata=ContributorMetadata(
+            title="Show",
+            year=1980,
+            tmdb_id=999,
+            imdb_id="tt0000001",
+            edition_name="Season 1",
+            disc_number=1,
+            total_discs=3,
+            content_type="tv_series",
+        ),
+        disc_set_id="set-1",
+        season_number=chosen_season,
+        next_starting_episode=next_ep,
+        tmdb_episodes_cache={1: episodes},
+        layout_prefs=inferred,
+        layout_prefs_confirmed=False,
+    )
+    first_outcome = ScanOutcome(status="miss_submitted", fingerprint="fp-disc1", format="DVD")
+    buf_follow = StringIO()
+    outcomes = run_multidisc_wizard_followup(
+        first_outcome,
+        ctx,
+        mock_client,
+        first_handle=None,
+        console=Console(file=buf_follow, force_terminal=False),
+    )
+
+    assert len(outcomes) == 3
+    # Prompted only ONCE (on Disc 2), NOT re-asked on Disc 3
+    assert len(confirm_prompts) == 1
+    assert "Apply Disc 1 layout pattern (alternates: same episode)?" in confirm_prompts[0]
+    # Disc 2: Titles 0 & 1 both mapped to Ep 2
+    d2_titles = submitted_payloads[0]["titles"]
+    assert [(t["episode_number"]) for t in d2_titles] == [2, 2]
+    # Disc 3: Titles 0 & 1 both mapped to Ep 3
+    d3_titles = submitted_payloads[1]["titles"]
+    assert [(t["episode_number"]) for t in d3_titles] == [3, 3]
+
+
+def test_disc1_carryover_declined_on_disc2_does_not_reask_on_disc3(monkeypatch) -> None:
+    from ovid.tmdb import SeriesLayoutPrefs
+
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 4000 + i}
+        for i in range(1, 10)
+    ]
+
+    disc2_mock = _make_dvd_mock([2520, 2521])
+    disc2_mock.fingerprint = "fp-d2-no"
+    disc3_mock = _make_dvd_mock([2520, 2521])
+    disc3_mock.fingerprint = "fp-d3-no"
+    discs_iter = iter([disc2_mock, disc3_mock])
+
+    monkeypatch.setattr("ovid.scan.select_drive", lambda **kwargs: "/dev/disk9")
+    monkeypatch.setattr(
+        "ovid.scan.mount_device",
+        lambda dev: MountHandle(device=dev, read_path="/tmp/fake", mounted_by_us=False),
+    )
+    monkeypatch.setattr("ovid.scan.unmount_and_eject", lambda *args, **kwargs: None)
+    monkeypatch.setattr("ovid.scan.eject_device", lambda *args, **kwargs: None)
+    monkeypatch.setattr("ovid.scan._open_disc_for_scan", lambda p: next(discs_iter))
+
+    submitted_payloads: list[dict] = []
+    mock_client = MagicMock()
+    mock_client.lookup.return_value = None
+    mock_client.submit.side_effect = lambda p: (submitted_payloads.append(p), {"status": "created"})[1]
+
+    click_prompts = iter(["", "y", "", "y"])
+    monkeypatch.setattr("click.prompt", lambda *args, **kwargs: next(click_prompts))
+
+    confirm_prompts: list[str] = []
+
+    def fake_confirm(msg: str, default: bool = True) -> bool:
+        confirm_prompts.append(msg)
+        return False
+
+    monkeypatch.setattr("click.confirm", fake_confirm)
+
+    followup_prompts = iter(["1", "a", "1", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(followup_prompts))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: kwargs.get("default", 1))
+
+    ctx = WizardSessionContext(
+        metadata=ContributorMetadata(
+            title="Show",
+            year=1980,
+            tmdb_id=999,
+            imdb_id="tt0000001",
+            edition_name="Season 1",
+            disc_number=1,
+            total_discs=3,
+            content_type="tv_series",
+        ),
+        disc_set_id="set-1",
+        season_number=1,
+        next_starting_episode=2,
+        tmdb_episodes_cache={1: episodes},
+        layout_prefs=SeriesLayoutPrefs(alternate_cut_mode="same_episode"),
+        layout_prefs_confirmed=False,
+    )
+    first_outcome = ScanOutcome(status="miss_submitted", fingerprint="fp-d1-no", format="DVD")
+    outcomes = run_multidisc_wizard_followup(
+        first_outcome,
+        ctx,
+        mock_client,
+        first_handle=None,
+        console=Console(file=StringIO(), force_terminal=False),
+    )
+
+    assert len(outcomes) == 3
+    assert len(confirm_prompts) == 1
+    # Declined -> Disc 2 assigns Ep 2, 3 and Disc 3 assigns Ep 4, 5 without re-asking
+    assert [t["episode_number"] for t in submitted_payloads[0]["titles"]] == [2, 3]
+    assert [t["episode_number"] for t in submitted_payloads[1]["titles"]] == [4, 5]
+
+
+def test_cli_scan_tv_layout_option_valid_and_invalid(monkeypatch, tmp_path: Path) -> None:
+    from ovid.tmdb import SeriesLayoutPrefs
+
+    runner = CliRunner()
+    bad_res = runner.invoke(main, ["scan", str(tmp_path), "--tv-layout", "not-a-real-mode"])
+    assert bad_res.exit_code == 2
+    assert "--tv-layout" in bad_res.output
+
+    captured: dict = {}
+
+    def fake_run_scan(*args, **kwargs):
+        captured["tv_layout"] = kwargs.get("tv_layout")
+        return ScanOutcome(status="known", fingerprint="fp-cli", format="DVD")
+
+    monkeypatch.setattr("ovid.scan.run_scan", fake_run_scan)
+    good_res = runner.invoke(
+        main,
+        ["scan", str(tmp_path), "--wizard", "--tv-layout", "same-episode-alternates,combined-dup"],
+    )
+    assert good_res.exit_code == 0
+    assert captured["tv_layout"] == SeriesLayoutPrefs(
+        alternate_cut_mode="same_episode",
+        combined_cut_mode="combined_duplicate",
+    )
+
+
+def test_p_same_and_p_drop_inline_commands_blakes7_disc3(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 50, "tmdb_episode_id": 6000 + i}
+        for i in range(1, 9)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # Blake's 7 Disc 3: Title 0 (3686s, 7ch) + Titles 1&2 (3084s, 6ch) + Titles 3&4 (2985s, 6ch)
+    s_disc3 = NormalizedDiscStructure(
+        fingerprint="fp-b7-d3",
+        format="dvd",
+        source_type="dvd_folder",
+        titles=[
+            NormalizedTitle(title_index=0, duration_secs=3686, chapter_count=7, is_main_feature=True),
+            NormalizedTitle(title_index=1, duration_secs=3084, chapter_count=6, is_main_feature=False),
+            NormalizedTitle(title_index=2, duration_secs=3084, chapter_count=6, is_main_feature=False),
+            NormalizedTitle(title_index=3, duration_secs=2985, chapter_count=6, is_main_feature=False),
+            NormalizedTitle(title_index=4, duration_secs=2985, chapter_count=6, is_main_feature=False),
+        ],
+    )
+
+    answers = iter(["1", "p same", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 5)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    layout_state: dict = {}
+    upd, _, next_ep = _prompt_tv_episode_mappings(
+        s_disc3, tmdb_id=777, console=con, default_starting_episode=5, layout_state_out=layout_state
+    )
+    assert "Detected 2 alternate-cut pair(s) (e.g. Titles 1 & 2)" in buf.getvalue()
+    assert upd.titles[0].episode_number is None
+    assert upd.titles[1].episode_number == 5
+    assert upd.titles[2].episode_number == 5
+    assert upd.titles[3].episode_number == 6
+    assert upd.titles[4].episode_number == 6
+    assert next_ep == 7
+    assert layout_state["prefs"].alternate_cut_mode == "same_episode"
+
+    # Also test 'p drop'
+    answers_drop = iter(["1", "p drop", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers_drop))
+    layout_state_drop: dict = {}
+    upd_drop, _, next_ep_drop = _prompt_tv_episode_mappings(
+        s_disc3, tmdb_id=777, console=Console(file=StringIO(), force_terminal=False, width=200),
+        default_starting_episode=5, layout_state_out=layout_state_drop,
+    )
+    assert upd_drop.titles[0].episode_number is None
+    assert upd_drop.titles[1].episode_number == 5
+    assert upd_drop.titles[2].episode_number is None
+    assert upd_drop.titles[3].episode_number == 6
+    assert upd_drop.titles[4].episode_number is None
+    assert next_ep_drop == 7
+    assert layout_state_drop["prefs"].alternate_cut_mode == "drop_alternate"

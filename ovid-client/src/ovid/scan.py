@@ -33,6 +33,7 @@ from ovid.mount import (
     unmount_and_eject,
 )
 from ovid.submission import ContributorMetadata, build_submit_payload, format_episode_code
+from ovid.tmdb import SeriesLayoutPrefs
 
 
 @dataclass
@@ -76,6 +77,8 @@ class WizardSessionContext:
     next_starting_episode: int = 1
     tmdb_episodes_cache: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
     existing_slots: set[int] = field(default_factory=set)
+    layout_prefs: SeriesLayoutPrefs | None = None
+    layout_prefs_confirmed: bool = False
 
 
 def _open_disc_for_scan(source_path: str) -> Any:
@@ -517,6 +520,77 @@ def _tag_overlapping_composites(mappings_by_idx: dict[int, dict[str, Any]]) -> N
             )
 
 
+def _infer_layout_prefs_from_mappings(
+    structure: NormalizedDiscStructure,
+    suggestions: list[dict[str, Any]],
+    final_by_idx: dict[int, dict[str, Any]],
+) -> SeriesLayoutPrefs | None:
+    """Infer reusable series layout preferences from a user's accepted Disc 1 mappings."""
+    from ovid.tmdb import detect_alternate_cut_pairs
+
+    suggestions_by_idx = {m["title_index"]: m for m in suggestions}
+    ep_titles = [
+        t for t in structure.titles
+        if (t.duration_secs is not None and t.duration_secs >= 600)
+        or t.title_index in suggestions_by_idx
+        or t.title_index in final_by_idx
+    ]
+    pairs = detect_alternate_cut_pairs(ep_titles)
+
+    alt_mode: str | None = None
+    has_same_ep = False
+    has_dropped_alt = False
+    for a_idx, b_idx in pairs:
+        m_a = final_by_idx.get(a_idx)
+        m_b = final_by_idx.get(b_idx)
+        if m_a is not None and m_b is not None:
+            if (
+                m_a.get("episode_number") == m_b.get("episode_number")
+                and m_a.get("episode_end_number") == m_b.get("episode_end_number")
+                and not m_a.get("is_composite")
+                and not m_b.get("is_composite")
+            ):
+                has_same_ep = True
+        elif (m_a is not None) != (m_b is not None):
+            if a_idx in suggestions_by_idx or b_idx in suggestions_by_idx:
+                has_dropped_alt = True
+
+    if has_same_ep:
+        alt_mode = "same_episode"
+    elif has_dropped_alt:
+        alt_mode = "drop_alternate"
+
+    comb_mode: str | None = None
+    for t_idx, sug_m in suggestions_by_idx.items():
+        if sug_m.get("is_composite"):
+            continue
+        if sug_m.get("episode_end_number") is None:
+            continue
+        fin_m = final_by_idx.get(t_idx)
+        if fin_m is None:
+            comb_mode = "drop"
+            break
+        if fin_m.get("is_composite") or fin_m.get("title_type") == "combined_episode":
+            comb_mode = "combined_duplicate"
+            break
+
+    if comb_mode is None:
+        has_non_composite = any(not m.get("is_composite") for m in final_by_idx.values())
+        if has_non_composite:
+            for t_idx, fin_m in final_by_idx.items():
+                sug_m = suggestions_by_idx.get(t_idx)
+                if (
+                    (fin_m.get("is_composite") or fin_m.get("title_type") == "combined_episode")
+                    and fin_m.get("title_type") != "play_all"
+                    and (sug_m is None or not sug_m.get("is_composite"))
+                ):
+                    comb_mode = "combined_duplicate"
+                    break
+
+    prefs = SeriesLayoutPrefs(alternate_cut_mode=alt_mode, combined_cut_mode=comb_mode)
+    return None if prefs.is_empty() else prefs
+
+
 def _prompt_tv_episode_mappings(
     structure: NormalizedDiscStructure,
     *,
@@ -525,6 +599,9 @@ def _prompt_tv_episode_mappings(
     default_season: int | None = None,
     default_starting_episode: int = 1,
     episodes_cache: dict[int, list[dict[str, Any]]] | None = None,
+    layout_prefs: SeriesLayoutPrefs | None = None,
+    confirm_layout_prefs: bool = False,
+    layout_state_out: dict[str, Any] | None = None,
 ) -> tuple[NormalizedDiscStructure, int | None, int]:
     """Prompt for TV season and episode-to-title mappings (TMDB-assisted or manual).
 
@@ -535,6 +612,7 @@ def _prompt_tv_episode_mappings(
 
     from ovid.tmdb import (
         TMDBAuthError,
+        detect_alternate_cut_pairs,
         get_tv_season,
         has_tmdb_credentials,
         suggest_episode_mappings,
@@ -577,16 +655,47 @@ def _prompt_tv_episode_mappings(
             )
             episodes = []
 
+    active_prefs: SeriesLayoutPrefs | None = (
+        layout_prefs if (layout_prefs is not None and not layout_prefs.is_empty()) else None
+    )
+
+    starting_episode: int = default_starting_episode
     suggestions: list[dict[str, Any]] = []
     if episodes:
         starting_episode = IntPrompt.ask(
             "Starting episode number", default=default_starting_episode
         )
+        if active_prefs is not None and confirm_layout_prefs:
+            if click.confirm(
+                f"Apply Disc 1 layout pattern ({active_prefs.describe()})?",
+                default=True,
+            ):
+                if layout_state_out is not None:
+                    layout_state_out["prefs"] = active_prefs
+                    layout_state_out["confirmed"] = True
+            else:
+                active_prefs = None
+                if layout_state_out is not None:
+                    layout_state_out["prefs"] = None
+                    layout_state_out["confirmed"] = True
+        if active_prefs is None:
+            tip_candidates = [
+                t for t in structure.titles
+                if t.duration_secs is not None and t.duration_secs >= 600
+            ]
+            pairs = detect_alternate_cut_pairs(tip_candidates)
+            if pairs:
+                first_a, first_b = pairs[0]
+                console.print(
+                    f"[dim]Detected {len(pairs)} alternate-cut pair(s) "
+                    f"(e.g. Titles {first_a} & {first_b}) — enter 'p same' to map twins to the same episode or 'p drop' to drop alternates.[/dim]"
+                )
         suggestions = suggest_episode_mappings(
             structure.titles,
             episodes,
             season_number,
             starting_episode=starting_episode,
+            layout_prefs=active_prefs,
         )
         if not suggestions:
             console.print(
@@ -717,6 +826,10 @@ def _prompt_tv_episode_mappings(
     current_by_idx: dict[int, dict[str, Any]] = {m["title_index"]: dict(m) for m in suggestions}
     if not current_by_idx:
         manual_by_idx = _run_edit_loop({})
+        if layout_state_out is not None and active_prefs is None:
+            layout_state_out["prefs"] = _infer_layout_prefs_from_mappings(
+                structure, suggestions, manual_by_idx
+            )
         updated = _apply_episode_mappings(structure, manual_by_idx)
         return updated, season_number, _compute_next_ep(manual_by_idx)
 
@@ -831,7 +944,7 @@ def _prompt_tv_episode_mappings(
             console.print("[dim]No episode mappings currently selected.[/dim]")
         console.print(
             "[dim]Commands: \\[a] accept  \\[c #] toggle Title # 1-ep <-> 2-ep (e.g. 'c 0')  "
-            "\\[m #] mark combined dup  \\[#=1-2] set range  "
+            "\\[m #] mark combined dup  \\[p same|drop] twin pairs  \\[#=1-2] set range  "
             "\\[x #] drop (e.g. 'x 0 2' or 'x 0-2')  \\[#] edit Title #  "
             "\\[u] undo  \\[r] reset  \\[e] edit all  \\[s] skip  \\[?] help[/dim]"
         )
@@ -845,6 +958,10 @@ def _prompt_tv_episode_mappings(
 
             if not action_low or action_low == "a":
                 _tag_overlapping_composites(current_by_idx)
+                if layout_state_out is not None and active_prefs is None:
+                    layout_state_out["prefs"] = _infer_layout_prefs_from_mappings(
+                        structure, suggestions, current_by_idx
+                    )
                 updated = _apply_episode_mappings(structure, current_by_idx)
                 return updated, season_number, _compute_next_ep(current_by_idx)
             if action_low in ("s", "skip"):
@@ -855,6 +972,7 @@ def _prompt_tv_episode_mappings(
                     "  a         accept current mappings\n"
                     "  c 0       toggle Title 0 between 1-ep and 2-ep (aliases: combine 0, split 0, toggle 0)\n"
                     "  m 0       toggle Title 0 as non-consuming combined duplicate (aliases: dup 0, composite 0)\n"
+                    "  p same    map alternate-cut twin pairs to the same episode (or 'p drop' to drop alternates; aliases: pairs same/drop)\n"
                     "  0=1-2     set Title 0 to episodes 1-2 (or 0 1-2, 2 1, 0=s / 0 s to drop)\n"
                     "  0         edit Title 0 interactively\n"
                     "  x 0       drop Title 0 (or multi-drop: 'x 0 2 4', 'x 0,2,4', 'x 3-4') and shift subsequent titles\n"
@@ -877,6 +995,31 @@ def _prompt_tv_episode_mappings(
             if action_low in ("e", "edit"):
                 undo_stack.append(copy.deepcopy(current_by_idx))
                 current_by_idx = _run_edit_loop(current_by_idx)
+                break
+
+            m_pairs = re.fullmatch(r"(?:p|pairs)\s+(same|drop)", action_low)
+            if m_pairs:
+                if not episodes:
+                    console.print("[yellow]No TMDB episode list loaded; map manually.[/yellow]")
+                    continue
+                mode = "same_episode" if m_pairs.group(1) == "same" else "drop_alternate"
+                undo_stack.append(copy.deepcopy(current_by_idx))
+                comb_mode = active_prefs.combined_cut_mode if active_prefs is not None else None
+                active_prefs = SeriesLayoutPrefs(
+                    alternate_cut_mode=mode,
+                    combined_cut_mode=comb_mode,
+                )
+                if layout_state_out is not None:
+                    layout_state_out["prefs"] = active_prefs
+                new_suggestions = suggest_episode_mappings(
+                    structure.titles,
+                    episodes,
+                    season_number,
+                    starting_episode=starting_episode,
+                    layout_prefs=active_prefs,
+                )
+                current_by_idx = {m["title_index"]: dict(m) for m in new_suggestions}
+                console.print(f"[dim]Applied {active_prefs.describe()} to proposed mappings.[/dim]")
                 break
 
             m_combine = re.fullmatch(r"(?:c|combine|split|toggle)(?:\s+(.*))?", action_low)
@@ -1131,6 +1274,7 @@ def _run_wizard_with_context(
     *,
     region: str | None = None,
     console: Any | None = None,
+    tv_layout: SeriesLayoutPrefs | None = None,
 ) -> tuple[dict[str, Any], WizardSessionContext]:
     """Interactive TMDB + edition + disc-set submission wizard returning (submitted, context)."""
     import requests
@@ -1358,6 +1502,7 @@ def _run_wizard_with_context(
     )
     chosen_season: int | None = default_season_for_ep
     next_ep: int = inferred_next_ep
+    layout_state: dict[str, Any] = {}
     if content_type == "tv_series":
         structure, chosen_season, next_ep = _prompt_tv_episode_mappings(
             structure,
@@ -1366,6 +1511,9 @@ def _run_wizard_with_context(
             default_season=default_season_for_ep,
             default_starting_episode=inferred_next_ep,
             episodes_cache=episodes_cache,
+            layout_prefs=tv_layout,
+            confirm_layout_prefs=False,
+            layout_state_out=layout_state,
         )
     payload = build_submit_payload(
         structure,
@@ -1375,6 +1523,13 @@ def _run_wizard_with_context(
     if disc_set_id:
         payload["disc_set_id"] = disc_set_id
 
+    if tv_layout is not None and not tv_layout.is_empty():
+        ctx_layout_prefs: SeriesLayoutPrefs | None = tv_layout
+        ctx_layout_confirmed = True
+    else:
+        ctx_layout_prefs = layout_state.get("prefs")
+        ctx_layout_confirmed = False
+
     return client.submit(payload), WizardSessionContext(
         metadata=metadata,
         disc_set_id=disc_set_id,
@@ -1382,6 +1537,8 @@ def _run_wizard_with_context(
         next_starting_episode=next_ep,
         tmdb_episodes_cache=episodes_cache,
         existing_slots=existing_slots,
+        layout_prefs=ctx_layout_prefs,
+        layout_prefs_confirmed=ctx_layout_confirmed,
     )
 
 
@@ -1391,9 +1548,12 @@ def run_wizard(
     *,
     region: str | None = None,
     console: Any | None = None,
+    tv_layout: SeriesLayoutPrefs | None = None,
 ) -> dict[str, Any]:
     """Interactive TMDB + edition + disc-set submission wizard shared by `submit` and `scan --wizard`."""
-    submitted, _ = _run_wizard_with_context(disc, client, region=region, console=console)
+    submitted, _ = _run_wizard_with_context(
+        disc, client, region=region, console=console, tv_layout=tv_layout
+    )
     return submitted
 
 
@@ -1481,6 +1641,8 @@ def run_multidisc_wizard_followup(
     current_season: int | None = ctx.season_number
     current_next_ep: int = ctx.next_starting_episode
     episodes_cache: dict[int, list[dict[str, Any]]] = dict(ctx.tmdb_episodes_cache)
+    current_layout_prefs: SeriesLayoutPrefs | None = ctx.layout_prefs
+    layout_confirmed: bool = ctx.layout_prefs_confirmed
     outcomes: list[ScanOutcome] = [first_outcome]
 
     con.print(
@@ -1598,6 +1760,12 @@ def run_multidisc_wizard_followup(
                 )
             else:
                 if ctx.metadata.content_type == "tv_series":
+                    layout_state: dict[str, Any] = {}
+                    should_confirm = (
+                        current_layout_prefs is not None
+                        and not current_layout_prefs.is_empty()
+                        and not layout_confirmed
+                    )
                     structure, current_season, current_next_ep = _prompt_tv_episode_mappings(
                         structure,
                         tmdb_id=ctx.metadata.tmdb_id,
@@ -1605,7 +1773,15 @@ def run_multidisc_wizard_followup(
                         default_season=current_season,
                         default_starting_episode=current_next_ep,
                         episodes_cache=episodes_cache,
+                        layout_prefs=current_layout_prefs,
+                        confirm_layout_prefs=should_confirm,
+                        layout_state_out=layout_state,
                     )
+                    if "confirmed" in layout_state:
+                        layout_confirmed = bool(layout_state["confirmed"])
+                        current_layout_prefs = layout_state.get("prefs")
+                    elif "prefs" in layout_state and current_layout_prefs is None:
+                        current_layout_prefs = layout_state["prefs"]
                 payload = build_submit_payload(
                     structure,
                     ContributorMetadata(
@@ -1680,6 +1856,7 @@ def run_scan(
     no_eject: bool = False,
     wizard: bool = False,
     progress_cb: Callable[[str], None] | None = None,
+    tv_layout: SeriesLayoutPrefs | None = None,
 ) -> ScanOutcome:
     """Scan a disc source (folder, ISO, or optical drive), lookup, and submit on miss."""
     def _emit(msg: str) -> None:
@@ -1754,7 +1931,9 @@ def run_scan(
 
         wizard_ctx: WizardSessionContext | None = None
         if wizard:
-            submitted, wizard_ctx = _run_wizard_with_context(disc, client, region=region)
+            submitted, wizard_ctx = _run_wizard_with_context(
+                disc, client, region=region, tv_layout=tv_layout
+            )
         elif label:
             _emit(f"Submitting {primary_fp}...")
             submitted = client.submit(payload)

@@ -130,6 +130,11 @@ def submit(
     default=None,
     help="Disc region code; selects the bdmt language variant for Blu-rays.",
 )
+@click.option(
+    "--tv-layout",
+    default=None,
+    help="Comma-separated TV layout rules (e.g. 'same-episode-alternates,combined-dup').",
+)
 def scan(
     path: str | None,
     api_url: str | None,
@@ -144,6 +149,7 @@ def scan(
     eject: bool,
     no_eject: bool,
     region: str | None,
+    tv_layout: str | None,
 ) -> None:
     """Scan a disc, ISO, or folder, check OVID, and submit if unknown."""
     from rich.console import Console
@@ -153,6 +159,14 @@ def scan(
     from ovid.config import expiry_warning
     from ovid.errors import ScanError, error_envelope
     from ovid.scan import run_batch, run_scan
+    from ovid.tmdb import parse_tv_layout_option
+
+    parsed_tv_layout = None
+    if tv_layout is not None:
+        try:
+            parsed_tv_layout = parse_tv_layout_option(tv_layout)
+        except ValueError as exc:
+            raise click.BadParameter(str(exc), param_hint="'--tv-layout'") from exc
 
     console = Console()
     client = OVIDClient(base_url=api_url, token=token)
@@ -204,6 +218,7 @@ def scan(
             no_eject=no_eject,
             wizard=wizard,
             progress_cb=(None if output_json else (lambda msg: click.echo(msg, err=True))),
+            tv_layout=parsed_tv_layout,
         )
     except ScanError as exc:
         if output_json:
