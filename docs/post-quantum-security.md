@@ -23,11 +23,55 @@ For the underlying architectural decision record, see [ADR-0002](adr/0002-post-q
 | **Off-Site DB Backups** | `age` v1.3+ hybrid **ML-KEM-768 + X25519** (`age1pq1...`) | Implemented in `deploy/backup_db.sh` |
 | **Anti-Sybil IP Hash** | Salted `HMAC-SHA256` on truncated `/24` or `/48` | Symmetric; no asymmetric exposure |
 
-## Tier 2 Roadmap (v0.3.1 / v0.4.0)
+## Tier 2 Posture — Implemented (v0.4.0)
 
-1. **Redshirt ↔ Holodeck LAN Hop:** Wrap the internal `192.168.0.28` proxy hop in WireGuard with a 256-bit `PresharedKey` (and optional Rosenpass sidecar).
-2. **Signed Snapshots & Releases:** Attach FIPS 204 `ML-DSA-87` (+ Ed25519 hybrid) signatures to weekly/monthly CC0 snapshots and GitHub Release `SHA256SUMS`, verified in `api/scripts/sync.py --bootstrap`.
+Tier 2 adds post-quantum protection to the internal LAN reverse-proxy hop and provides offline hybrid cryptographic authenticity for CC0 snapshots and GitHub Releases.
+
+### 1. Redshirt ↔ Holodeck LAN Hop
+
+- **WireGuard + 256-bit `PresharedKey`:** Wraps the internal `192.168.0.28` reverse-proxy hop in a WireGuard tunnel (`10.100.0.1` ↔ `10.100.0.2`, templates in `deploy/wireguard/`). WireGuard's Noise_IKpsk2 handshake mixes a 256-bit `PresharedKey` into the session key derivation, providing quantum-resistant confidentiality against passive LAN capture.
+- **Optional Rosenpass Sidecar:** Rotates the WireGuard `PresharedKey` approximately every two minutes using a hybrid **ML-KEM-1024** (+ Classic McEliece) key exchange (`deploy/wireguard/rosenpass-ovid.toml.example`).
+- **Verification:** Run `./scripts/verify-pqc-lan.sh` on `redshirt` or `holodeck` to confirm the `wg-ovid` interface has a non-`(none)` `PresharedKey`, an active handshake, and (if installed) an active `rosenpass` service.
+
+### 2. Hybrid Snapshot & Release Signatures (`ML-DSA-87+Ed25519`)
+
+Weekly/monthly CC0 snapshots (`api/scripts/dump_cc0.py`) and GitHub Release `SHA256SUMS.txt` manifests (`.github/workflows/release.yml`) support detached hybrid signatures combining **FIPS 204 `ML-DSA-87`** and **`Ed25519`** via OpenSSL 3.5+ (`api/app/pqc_signing.py`, `scripts/pqc_sign.py`). Both algorithms must verify over the raw artifact bytes; verification fails closed and never downgrades to single-algorithm verification.
+
+- **Detached `.sig.json` envelope schema (`<artifact>.sig.json`, version 1):**
+
+  ```json
+  {
+    "version": 1,
+    "algorithm": "ML-DSA-87+Ed25519",
+    "key_id": "ovid-release-2026",
+    "signed_at": "2026-12-12T00:00:00Z",
+    "filename": "ovid-snapshot-20261212.ndjson.gz",
+    "sha256": "<lowercase 64-char hex sha256 of raw file bytes>",
+    "mldsa87_sig": "<base64 of raw ML-DSA-87 signature over raw file bytes>",
+    "ed25519_sig": "<base64 of raw Ed25519 signature over raw file bytes>"
+  }
+  ```
+
+- **Key generation, signing, and verification (`scripts/pqc_sign.py`):**
+
+  ```bash
+  # Generate a hybrid keypair + pubkey-bundle.json (requires OpenSSL 3.5+)
+  python3 scripts/pqc_sign.py keygen --out-dir ./keys --key-id ovid-release-2026
+
+  # Sign an artifact (produces <file>.sig.json)
+  python3 scripts/pqc_sign.py sign SHA256SUMS.txt \
+    --mldsa87-key ./keys/mldsa87.key.pem \
+    --ed25519-key ./keys/ed25519.key.pem \
+    --key-id ovid-release-2026
+
+  # Verify a GitHub Release SHA256SUMS.txt.sig.json or snapshot .sig.json
+  python3 scripts/pqc_sign.py verify SHA256SUMS.txt \
+    --sig SHA256SUMS.txt.sig.json \
+    --pubkey-bundle ./keys/pubkey-bundle.json
+  ```
+
+- **Mirror bootstrap Gate 0 (`sync.py --bootstrap`):** When `--pubkey-bundle` (or `SYNC_VERIFY_PUBKEY_BUNDLE`) is configured, `api/scripts/sync.py --bootstrap` fetches `<snapshot_url>.sig.json` and verifies both `ML-DSA-87` and `Ed25519` signatures before Gate 1 SHA-256 verification. Pass `--require-signature` (or `SYNC_REQUIRE_SIGNATURE=true`) to fail closed if no public key bundle is provided.
 
 ## Verification
 
-See [How to deploy OVID](deployment.md) for the `scripts/verify-pqc-tls.sh` and `openssl s_client` operator verification commands.
+See [How to deploy OVID](deployment.md) for `scripts/verify-pqc-tls.sh`, `scripts/verify-pqc-lan.sh`, `openssl s_client`, and snapshot signing configuration.

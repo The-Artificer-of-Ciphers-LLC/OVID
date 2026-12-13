@@ -20,6 +20,8 @@ Run this checklist before tagging any public OVID or `ovid-client` release.
 ## 3. Post-Quantum TLS & Security Gate
 
 - [ ] Run `./scripts/verify-pqc-tls.sh` against `oviddb.org`, `api.oviddb.org`, and `snapshots.oviddb.org` (`X25519MLKEM768` + HSTS)
+- [ ] Run `./scripts/verify-pqc-lan.sh` on `redshirt`/`holodeck` when the WireGuard LAN hop (`wg-ovid`) is enabled (verifies non-`(none)` 256-bit PSK, active handshake, and optional Rosenpass service)
+- [ ] Verify GitHub Release `SHA256SUMS.txt.sig.json` (`ML-DSA-87+Ed25519`) with `python3 scripts/pqc_sign.py verify SHA256SUMS.txt --sig SHA256SUMS.txt.sig.json --pubkey-bundle <pubkey-bundle.json>` (when release signing keys are configured)
 - [ ] Confirm `OVID_ENV=production`, `SESSION_COOKIE_SECURE=true`, `OVID_SECRET_KEY` (≥ 48 bytes), and daily `deploy/backup_db.sh` (`age -r age1pq1...`)
 - [ ] Confirm `0` open GitHub CodeQL code-scanning alerts (`gh api 'repos/The-Artificer-of-Ciphers-LLC/OVID/code-scanning/alerts?state=open'` returns `[]`)
 
