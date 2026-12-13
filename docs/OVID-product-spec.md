@@ -426,12 +426,12 @@ No features are added in patch releases — only fixes to the preceding mileston
 **Goal:** Create and release the official ARM (Automatic Ripping Machine) plugin so ARM can automatically identify and import discs via OVID identification (movies, multi-disc sets, and TV series episodes), with offline mirror support and non-blocking TMDB/OMDb fallback.
 
 **Exit criteria (all must be true to tag `v0.5.0`):**
-- [ ] Official ARM plugin implemented and packaged/released for Automatic Ripping Machine (supporting DVD `dvdread1-*`/`dvd1-*`, Blu-ray `bd2-*`/`bd1-aacs-*`, and 4K UHD `uhd2-*`/`uhd1-aacs-*`)
-- [ ] ARM auto-imports matched discs from OVID metadata (movie title/year/edition, multi-disc set metadata, and TV series episode-to-title mappings with automatic `play_all`/`combined_episode` deduplication)
-- [ ] Unknown discs auto-register via `POST /v1/disc/register` (`pending_identification`) when `OVID_API_TOKEN` is configured, with non-blocking <=5s fallback to ARM's TMDB/OMDb pipeline on miss or error
+- [x] Official ARM plugin implemented and packaged/released for Automatic Ripping Machine (supporting DVD `dvdread1-*`/`dvd1-*`, Blu-ray `bd2-*`/`bd1-aacs-*`, and 4K UHD `uhd2-*`/`uhd1-aacs-*`) — `ovid-arm` package, CLI (`install`/`uninstall`/`doctor`/`lookup`/`rename`/`pending`), and Docker/bare-metal installer
+- [x] ARM auto-imports matched discs from OVID metadata (movie title/year/edition, multi-disc set metadata, and TV series episode-to-title mappings with automatic `play_all`/`combined_episode` deduplication)
+- [x] Unknown discs auto-register via `POST /v1/disc/register` (`pending_identification`) or `auto`-submit via `POST /v1/disc` when `OVID_API_TOKEN` is configured, with local pending queue (`pending.json`) and non-blocking <=5s fallback to ARM's TMDB/OMDb pipeline on miss or error
 - [ ] Verified end-to-end against both `api.oviddb.org` and a self-hosted local OVID mirror (`OVID_API_URL`) for offline ripping
-- [ ] Automated test suite covering DVD/BD/UHD lookup, TV episode auto-import, unknown-disc auto-registration, and timeout/error fallback
-- [ ] Installation, configuration, and upgrade documentation published (`docs/arm-integration.md`) and plugin/upstream integration released
+- [x] Automated test suite covering DVD/BD/UHD lookup, TV episode auto-import, unknown-disc auto-registration, pending queue, post-rip renamer, CLI/installer, and timeout/error fallback
+- [x] Installation, configuration, and upgrade documentation published (`docs/arm-integration.md`, `docs/arm-upstream-proposal.md`)
 - [x] Cloud-ready Kubernetes (Kustomize) deployment stack (`deploy/k8s/`) and guide (`docs/kubernetes-deployment.md`) shipped
 
 **Patch window:** `0.5.1` – `0.5.x`.

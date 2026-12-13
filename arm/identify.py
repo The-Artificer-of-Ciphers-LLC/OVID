@@ -51,7 +51,7 @@ except ImportError:
         )
     except ImportError:
         try:
-            from identify_ovid import (  # type: ignore[no-redef]
+            from ovid_arm.identify_ovid import (  # type: ignore[no-redef]
                 lookup_ovid,
                 fingerprint_disc,
                 fingerprint_disc_with_identity,
@@ -60,13 +60,23 @@ except ImportError:
                 save_ovid_manifest,
             )
         except ImportError:
-            logger.warning("identify_ovid module not found — OVID lookup disabled")
-            lookup_ovid = None  # type: ignore[assignment]
-            fingerprint_disc = None  # type: ignore[assignment]
-            fingerprint_disc_with_identity = None  # type: ignore[assignment]
-            submit_to_ovid = None  # type: ignore[assignment]
-            submit_full_to_ovid = None  # type: ignore[assignment]
-            save_ovid_manifest = None  # type: ignore[assignment]
+            try:
+                from identify_ovid import (  # type: ignore[no-redef]
+                    lookup_ovid,
+                    fingerprint_disc,
+                    fingerprint_disc_with_identity,
+                    submit_to_ovid,
+                    submit_full_to_ovid,
+                    save_ovid_manifest,
+                )
+            except ImportError:
+                logger.warning("identify_ovid module not found — OVID lookup disabled")
+                lookup_ovid = None  # type: ignore[assignment]
+                fingerprint_disc = None  # type: ignore[assignment]
+                fingerprint_disc_with_identity = None  # type: ignore[assignment]
+                submit_to_ovid = None  # type: ignore[assignment]
+                submit_full_to_ovid = None  # type: ignore[assignment]
+                save_ovid_manifest = None  # type: ignore[assignment]
 
 try:
     from arm.ripper.pending_queue import record_pending_disc
@@ -75,9 +85,12 @@ except ImportError:
         from arm.pending_queue import record_pending_disc  # type: ignore[no-redef]
     except ImportError:
         try:
-            from pending_queue import record_pending_disc  # type: ignore[no-redef]
+            from ovid_arm.pending_queue import record_pending_disc  # type: ignore[no-redef]
         except ImportError:
-            record_pending_disc = None  # type: ignore[assignment]
+            try:
+                from pending_queue import record_pending_disc  # type: ignore[no-redef]
+            except ImportError:
+                record_pending_disc = None  # type: ignore[assignment]
 
 # ---------------------------------------------------------------------------
 # Import original ARM identify module from the backup copy
