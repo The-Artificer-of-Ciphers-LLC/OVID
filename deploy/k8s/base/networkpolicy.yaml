@@ -1,0 +1,46 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ovid-db-ingress
+  labels:
+    app.kubernetes.io/part-of: ovid
+spec:
+  podSelector:
+    matchLabels:
+      app: ovid-db
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values:
+                  - ovid-api
+                  - ovid-sync
+                  - ovid-maintenance
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ovid-redis-ingress
+  labels:
+    app.kubernetes.io/part-of: ovid
+spec:
+  podSelector:
+    matchLabels:
+      app: ovid-redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: ovid-api
+      ports:
+        - protocol: TCP
+          port: 6379

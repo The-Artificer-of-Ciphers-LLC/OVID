@@ -1,0 +1,64 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ovid-purge-ip-hashes
+  labels:
+    app: ovid-maintenance
+    app.kubernetes.io/part-of: ovid
+spec:
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: ovid-maintenance
+            app.kubernetes.io/part-of: ovid
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: purge-ip-hashes
+              image: ghcr.io/the-artificer-of-ciphers-llc/ovid-api
+              command: ["python", "scripts/purge_ip_hashes.py"]
+              env:
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: ovid-secrets
+                      key: DATABASE_URL
+              securityContext:
+                allowPrivilegeEscalation: false
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ovid-cc0-snapshot
+  labels:
+    app: ovid-maintenance
+    app.kubernetes.io/part-of: ovid
+spec:
+  schedule: "0 4 * * 0"
+  suspend: true
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: ovid-maintenance
+            app.kubernetes.io/part-of: ovid
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: cc0-snapshot
+              image: ghcr.io/the-artificer-of-ciphers-llc/ovid-api
+              command: ["python", "scripts/dump_cc0.py"]
+              env:
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: ovid-secrets
+                      key: DATABASE_URL
+              securityContext:
+                allowPrivilegeEscalation: false

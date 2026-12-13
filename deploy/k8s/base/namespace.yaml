@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ovid
+  labels:
+    app.kubernetes.io/part-of: ovid
+    pod-security.kubernetes.io/enforce: baseline

@@ -1,0 +1,189 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ovid-api
+  labels:
+    app: ovid-api
+    app.kubernetes.io/name: ovid-api
+    app.kubernetes.io/part-of: ovid
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ovid-api
+  template:
+    metadata:
+      labels:
+        app: ovid-api
+        app.kubernetes.io/name: ovid-api
+        app.kubernetes.io/part-of: ovid
+    spec:
+      initContainers:
+        - name: migrate
+          image: ghcr.io/the-artificer-of-ciphers-llc/ovid-api
+          command: ["alembic", "upgrade", "head"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: DATABASE_URL
+          securityContext:
+            allowPrivilegeEscalation: false
+      containers:
+        - name: api
+          image: ghcr.io/the-artificer-of-ciphers-llc/ovid-api
+          command:
+            - sh
+            - -c
+            - exec gunicorn -w ${OVID_WORKERS:-4} -k uvicorn.workers.UvicornWorker main:app --bind 0.0.0.0:8000 --forwarded-allow-ips "${OVID_FORWARDED_ALLOW_IPS:-*}"
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: ovid-config
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: DATABASE_URL
+            - name: OVID_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: OVID_SECRET_KEY
+            - name: OVID_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: OVID_ENCRYPTION_KEY
+                  optional: true
+            - name: GITHUB_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: GITHUB_CLIENT_ID
+                  optional: true
+            - name: GITHUB_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: GITHUB_CLIENT_SECRET
+                  optional: true
+            - name: GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: GOOGLE_CLIENT_ID
+                  optional: true
+            - name: GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: GOOGLE_CLIENT_SECRET
+                  optional: true
+            - name: APPLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: APPLE_CLIENT_ID
+                  optional: true
+            - name: APPLE_TEAM_ID
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: APPLE_TEAM_ID
+                  optional: true
+            - name: APPLE_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: APPLE_KEY_ID
+                  optional: true
+            - name: APPLE_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ovid-secrets
+                  key: APPLE_PRIVATE_KEY
+                  optional: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ovid-api
+  labels:
+    app: ovid-api
+    app.kubernetes.io/name: ovid-api
+    app.kubernetes.io/part-of: ovid
+spec:
+  type: ClusterIP
+  selector:
+    app: ovid-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ovid-api-pdb
+  labels:
+    app: ovid-api
+    app.kubernetes.io/name: ovid-api
+    app.kubernetes.io/part-of: ovid
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: ovid-api
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ovid-api-hpa
+  labels:
+    app: ovid-api
+    app.kubernetes.io/name: ovid-api
+    app.kubernetes.io/part-of: ovid
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ovid-api
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

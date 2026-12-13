@@ -1,0 +1,110 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ovid-web
+  labels:
+    app: ovid-web
+    app.kubernetes.io/name: ovid-web
+    app.kubernetes.io/part-of: ovid
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ovid-web
+  template:
+    metadata:
+      labels:
+        app: ovid-web
+        app.kubernetes.io/name: ovid-web
+        app.kubernetes.io/part-of: ovid
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/the-artificer-of-ciphers-llc/ovid-web
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: ovid-config
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ovid-web
+  labels:
+    app: ovid-web
+    app.kubernetes.io/name: ovid-web
+    app.kubernetes.io/part-of: ovid
+spec:
+  type: ClusterIP
+  selector:
+    app: ovid-web
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ovid-web-pdb
+  labels:
+    app: ovid-web
+    app.kubernetes.io/name: ovid-web
+    app.kubernetes.io/part-of: ovid
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: ovid-web
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ovid-web-hpa
+  labels:
+    app: ovid-web
+    app.kubernetes.io/name: ovid-web
+    app.kubernetes.io/part-of: ovid
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ovid-web
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

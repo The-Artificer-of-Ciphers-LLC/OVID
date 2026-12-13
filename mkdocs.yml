@@ -43,6 +43,7 @@ nav:
     - Configure OAuth & Auth: auth-setup.md
     - Enable Sign in with Apple: apple-signin-setup.md
     - Deploy to Production: deployment.md
+    - Deploy on Kubernetes: kubernetes-deployment.md
     - Set Up a Dev Environment: getting-started-dev.md
     - Contribute to OVID: contributing.md
     - Release OVID & ovid-client: release-checklist.md
