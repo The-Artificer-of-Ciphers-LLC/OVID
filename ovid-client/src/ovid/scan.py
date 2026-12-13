@@ -196,19 +196,85 @@ def _parse_episode_range(raw: str) -> tuple[int, int | None] | None:
     return ep, None
 
 
+CANONICAL_TITLE_TYPES: tuple[str, ...] = (
+    "extra",
+    "documentary",
+    "featurette",
+    "commentary",
+    "deleted_scenes",
+    "interview",
+    "behind_the_scenes",
+    "trailer",
+    "menu",
+    "special",
+    "main_feature",
+)
+
+TITLE_TYPE_ALIASES: dict[str, str] = {
+    "extra": "extra",
+    "extras": "extra",
+    "bonus": "extra",
+    "doc": "documentary",
+    "documentary": "documentary",
+    "feat": "featurette",
+    "featurette": "featurette",
+    "comm": "commentary",
+    "commentary": "commentary",
+    "deleted": "deleted_scenes",
+    "deleted_scene": "deleted_scenes",
+    "deleted_scenes": "deleted_scenes",
+    "interview": "interview",
+    "interviews": "interview",
+    "bts": "behind_the_scenes",
+    "behind_the_scenes": "behind_the_scenes",
+    "trailer": "trailer",
+    "trailers": "trailer",
+    "menu": "menu",
+    "special": "special",
+    "main": "main_feature",
+    "main_feature": "main_feature",
+}
+
+
+def normalize_title_type(raw: str | None) -> str:
+    """Normalize a user-supplied title type string to a canonical slug."""
+    cleaned = re.sub(r"[\s\-]+", "_", (raw or "").strip().lower())
+    slug = re.sub(r"[^a-z0-9_]+", "", cleaned).strip("_")
+    if not slug:
+        return "extra"
+    if slug in TITLE_TYPE_ALIASES:
+        return TITLE_TYPE_ALIASES[slug]
+    return slug[:30] or "extra"
+
+
+def _parse_inline_title_label(raw: str) -> tuple[str, str]:
+    """Parse ``'[type:] <display_name>'`` into ``(title_type, display_name)``.
+
+    Only treats a leading ``prefix: `` as a title type when ``prefix`` is a known
+    ``TITLE_TYPE_ALIASES`` key, preserving colons in ordinary titles like
+    ``"Doctor Who: Studio Footage"``.
+    """
+    text = raw.strip()
+    m = re.fullmatch(r"([A-Za-z][A-Za-z0-9_\- ]{0,24}):\s+(.+)", text)
+    if m:
+        key = re.sub(r"[\s\-]+", "_", m.group(1).strip().lower())
+        if key in TITLE_TYPE_ALIASES:
+            return TITLE_TYPE_ALIASES[key], m.group(2).strip()[:200]
+    return "extra", text[:200]
+
+
 def _apply_episode_mappings(
     structure: NormalizedDiscStructure,
     mappings_by_index: dict[int, dict[str, Any]],
+    labels_by_index: dict[int, dict[str, Any]] | None = None,
 ) -> NormalizedDiscStructure:
-    """Return a copy of *structure* with episode metadata applied to matched titles."""
-    if not mappings_by_index:
+    """Return a copy of *structure* with episode metadata and title labels applied."""
+    if not mappings_by_index and not labels_by_index:
         return structure
     updated_titles = []
     for t in structure.titles:
         m = mappings_by_index.get(t.title_index)
-        if m is None:
-            updated_titles.append(t)
-        else:
+        if m is not None:
             updated_titles.append(
                 replace(
                     t,
@@ -220,6 +286,17 @@ def _apply_episode_mappings(
                     title_type=m.get("title_type", t.title_type),
                 )
             )
+        elif labels_by_index and t.title_index in labels_by_index:
+            lbl = labels_by_index[t.title_index]
+            updated_titles.append(
+                replace(
+                    t,
+                    display_name=lbl.get("display_name", t.display_name),
+                    title_type=lbl.get("title_type", t.title_type),
+                )
+            )
+        else:
+            updated_titles.append(t)
     return replace(structure, titles=updated_titles)
 
 
@@ -408,6 +485,8 @@ def _render_mappings_table(
     season_number: int,
     *,
     show_all_titles: bool = False,
+    labels_by_idx: dict[int, dict[str, Any]] | None = None,
+    table_title: str | None = None,
 ) -> None:
     """Render the Rich table of proposed/current episode mappings."""
     from rich.table import Table
@@ -426,7 +505,12 @@ def _render_mappings_table(
         )
         threshold = 600.0 if has_long else 180.0
 
-    table = Table(title=f"Proposed Season {season_number} Episode Mappings")
+    resolved_title = (
+        table_title
+        if table_title is not None
+        else f"Proposed Season {season_number} Episode Mappings"
+    )
+    table = Table(title=resolved_title)
     table.add_column("Title", justify="right")
     table.add_column("Duration", justify="right")
     table.add_column("Chapters", justify="right")
@@ -435,7 +519,11 @@ def _render_mappings_table(
     table.add_column("Name")
 
     hidden_unmapped: list[Any] = []
-    all_indices = sorted(set(title_by_idx.keys()) | set(mappings_by_idx.keys()))
+    all_indices = sorted(
+        set(title_by_idx.keys())
+        | set(mappings_by_idx.keys())
+        | set((labels_by_idx or {}).keys())
+    )
     for t_idx in all_indices:
         t = title_by_idx.get(t_idx)
         dur = t.duration_secs if t is not None else None
@@ -459,6 +547,17 @@ def _render_mappings_table(
                 ep_code,
                 m.get("episode_name") or "",
             )
+        elif labels_by_idx and t_idx in labels_by_idx:
+            lbl = labels_by_idx[t_idx]
+            t_type = lbl.get("title_type") or "extra"
+            table.add_row(
+                str(t_idx),
+                _format_duration(dur),
+                ch,
+                aud,
+                f"[cyan]\\[{t_type}][/cyan]",
+                lbl.get("display_name") or "",
+            )
         elif t is not None:
             if show_all_titles or (dur is not None and dur >= threshold):
                 table.add_row(
@@ -467,7 +566,7 @@ def _render_mappings_table(
                     f"[dim]{ch}[/dim]",
                     f"[dim]{aud}[/dim]",
                     "[dim](unmapped)[/dim]",
-                    "",
+                    f"[dim]{t.display_name}[/dim]" if t.display_name else "",
                 )
             else:
                 hidden_unmapped.append(t)
@@ -766,7 +865,10 @@ def _prompt_tv_episode_mappings(
                 max_ep = ep_end
         return (max_ep + 1) if max_ep > 0 else default_starting_episode
 
-    def _run_edit_loop(seed_by_idx: dict[int, dict[str, Any]]) -> dict[int, dict[str, Any]]:
+    def _run_edit_loop(
+        seed_by_idx: dict[int, dict[str, Any]],
+        labels_out: dict[int, dict[str, Any]] | None = None,
+    ) -> dict[int, dict[str, Any]]:
         manual_by_idx: dict[int, dict[str, Any]] = {}
         cascade_next: int | None = None
         cascaded_from_edit = False
@@ -798,7 +900,7 @@ def _prompt_tv_episode_mappings(
             while True:
                 ep_raw = Prompt.ask(
                     f"Title {t.title_index} ({_format_duration(t.duration_secs)}) episode # "
-                    "(e.g. 1 or 1-2, 's'/'-' to skip, 'b' back)",
+                    "(e.g. 1 or 1-2, 'n <name>' for extra, 's'/'-' to skip, 'b' back)",
                     default=default_ep,
                 ).strip()
                 low = ep_raw.lower()
@@ -813,12 +915,48 @@ def _prompt_tv_episode_mappings(
                     manual_by_idx.pop(t.title_index, None)
                     ep_raw = "__SKIP__"
                     break
+                m_edit_name = re.fullmatch(
+                    r"(?:n|name|label|extra)(?:\s+(.+))?", ep_raw, re.IGNORECASE
+                )
+                if m_edit_name:
+                    raw_label = (m_edit_name.group(1) or "").strip()
+                    if not raw_label:
+                        existing_lbl = (labels_out or {}).get(t.title_index) or {}
+                        existing_name = existing_lbl.get("display_name") or t.display_name or ""
+                        existing_type = existing_lbl.get("title_type") or "extra"
+                        name_raw = Prompt.ask(
+                            f"  Label/name for Title {t.title_index} ('-' to clear)",
+                            default=existing_name,
+                        ).strip()
+                        if not name_raw or name_raw.lower() in ("-", "clear", "none"):
+                            if labels_out is not None:
+                                labels_out.pop(t.title_index, None)
+                        else:
+                            type_raw = Prompt.ask("  Title type", default=existing_type).strip()
+                            if labels_out is not None:
+                                labels_out[t.title_index] = {
+                                    "display_name": name_raw[:200],
+                                    "title_type": normalize_title_type(type_raw),
+                                }
+                    elif raw_label.lower() in ("-", "clear", "none"):
+                        if labels_out is not None:
+                            labels_out.pop(t.title_index, None)
+                    else:
+                        t_type, name = _parse_inline_title_label(raw_label)
+                        if labels_out is not None:
+                            labels_out[t.title_index] = {
+                                "display_name": name,
+                                "title_type": t_type,
+                            }
+                    manual_by_idx.pop(t.title_index, None)
+                    ep_raw = "__SKIP__"
+                    break
                 try:
                     parsed = _parse_episode_range(ep_raw)
                     break
                 except ValueError:
                     console.print(
-                        "[yellow]Enter a positive episode number (e.g. 1) or range (e.g. 1-2), 's' to skip, or 'b' to go back.[/yellow]"
+                        "[yellow]Enter a positive episode number (e.g. 1) or range (e.g. 1-2), 'n <name>' for extra, 's' to skip, or 'b' to go back.[/yellow]"
                     )
 
             if ep_raw == "__BACK__":
@@ -832,6 +970,8 @@ def _prompt_tv_episode_mappings(
                 continue
 
             ep_num, end_ep = parsed
+            if labels_out is not None:
+                labels_out.pop(t.title_index, None)
             code, tmdb_name, tmdb_ep_id = _resolve_tmdb_episode_meta(
                 ep_by_num, season_number, ep_num, end_ep
             )
@@ -869,13 +1009,16 @@ def _prompt_tv_episode_mappings(
         return manual_by_idx
 
     current_by_idx: dict[int, dict[str, Any]] = {m["title_index"]: dict(m) for m in suggestions}
+    labels_by_idx: dict[int, dict[str, Any]] = {}
     if not current_by_idx:
-        manual_by_idx = _run_edit_loop({})
+        manual_by_idx = _run_edit_loop({}, labels_out=labels_by_idx)
         if layout_state_out is not None and active_prefs is None:
             layout_state_out["prefs"] = _infer_layout_prefs_from_mappings(
                 structure, suggestions, manual_by_idx
             )
-        updated = _apply_episode_mappings(structure, manual_by_idx)
+        updated = _apply_episode_mappings(
+            structure, manual_by_idx, labels_by_index=labels_by_idx
+        )
         return updated, season_number, _compute_next_ep(manual_by_idx)
 
     title_by_idx = {t.title_index: t for t in structure.titles}
@@ -914,6 +1057,32 @@ def _prompt_tv_episode_mappings(
         console.print(f"[yellow]Invalid title index: {raw_arg}[/yellow]")
         return None
 
+    def _set_title_label(
+        t_idx: int,
+        raw_label: str,
+        explicit_type: str | None = None,
+    ) -> None:
+        undo_stack.append((copy.deepcopy(current_by_idx), copy.deepcopy(labels_by_idx)))
+        if raw_label.strip().lower() in ("", "-", "clear", "none"):
+            labels_by_idx.pop(t_idx, None)
+            return
+        if explicit_type is not None:
+            t_type = normalize_title_type(explicit_type)
+            name = raw_label.strip()[:200]
+        else:
+            t_type, name = _parse_inline_title_label(raw_label)
+        if t_idx in current_by_idx:
+            dropped = current_by_idx.pop(t_idx)
+            if not dropped.get("is_composite"):
+                _recascade_mappings(
+                    current_by_idx,
+                    after_title_idx=t_idx,
+                    next_episode=dropped["episode_number"],
+                    season_number=season_number,
+                    ep_by_num=ep_by_num,
+                )
+        labels_by_idx[t_idx] = {"display_name": name, "title_type": t_type}
+
     def _apply_title_ep_spec(t_idx: int, ep_spec: str) -> bool:
         """Apply an episode spec ('1', '1-2', or 's'/'skip'/'-') to ``t_idx``.
 
@@ -924,7 +1093,7 @@ def _prompt_tv_episode_mappings(
         existing = current_by_idx.get(t_idx)
         if not spec_low or spec_low in ("s", "skip", "-"):
             if t_idx in current_by_idx:
-                undo_stack.append(copy.deepcopy(current_by_idx))
+                undo_stack.append((copy.deepcopy(current_by_idx), copy.deepcopy(labels_by_idx)))
                 dropped = current_by_idx.pop(t_idx)
                 if not dropped.get("is_composite"):
                     _recascade_mappings(
@@ -940,7 +1109,8 @@ def _prompt_tv_episode_mappings(
         except ValueError:
             return False
 
-        undo_stack.append(copy.deepcopy(current_by_idx))
+        undo_stack.append((copy.deepcopy(current_by_idx), copy.deepcopy(labels_by_idx)))
+        labels_by_idx.pop(t_idx, None)
         code, tmdb_name, tmdb_ep_id = _resolve_tmdb_episode_meta(
             ep_by_num, season_number, ep_num, end_ep
         )
@@ -979,19 +1149,26 @@ def _prompt_tv_episode_mappings(
         return True
 
     initial_by_idx: dict[int, dict[str, Any]] = copy.deepcopy(current_by_idx)
-    undo_stack: list[dict[int, dict[str, Any]]] = []
+    undo_stack: list[tuple[dict[int, dict[str, Any]], dict[int, dict[str, Any]]]] = []
 
     while True:
         _tag_overlapping_composites(current_by_idx)
-        if current_by_idx:
-            _render_mappings_table(console, structure.titles, current_by_idx, season_number)
+        if current_by_idx or labels_by_idx:
+            _render_mappings_table(
+                console,
+                structure.titles,
+                current_by_idx,
+                season_number,
+                labels_by_idx=labels_by_idx,
+            )
         else:
             console.print("[dim]No episode mappings currently selected.[/dim]")
         console.print(
             "[dim]Commands: \\[a] accept  \\[c #] toggle Title # 1-ep <-> 2-ep (e.g. 'c 0')  "
             "\\[m #] mark combined dup  \\[p same|drop] twin pairs  \\[#=1-2] set range  "
-            "\\[x #] drop (e.g. 'x 0 2' or 'x 0-2')  \\[#] edit Title #  "
-            "\\[u] undo  \\[r] reset  \\[e] edit all  \\[l] list all  \\[s] skip  \\[?] help[/dim]"
+            "\\[x #] drop (e.g. 'x 0 2' or 'x 0-2')  \\[n # <name>] name extra  "
+            "\\[#] edit Title #  \\[u] undo  \\[r] reset  \\[e] edit all  "
+            "\\[l] list all  \\[s] skip  \\[?] help[/dim]"
         )
 
         while True:
@@ -1007,7 +1184,9 @@ def _prompt_tv_episode_mappings(
                     layout_state_out["prefs"] = _infer_layout_prefs_from_mappings(
                         structure, suggestions, current_by_idx
                     )
-                updated = _apply_episode_mappings(structure, current_by_idx)
+                updated = _apply_episode_mappings(
+                    structure, current_by_idx, labels_by_index=labels_by_idx
+                )
                 return updated, season_number, _compute_next_ep(current_by_idx)
             if action_low in ("s", "skip"):
                 return structure, season_number, default_starting_episode
@@ -1021,6 +1200,7 @@ def _prompt_tv_episode_mappings(
                     "  0=1-2     set Title 0 to episodes 1-2 (or 0 1-2, 2 1, 0=s / 0 s to drop)\n"
                     "  0         edit Title 0 interactively\n"
                     "  x 0       drop Title 0 (or multi-drop: 'x 0 2 4', 'x 0,2,4', 'x 3-4') and shift subsequent titles\n"
+                    "  n 0 Name  label Title 0 as an extra (or 'n 0 doc: Making Of', 'n 0 bts: ...', 'n 0' interactive, 'n 0 -' clear)\n"
                     "  l         list all disc titles (including short/bonus unmapped titles; alias: list)\n"
                     "  u / r     undo last change / reset to initial proposals\n"
                     "  e / s     edit all titles row-by-row / skip episode mapping[/dim]"
@@ -1033,23 +1213,85 @@ def _prompt_tv_episode_mappings(
                     current_by_idx,
                     season_number,
                     show_all_titles=True,
+                    labels_by_idx=labels_by_idx,
                 )
                 continue
             if action_low in ("u", "undo"):
                 if not undo_stack:
                     console.print("[yellow]Nothing to undo.[/yellow]")
                     continue
-                current_by_idx = undo_stack.pop()
+                current_by_idx, labels_by_idx = undo_stack.pop()
                 console.print("[dim]Undid last change.[/dim]")
                 break
             if action_low in ("r", "reset"):
-                undo_stack.append(copy.deepcopy(current_by_idx))
+                undo_stack.append((copy.deepcopy(current_by_idx), copy.deepcopy(labels_by_idx)))
                 current_by_idx = copy.deepcopy(initial_by_idx)
+                labels_by_idx = {}
                 console.print("[dim]Reset mappings to initial proposals.[/dim]")
                 break
             if action_low in ("e", "edit"):
-                undo_stack.append(copy.deepcopy(current_by_idx))
-                current_by_idx = _run_edit_loop(current_by_idx)
+                undo_stack.append((copy.deepcopy(current_by_idx), copy.deepcopy(labels_by_idx)))
+                current_by_idx = _run_edit_loop(current_by_idx, labels_out=labels_by_idx)
+                break
+
+            m_name = re.fullmatch(
+                r"(?:n|name|label|extra)(?:\s+(\d+)(?:\s+(.*))?)?",
+                action_raw,
+                re.IGNORECASE,
+            )
+            if m_name:
+                raw_idx = m_name.group(1)
+                if raw_idx is None:
+                    raw_idx = Prompt.ask("Title # to label as extra / non-TMDB").strip()
+                    if not re.fullmatch(r"\d+", raw_idx):
+                        console.print(f"[yellow]Invalid title index: {raw_idx}[/yellow]")
+                        continue
+                if raw_idx.startswith("0") and len(raw_idx) > 1:
+                    stripped = raw_idx.lstrip("0") or "0"
+                    console.print(
+                        f"[yellow]Ambiguous title index '{raw_idx}' — enter 'n 0' or 'n {stripped}'.[/yellow]"
+                    )
+                    continue
+                t_idx = int(raw_idx)
+                if t_idx not in title_by_idx:
+                    console.print(f"[yellow]Unknown title #{t_idx}.[/yellow]")
+                    continue
+                inline_text = (m_name.group(2) or "").strip()
+                if inline_text:
+                    _set_title_label(t_idx, inline_text)
+                    lbl = labels_by_idx.get(t_idx)
+                    if lbl is None:
+                        console.print(f"[dim]Cleared label for Title {t_idx}.[/dim]")
+                    else:
+                        console.print(
+                            f"[dim]Title {t_idx} -> \\[{lbl['title_type']}] {lbl['display_name']}[/dim]"
+                        )
+                else:
+                    existing_lbl = labels_by_idx.get(t_idx) or {}
+                    existing_name = (
+                        existing_lbl.get("display_name")
+                        or title_by_idx[t_idx].display_name
+                        or ""
+                    )
+                    existing_type = existing_lbl.get("title_type") or "extra"
+                    name_raw = Prompt.ask(
+                        f"Label/name for Title {t_idx} ({_format_duration(title_by_idx[t_idx].duration_secs)}) ('-' to clear)",
+                        default=existing_name,
+                    ).strip()
+                    if not name_raw or name_raw.lower() in ("-", "clear", "none"):
+                        _set_title_label(t_idx, "-")
+                        console.print(f"[dim]Cleared label for Title {t_idx}.[/dim]")
+                    else:
+                        type_raw = Prompt.ask(
+                            "Title type (extra/documentary/featurette/commentary/deleted_scenes/interview/behind_the_scenes/trailer/menu/special)",
+                            default=existing_type,
+                        ).strip()
+                        _set_title_label(t_idx, name_raw, explicit_type=type_raw)
+                        lbl = labels_by_idx.get(t_idx)
+                        if lbl is not None:
+                            console.print(
+                                f"[dim]Title {t_idx} -> \\[{lbl['title_type']}] {lbl['display_name']}[/dim]"
+                            )
                 break
 
             m_pairs = re.fullmatch(r"(?:p|pairs)\s+(same|drop)", action_low)
@@ -1058,7 +1300,7 @@ def _prompt_tv_episode_mappings(
                     console.print("[yellow]No TMDB episode list loaded; map manually.[/yellow]")
                     continue
                 mode = "same_episode" if m_pairs.group(1) == "same" else "drop_alternate"
-                undo_stack.append(copy.deepcopy(current_by_idx))
+                undo_stack.append((copy.deepcopy(current_by_idx), copy.deepcopy(labels_by_idx)))
                 comb_mode = active_prefs.combined_cut_mode if active_prefs is not None else None
                 active_prefs = SeriesLayoutPrefs(
                     alternate_cut_mode=mode,
@@ -1094,7 +1336,7 @@ def _prompt_tv_episode_mappings(
                 if t_idx not in current_by_idx:
                     console.print(f"[yellow]Title {t_idx} is not currently mapped.[/yellow]")
                     continue
-                undo_stack.append(copy.deepcopy(current_by_idx))
+                undo_stack.append((copy.deepcopy(current_by_idx), copy.deepcopy(labels_by_idx)))
                 entry = current_by_idx[t_idx]
                 ep_num = entry["episode_number"]
                 new_end = None if entry.get("episode_end_number") is not None else (ep_num + 1)
@@ -1137,7 +1379,7 @@ def _prompt_tv_episode_mappings(
                 if t_idx not in current_by_idx:
                     console.print(f"[yellow]Title {t_idx} is not currently mapped.[/yellow]")
                     continue
-                undo_stack.append(copy.deepcopy(current_by_idx))
+                undo_stack.append((copy.deepcopy(current_by_idx), copy.deepcopy(labels_by_idx)))
                 entry = current_by_idx[t_idx]
                 ep_num = entry["episode_number"]
                 if not entry.get("is_composite"):
@@ -1226,23 +1468,32 @@ def _prompt_tv_episode_mappings(
                 if not parse_ok:
                     continue
                 target_indices = sorted(set(drop_indices))
-                mapped_targets = [idx for idx in target_indices if idx in current_by_idx]
+                mapped_targets = [
+                    idx
+                    for idx in target_indices
+                    if idx in current_by_idx or idx in labels_by_idx
+                ]
                 if not mapped_targets:
                     if len(target_indices) == 1:
                         console.print(
-                            f"[yellow]Title {target_indices[0]} is not currently mapped.[/yellow]"
+                            f"[yellow]Title {target_indices[0]} is not currently mapped or labeled.[/yellow]"
                         )
                     else:
                         console.print(
-                            "[yellow]None of the specified titles are currently mapped.[/yellow]"
+                            "[yellow]None of the specified titles are currently mapped or labeled.[/yellow]"
                         )
                     continue
-                undo_stack.append(copy.deepcopy(current_by_idx))
+                undo_stack.append((copy.deepcopy(current_by_idx), copy.deepcopy(labels_by_idx)))
                 lowest_non_comp_idx: int | None = None
                 lowest_non_comp_ep: int | None = None
                 for idx in mapped_targets:
-                    dropped = current_by_idx.pop(idx)
-                    if not dropped.get("is_composite") and lowest_non_comp_idx is None:
+                    labels_by_idx.pop(idx, None)
+                    dropped = current_by_idx.pop(idx, None)
+                    if (
+                        dropped is not None
+                        and not dropped.get("is_composite")
+                        and lowest_non_comp_idx is None
+                    ):
                         lowest_non_comp_idx = idx
                         lowest_non_comp_ep = dropped["episode_number"]
                 if lowest_non_comp_idx is not None and lowest_non_comp_ep is not None:
@@ -1323,6 +1574,183 @@ def _prompt_tv_episode_mappings(
             )
 
 
+def _prompt_title_labels(
+    structure: NormalizedDiscStructure,
+    *,
+    console: Any,
+) -> NormalizedDiscStructure:
+    """Interactively label non-TMDB titles (extras, documentaries, etc.) on a disc."""
+    from rich.prompt import Prompt
+
+    if not structure.titles:
+        return structure
+
+    title_by_idx = {t.title_index: t for t in structure.titles}
+    labels_by_idx: dict[int, dict[str, Any]] = {}
+    undo_stack: list[dict[int, dict[str, Any]]] = []
+
+    def _set_label(
+        t_idx: int,
+        raw_label: str,
+        explicit_type: str | None = None,
+    ) -> None:
+        undo_stack.append(copy.deepcopy(labels_by_idx))
+        if raw_label.strip().lower() in ("", "-", "clear", "none"):
+            labels_by_idx.pop(t_idx, None)
+            return
+        if explicit_type is not None:
+            t_type = normalize_title_type(explicit_type)
+            name = raw_label.strip()[:200]
+        else:
+            t_type, name = _parse_inline_title_label(raw_label)
+        labels_by_idx[t_idx] = {"display_name": name, "title_type": t_type}
+
+    while True:
+        _render_mappings_table(
+            console,
+            structure.titles,
+            {},
+            0,
+            labels_by_idx=labels_by_idx,
+            table_title="Disc Titles (Non-TMDB Labeling)",
+            show_all_titles=False,
+        )
+        console.print(
+            "[dim]Commands: \\[a] accept  \\[n # <name>] label title  "
+            "\\[x #] clear label  \\[l] list all  \\[u] undo  "
+            "\\[r] reset  \\[s] skip  \\[?] help[/dim]"
+        )
+
+        while True:
+            action_raw = Prompt.ask(
+                "Accept title labels, label Title #, or skip \\[a/n/x/l/u/r/s]",
+                default="a",
+            ).strip()
+            action_low = action_raw.lower()
+
+            if not action_low or action_low == "a":
+                return _apply_episode_mappings(structure, {}, labels_by_index=labels_by_idx)
+            if action_low in ("s", "skip"):
+                return structure
+            if action_low in ("?", "h", "help"):
+                console.print(
+                    "[dim]Examples:\n"
+                    "  a         accept current title labels\n"
+                    "  n 0 Name  label Title 0 as an extra (or 'n 0 doc: Making Of', 'n 0' interactive, 'n 0 -' clear)\n"
+                    "  x 0       clear label on Title 0 (supports multiple: 'x 0 2', 'x 0-2')\n"
+                    "  l         list all disc titles (including short titles)\n"
+                    "  u / r     undo last change / reset all labels\n"
+                    "  s         skip title labeling[/dim]"
+                )
+                continue
+            if action_low in ("l", "list"):
+                _render_mappings_table(
+                    console,
+                    structure.titles,
+                    {},
+                    0,
+                    labels_by_idx=labels_by_idx,
+                    table_title="Disc Titles (Non-TMDB Labeling)",
+                    show_all_titles=True,
+                )
+                continue
+            if action_low in ("u", "undo"):
+                if not undo_stack:
+                    console.print("[yellow]Nothing to undo.[/yellow]")
+                    continue
+                labels_by_idx = undo_stack.pop()
+                console.print("[dim]Undid last change.[/dim]")
+                break
+            if action_low in ("r", "reset"):
+                undo_stack.append(copy.deepcopy(labels_by_idx))
+                labels_by_idx = {}
+                console.print("[dim]Reset all title labels.[/dim]")
+                break
+
+            m_name = re.fullmatch(
+                r"(?:n|name|label|extra)(?:\s+(\d+)(?:\s+(.*))?)?",
+                action_raw,
+                re.IGNORECASE,
+            )
+            if m_name:
+                raw_idx = m_name.group(1)
+                if raw_idx is None:
+                    raw_idx = Prompt.ask("Title # to label as extra / non-TMDB").strip()
+                    if not re.fullmatch(r"\d+", raw_idx):
+                        console.print(f"[yellow]Invalid title index: {raw_idx}[/yellow]")
+                        continue
+                if raw_idx.startswith("0") and len(raw_idx) > 1:
+                    stripped = raw_idx.lstrip("0") or "0"
+                    console.print(
+                        f"[yellow]Ambiguous title index '{raw_idx}' — enter 'n 0' or 'n {stripped}'.[/yellow]"
+                    )
+                    continue
+                t_idx = int(raw_idx)
+                if t_idx not in title_by_idx:
+                    console.print(f"[yellow]Unknown title #{t_idx}.[/yellow]")
+                    continue
+                inline_text = (m_name.group(2) or "").strip()
+                if inline_text:
+                    _set_label(t_idx, inline_text)
+                else:
+                    existing_lbl = labels_by_idx.get(t_idx) or {}
+                    existing_name = (
+                        existing_lbl.get("display_name")
+                        or title_by_idx[t_idx].display_name
+                        or ""
+                    )
+                    existing_type = existing_lbl.get("title_type") or "extra"
+                    name_raw = Prompt.ask(
+                        f"Label/name for Title {t_idx} ({_format_duration(title_by_idx[t_idx].duration_secs)}) ('-' to clear)",
+                        default=existing_name,
+                    ).strip()
+                    if not name_raw or name_raw.lower() in ("-", "clear", "none"):
+                        _set_label(t_idx, "-")
+                    else:
+                        type_raw = Prompt.ask(
+                            "Title type (extra/documentary/featurette/commentary/deleted_scenes/interview/behind_the_scenes/trailer/menu/special)",
+                            default=existing_type,
+                        ).strip()
+                        _set_label(t_idx, name_raw, explicit_type=type_raw)
+                break
+
+            m_drop = re.fullmatch(r"[xd]\s+(.+)", action_low)
+            if m_drop:
+                drop_spec = m_drop.group(1).strip()
+                tokens = [tok for tok in re.split(r"[\s,]+", drop_spec) if tok]
+                drop_indices: list[int] = []
+                parse_ok = True
+                for tok in tokens:
+                    if re.fullmatch(r"\d+", tok):
+                        drop_indices.append(int(tok))
+                    else:
+                        m_range = re.fullmatch(r"(\d+)\s*-\s*(\d+)", tok)
+                        if m_range:
+                            r_start, r_end = int(m_range.group(1)), int(m_range.group(2))
+                            if r_end < r_start:
+                                parse_ok = False
+                                break
+                            drop_indices.extend(range(r_start, r_end + 1))
+                        else:
+                            parse_ok = False
+                            break
+                if not parse_ok:
+                    console.print(f"[yellow]Invalid title index or range: {drop_spec}[/yellow]")
+                    continue
+                targets = [idx for idx in sorted(set(drop_indices)) if idx in labels_by_idx]
+                if not targets:
+                    console.print("[yellow]None of the specified titles are currently labeled.[/yellow]")
+                    continue
+                undo_stack.append(copy.deepcopy(labels_by_idx))
+                for idx in targets:
+                    labels_by_idx.pop(idx, None)
+                break
+
+            console.print(
+                "[yellow]Enter 'a' to accept, 'n # <name>' to label a title, 'x #' to clear, 'l' to list all, 'u' undo, 'r' reset, 's' skip, or '?' for help.[/yellow]"
+            )
+
+
 def _run_wizard_with_context(
     disc: Any,
     client: OVIDClient,
@@ -1330,6 +1758,7 @@ def _run_wizard_with_context(
     region: str | None = None,
     console: Any | None = None,
     tv_layout: SeriesLayoutPrefs | None = None,
+    label_titles: bool = False,
 ) -> tuple[dict[str, Any], WizardSessionContext]:
     """Interactive TMDB + edition + disc-set submission wizard returning (submitted, context)."""
     import requests
@@ -1570,6 +1999,8 @@ def _run_wizard_with_context(
             confirm_layout_prefs=False,
             layout_state_out=layout_state,
         )
+    elif label_titles:
+        structure = _prompt_title_labels(structure, console=con)
     payload = build_submit_payload(
         structure,
         metadata,
@@ -1604,10 +2035,16 @@ def run_wizard(
     region: str | None = None,
     console: Any | None = None,
     tv_layout: SeriesLayoutPrefs | None = None,
+    label_titles: bool = False,
 ) -> dict[str, Any]:
     """Interactive TMDB + edition + disc-set submission wizard shared by `submit` and `scan --wizard`."""
     submitted, _ = _run_wizard_with_context(
-        disc, client, region=region, console=console, tv_layout=tv_layout
+        disc,
+        client,
+        region=region,
+        console=console,
+        tv_layout=tv_layout,
+        label_titles=label_titles,
     )
     return submitted
 
@@ -1912,6 +2349,7 @@ def run_scan(
     wizard: bool = False,
     progress_cb: Callable[[str], None] | None = None,
     tv_layout: SeriesLayoutPrefs | None = None,
+    label_titles: bool = False,
 ) -> ScanOutcome:
     """Scan a disc source (folder, ISO, or optical drive), lookup, and submit on miss."""
     def _emit(msg: str) -> None:
@@ -1987,7 +2425,11 @@ def run_scan(
         wizard_ctx: WizardSessionContext | None = None
         if wizard:
             submitted, wizard_ctx = _run_wizard_with_context(
-                disc, client, region=region, tv_layout=tv_layout
+                disc,
+                client,
+                region=region,
+                tv_layout=tv_layout,
+                label_titles=label_titles,
             )
         elif label:
             _emit(f"Submitting {primary_fp}...")
