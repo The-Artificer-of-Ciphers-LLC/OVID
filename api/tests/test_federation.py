@@ -367,15 +367,15 @@ def test_push_conflict_and_transient_retry(
 def test_sync_daemon_federated_ua_and_parity_skip(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
 ):
-    assert sync_daemon.__version__ == "0.4.2"
+    assert sync_daemon.__version__ == "0.4.3"
 
     monkeypatch.setenv("OVID_MODE", "mirror")
     with sync_daemon._sync_client(db_session) as c_mirror:
-        assert "ovid-sync-daemon/0.4.2 (mirror;" in c_mirror.headers["User-Agent"]
+        assert "ovid-sync-daemon/0.4.3 (mirror;" in c_mirror.headers["User-Agent"]
 
     monkeypatch.setenv("OVID_MODE", "federated")
     with sync_daemon._sync_client(db_session) as c_fed:
-        assert "ovid-sync-daemon/0.4.2 (federated;" in c_fed.headers["User-Agent"]
+        assert "ovid-sync-daemon/0.4.3 (federated;" in c_fed.headers["User-Agent"]
 
     # Parity drift-freeze must be skipped while outbox has pending/conflict items
     item = enqueue_federated_submission(

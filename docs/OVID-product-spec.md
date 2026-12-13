@@ -405,7 +405,7 @@ No features are added in patch releases — only fixes to the preceding mileston
 
 ---
 
-### Milestone 0.4 — TV Series and Scale *(Shipped v0.4.0–v0.4.2, 2026-12-13)*
+### Milestone 0.4 — TV Series and Scale *(Shipped v0.4.0–v0.4.3, 2026-12-13)*
 
 **Goal:** TV series multi-disc sets fully supported. Community voting, JS/TS SDK, federated nodes, and Tier-2 PQC shipped.
 
@@ -544,4 +544,4 @@ Each milestone ships documentation alongside the software. Documentation is neve
 
 ---
 
-*Document status: Updated for v0.4.2 / Milestone 0.5 roadmap · Authors: Project founders · Last updated: 2026-12-13*
+*Document status: Updated for v0.4.3 / Milestone 0.5 roadmap · Authors: Project founders · Last updated: 2026-12-13*
