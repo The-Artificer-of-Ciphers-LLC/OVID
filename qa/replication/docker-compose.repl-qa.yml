@@ -1,0 +1,260 @@
+x-db-common: &db-common
+  image: postgres:16-alpine
+  command: postgres -c shared_buffers=32MB -c max_connections=50
+  environment:
+    POSTGRES_DB: ovid
+    POSTGRES_USER: ovid
+    POSTGRES_PASSWORD: ovidqa
+  tmpfs:
+    - /var/lib/postgresql/data
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U ovid -d ovid"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+  networks:
+    - ovid-repl-qa-net
+
+x-api-env: &api-env
+  OVID_ENV: development
+  OVID_SECRET_KEY: qa-secret-key-at-least-48-bytes-long-for-repl-qa-001
+
+x-api-common: &api-common
+  image: ovid-repl-qa-api:local
+  command: uvicorn main:app --host 0.0.0.0 --port 8000
+  networks:
+    - ovid-repl-qa-net
+
+services:
+  # ---------------------------------------------------------------------------
+  # Primary node (standalone) + Caddy snapshot origin
+  # ---------------------------------------------------------------------------
+  primary-db:
+    <<: *db-common
+
+  primary-snapshots:
+    image: caddy:2.10-alpine
+    volumes:
+      - snapshots_data:/srv/snapshots:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    networks:
+      - ovid-repl-qa-net
+
+  primary-api:
+    <<: *api-common
+    build: ../../api
+    depends_on:
+      primary-db:
+        condition: service_healthy
+      primary-snapshots:
+        condition: service_started
+    volumes:
+      - snapshots_data:/srv/snapshots
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgresql://ovid:ovidqa@primary-db:5432/ovid
+      OVID_MODE: standalone
+      SNAPSHOT_BASE_URL: http://primary-snapshots
+
+  # ---------------------------------------------------------------------------
+  # 5 Mirror nodes (sync from primary-api)
+  # ---------------------------------------------------------------------------
+  mirror-1-db:
+    <<: *db-common
+
+  mirror-1-api:
+    <<: *api-common
+    depends_on:
+      mirror-1-db:
+        condition: service_healthy
+      primary-api:
+        condition: service_started
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgresql://ovid:ovidqa@mirror-1-db:5432/ovid
+      OVID_MODE: mirror
+      SYNC_SOURCE_URL: http://primary-api:8000
+
+  mirror-2-db:
+    <<: *db-common
+
+  mirror-2-api:
+    <<: *api-common
+    depends_on:
+      mirror-2-db:
+        condition: service_healthy
+      primary-api:
+        condition: service_started
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgresql://ovid:ovidqa@mirror-2-db:5432/ovid
+      OVID_MODE: mirror
+      SYNC_SOURCE_URL: http://primary-api:8000
+
+  mirror-3-db:
+    <<: *db-common
+
+  mirror-3-api:
+    <<: *api-common
+    depends_on:
+      mirror-3-db:
+        condition: service_healthy
+      primary-api:
+        condition: service_started
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgresql://ovid:ovidqa@mirror-3-db:5432/ovid
+      OVID_MODE: mirror
+      SYNC_SOURCE_URL: http://primary-api:8000
+
+  mirror-4-db:
+    <<: *db-common
+
+  mirror-4-api:
+    <<: *api-common
+    depends_on:
+      mirror-4-db:
+        condition: service_healthy
+      primary-api:
+        condition: service_started
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgresql://ovid:ovidqa@mirror-4-db:5432/ovid
+      OVID_MODE: mirror
+      SYNC_SOURCE_URL: http://primary-api:8000
+
+  mirror-5-db:
+    <<: *db-common
+
+  mirror-5-api:
+    <<: *api-common
+    depends_on:
+      mirror-5-db:
+        condition: service_healthy
+      primary-api:
+        condition: service_started
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgresql://ovid:ovidqa@mirror-5-db:5432/ovid
+      OVID_MODE: mirror
+      SYNC_SOURCE_URL: http://primary-api:8000
+
+  # ---------------------------------------------------------------------------
+  # 3 Federated nodes (sync from primary-api)
+  # ---------------------------------------------------------------------------
+  fed-1-db:
+    <<: *db-common
+
+  fed-1-api:
+    <<: *api-common
+    depends_on:
+      fed-1-db:
+        condition: service_healthy
+      primary-api:
+        condition: service_started
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgresql://ovid:ovidqa@fed-1-db:5432/ovid
+      OVID_MODE: federated
+      SYNC_SOURCE_URL: http://primary-api:8000
+
+  fed-2-db:
+    <<: *db-common
+
+  fed-2-api:
+    <<: *api-common
+    depends_on:
+      fed-2-db:
+        condition: service_healthy
+      primary-api:
+        condition: service_started
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgresql://ovid:ovidqa@fed-2-db:5432/ovid
+      OVID_MODE: federated
+      SYNC_SOURCE_URL: http://primary-api:8000
+
+  fed-3-db:
+    <<: *db-common
+
+  fed-3-api:
+    <<: *api-common
+    depends_on:
+      fed-3-db:
+        condition: service_healthy
+      primary-api:
+        condition: service_started
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgresql://ovid:ovidqa@fed-3-db:5432/ovid
+      OVID_MODE: federated
+      SYNC_SOURCE_URL: http://primary-api:8000
+
+  # ---------------------------------------------------------------------------
+  # Cascade mirror node (syncs from mirror-1-api)
+  # ---------------------------------------------------------------------------
+  cascade-1-db:
+    <<: *db-common
+
+  cascade-1-api:
+    <<: *api-common
+    depends_on:
+      cascade-1-db:
+        condition: service_healthy
+      mirror-1-api:
+        condition: service_started
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgresql://ovid:ovidqa@cascade-1-db:5432/ovid
+      OVID_MODE: mirror
+      SYNC_SOURCE_URL: http://mirror-1-api:8000
+
+  # ---------------------------------------------------------------------------
+  # QA Runner (opt-in via --profile runner)
+  # ---------------------------------------------------------------------------
+  qa-runner:
+    image: ovid-repl-qa-api:local
+    profiles:
+      - runner
+    working_dir: /app
+    command: python /qa/run_qa.py
+    volumes:
+      - snapshots_data:/srv/snapshots
+      - ./run_qa.py:/qa/run_qa.py:ro
+    environment:
+      <<: *api-env
+      OVID_DB_PASSWORD: ovidqa
+      SNAPSHOT_BASE_URL: http://primary-snapshots
+    networks:
+      - ovid-repl-qa-net
+    depends_on:
+      primary-snapshots:
+        condition: service_started
+      primary-api:
+        condition: service_started
+      mirror-1-api:
+        condition: service_started
+      mirror-2-api:
+        condition: service_started
+      mirror-3-api:
+        condition: service_started
+      mirror-4-api:
+        condition: service_started
+      mirror-5-api:
+        condition: service_started
+      fed-1-api:
+        condition: service_started
+      fed-2-api:
+        condition: service_started
+      fed-3-api:
+        condition: service_started
+      cascade-1-api:
+        condition: service_started
+
+networks:
+  ovid-repl-qa-net:
+    name: ovid-repl-qa-net
+    driver: bridge
+
+volumes:
+  snapshots_data:

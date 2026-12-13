@@ -80,9 +80,9 @@ import httpx  # noqa: E402
 from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import selectinload, sessionmaker  # noqa: E402
 
-from app.models import Disc, DiscTitle, GlobalSeq, SyncState  # noqa: E402
+from app.models import Disc, DiscTitle, SyncState  # noqa: E402
 from app.pqc_signing import PqcSigningError, sign_file  # noqa: E402
-from app.sync import build_sync_disc  # noqa: E402
+from app.sync import build_sync_disc, effective_head_seq  # noqa: E402
 
 logger = logging.getLogger("ovid.dump_cc0")
 
@@ -290,8 +290,7 @@ def _write_ndjson(
     Does NOT touch sync_state — key publication is a separate step so the
     monthly flow can abort before it if pg_dump fails.
     """
-    seq_row = session.query(GlobalSeq).filter_by(id=1).first()
-    current_seq = seq_row.current_seq if seq_row else 0
+    current_seq = effective_head_seq(session)
 
     generated_at = generated_at or datetime.now(timezone.utc).isoformat()
 

@@ -119,6 +119,63 @@ class TestSyncHead:
         assert data["seq"] == 0
 
 
+class TestTier2Cascade:
+    def test_sync_head_uses_sync_state_last_seq_on_mirror(self, client, db_session):
+        """Mirror with GlobalSeq=0 and SyncState last_seq='34' advertises seq=34 and counts."""
+        _set_global_seq(db_session, 0)
+        db_session.add(SyncState(key="last_seq", value="34"))
+        _seed_disc_with_seq(db_session, "fp-m-1", seq_num=33, with_titles=True)
+        _seed_disc_with_seq(db_session, "fp-m-2", seq_num=34, with_titles=False)
+
+        resp = client.get("/v1/sync/head")
+        assert resp.status_code == 200
+
+        data = resp.json()
+        assert data["seq"] == 34
+        assert data["counts"] == {"discs": 2, "titles": 1, "chapters": 0}
+
+    def test_sync_head_uses_max_of_global_seq_and_last_seq(self, client, db_session):
+        """effective_head_seq returns max(global_seq, last_seq) and handles malformed values."""
+        _set_global_seq(db_session, 50)
+        sync_row = SyncState(key="last_seq", value="34")
+        db_session.add(sync_row)
+        db_session.commit()
+
+        resp = client.get("/v1/sync/head")
+        assert resp.status_code == 200
+        assert resp.json()["seq"] == 50
+
+        _set_global_seq(db_session, 10)
+        resp = client.get("/v1/sync/head")
+        assert resp.status_code == 200
+        assert resp.json()["seq"] == 34
+
+        sync_row.value = "not-an-int"
+        db_session.commit()
+        resp = client.get("/v1/sync/head")
+        assert resp.status_code == 200
+        assert resp.json()["seq"] == 10
+
+    def test_tier2_mirror_can_pull_diff_from_synced_mirror(self, client, db_session):
+        """Tier-2 mirror can discover head=3 and pull all 3 discs from a synced mirror."""
+        _set_global_seq(db_session, 0)
+        db_session.add(SyncState(key="last_seq", value="3"))
+        for i in range(1, 4):
+            _seed_disc_with_seq(db_session, f"fp-cascade-{i}", seq_num=i)
+
+        head_resp = client.get("/v1/sync/head")
+        assert head_resp.status_code == 200
+        assert head_resp.json()["seq"] == 3
+
+        diff_resp = client.get("/v1/sync/diff", params={"since": 0})
+        assert diff_resp.status_code == 200
+        diff = diff_resp.json()
+        assert len(diff["records"]) == 3
+        assert [r["seq_num"] for r in diff["records"]] == [1, 2, 3]
+        assert diff["next_since"] == 3
+        assert diff["has_more"] is False
+
+
 # ---------------------------------------------------------------------------
 # /v1/sync/diff tests
 # ---------------------------------------------------------------------------
