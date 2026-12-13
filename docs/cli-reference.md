@@ -1,6 +1,6 @@
 # CLI Reference (`ovid-client`)
 
-`ovid-client` (`0.4.0`, Python 3.11+) provides the `ovid` CLI for authenticating, fingerprinting, scanning, looking up, and submitting optical video discs.
+`ovid-client` (`0.4.1`, Python 3.11+) provides the `ovid` CLI for authenticating, fingerprinting, scanning, looking up, and submitting optical video discs.
 
 For installation and OS library prerequisites (`libdvdread`), see [How to install ovid-client](installation.md).
 
@@ -66,6 +66,7 @@ Scans an optical drive, ISO image, or `VIDEO_TS`/`BDMV` folder; looks up the fin
 | `--wait` | `false` | Wait for a disc to be inserted into the optical drive |
 | `--drive` | auto | Explicit optical drive device path |
 | `--eject` | `false` | Eject optical disc after a successful scan |
+| `--no-eject` | `false` | Suppress automatic ejection in multi-disc `--wizard` sessions |
 | `--region` | — | Blu-ray/DVD region code (`A`, `B`, `C`, or `1`–`8`) |
 | `--dry-run` | `false` | Fingerprint and build payload without submitting |
 | `-j`, `--json` | `false` | Emit machine-readable JSON output |
@@ -74,11 +75,11 @@ Scans an optical drive, ISO image, or `VIDEO_TS`/`BDMV` folder; looks up the fin
 
 In auto mode (without `--wizard`), if the disc has a non-empty volume label it submits to `POST /v1/disc` with that provisional title; otherwise it registers the fingerprint-only record via `POST /v1/disc/register` (`pending_identification`).
 
-When scanning an optical drive with `--wizard` and `Total discs > 1`, `ovid` automatically ejects after each disc, prompts to insert the next disc in sequence, and confirms `Is this Disc X? [y/n/# to change]` so multi-disc sets (including Blu-ray + DVD combo packs) can be imported in one session.
+When scanning an optical drive with `--wizard` and `Total discs > 1`, `ovid` skips redundant set prompts, automatically searches for existing sets (showing imported disc slots and defaulting to the lowest missing slot), carries forward the season and next starting episode across discs, and ejects after every disc including the final disc (pass `--no-eject` to keep the tray closed).
 
 **TMDB matching, TV episode mapping, DVD metadata & platform notes:**
-- `ovid scan --wizard` and `ovid submit` search TMDB via `/search/multi` (both movies and TV series) with progressive partial-title fallback, and also accept direct `movie:<id>`, `tv:<id>`, or full TMDB URLs. Set `TMDB_ACCESS_TOKEN` or `TMDB_API_KEY` to enable TMDB lookup.
-- **TV series episode matching:** When `content_type == "tv_series"`, `ovid scan --wizard` (and `ovid submit`) prompts for an optional Season number (`0` = Specials), fetches `/tv/{tmdb_id}/season/{season_number}` when TMDB credentials and `tmdb_id` are present, proposes duration-matched `SxxEyy` (or `SxxEyy-Ezz` for ~2× runtime 2-part episodes) mappings while filtering short menus/extras, and lets you accept, edit, or skip each title (with manual fallback when TMDB is unavailable). Mapped discs include `season_number`, `episode_number`, `episode_end_number`, `episode_name`, and `tmdb_episode_id` on `titles[]`. See [How to map TV series episodes](tv-series.md).
+- `ovid scan --wizard` and `ovid submit` search TMDB via `/search/multi` (both movies and TV series) with progressive partial-title fallback, accept direct `movie:<id>`, `tv:<id>`, or full TMDB URLs, and allow confirming or overriding the **Content type** (`movie`, `tv_series`, `special`). Set `TMDB_ACCESS_TOKEN` or `TMDB_API_KEY` to enable TMDB lookup.
+- **TV series episode matching:** When `content_type == "tv_series"`, `ovid scan --wizard` (and `ovid submit`) prompts for a Season number (`0` = Specials, `s`/`skip` to skip) and Starting episode number, fetches `/tv/{tmdb_id}/season/{season_number}` when TMDB credentials and `tmdb_id` are present, proposes duration- and structural-profile-matched `SxxEyy` (or `SxxEyy-Ezz` for standalone 2× runtime episodes) mappings while filtering bonus documentaries and detecting Play-All/composite titles without shifting individual episodes, and loops table display + `[a/e/s]` confirmation after edits (supporting `s`/`-` skip/clear, `b` back, and cascading episode defaults across all playable titles). Mapped discs include `season_number`, `episode_number`, `episode_end_number`, `episode_name`, and `tmdb_episode_id` on `titles[]`. See [How to map TV series episodes](tv-series.md).
 - DVD IFO parsing extracts `disc_side` (`1` = Side A, `2` = Side B, VMG `0x002A`) and `aspect_ratio` (`4:3`/`16:9`, VTS `0x0200`) automatically and submits them in the payload.
 - **Hybrid DVD-Audio discs** (containing both `AUDIO_TS` and `VIDEO_TS`) are automatically fingerprinted from `VIDEO_TS` using the standard DVD pipeline.
 - On macOS, `ovid scan` reuses existing `/Volumes/...` mounts, retries transient drive spin-up errors, honors `--wait` when `--drive` is specified, and auto-discovers Homebrew `libdvdread.dylib`. If macOS blocks drive access with `EPERM`, grant Removable Volumes permission or mount the disc in Finder first (see [How to install ovid-client](installation.md)).

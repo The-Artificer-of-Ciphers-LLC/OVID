@@ -24,6 +24,8 @@ When OVID returns mapped titles (`season_number` and `episode_number` present), 
 - `tmdb_episode_id` (`int | null`)
 - `duration_secs` (`int | null`)
 
+Composite titles (`title_type` of `"play_all"` or `"combined_episode"`) are automatically omitted from `"episodes"` when every episode in their range is already covered by standalone individual episode titles on the disc, preventing duplicate rips while preserving standalone 2-part episodes.
+
 See [README](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/blob/main/README.md) for why OVID complements TMDB/OMDb, and [How to submit discs to OVID](submitting-discs.md) for contributing full metadata.
 
 ---
@@ -110,7 +112,7 @@ beside the Compose file, or export them:
 | `OVID_ENABLED` | `true` | Set `false` to bypass OVID entirely |
 | `ARM_OVID_DIR` | `/home/arm/ovid` | Where the staged integration files live |
 | `ARM_HOME`, `ARM_MUSIC_DIR`, `ARM_LOGS_DIR`, `ARM_MEDIA_DIR`, `ARM_CONFIG_DIR` | under `/home/arm` | ARM's standard data paths |
-| `OVID_CLIENT_WHEEL` | `ovid_client-0.4.0-py3-none-any.whl` | Wheel filename to install |
+| `OVID_CLIENT_WHEEL` | `ovid_client-0.4.1-py3-none-any.whl` | Wheel filename to install |
 | `ARM_OPTICAL_DEVICE` | `/dev/sr0` | Optical drive to pass through |
 | `ARM_CPUSET` | `2-7` | CPU pinning for transcode load |
 | `ARM_UI_PORT` | `8080` | Host port for ARM's web UI |
