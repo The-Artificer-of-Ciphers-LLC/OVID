@@ -23,11 +23,19 @@ Map individual DVD, Blu-ray, and 4K UHD disc titles to TV series episodes (`SxxE
 4. Enter the **Season** up front (pre-filled from the disc volume label when detected, e.g. `S5 D1`; or enter `complete` / leave blank). **Edition name** defaults to `Season N` (or `Season N (<variant>)` if you enter a release variant like `Remastered`), and **Total discs** / **Disc number** (pre-filled from the volume label when no existing set overrides it) filter out full sets and conflicting seasons automatically.
 5. Confirm the pre-filled **Season number** (use `0` for Specials, or `s`/`skip` to skip episode mapping) and **Starting episode number** (defaults to `1`, or the next unmapped episode across prior discs in the set).
 6. `ovid` fetches the season's episodes from TMDB and proposes duration- and structure-matched `SxxEyy` mappings for playable titles (filtering out short menus, bonus documentaries, and Play-All composites).
-7. **Accept, combine/split, edit, or skip** the proposed mappings (`[a/c/e/s/#]`):
-   - Press `a` (default) to accept, or `s` to skip episode mapping.
-   - Enter `c` (or `c <title_idx>`) to toggle a title between a single episode (`SxxEyy`) and a 2-episode combined range (`SxxEyy-Ezz`), automatically shifting subsequent titles and refreshing TMDB episode names.
-   - Enter a title number (e.g. `0` or `t 0`) to edit a single title inline, or `x <title_idx>` / `d <title_idx>` to drop it and cascade subsequent titles down.
-   - Enter `e` for full row-by-row edit mode (`s`/`-` to skip/clear a title, `b` to go back, and cascading episode defaults); after editing, `ovid` re-displays the updated table for final confirmation before submitting. If no TMDB credentials are configured, enter `season_number`, `episode_number`, and `episode_name` manually.
+7. **Accept, combine/split, edit, or skip** the proposed mappings (`[a/c/m/e/s/u/#]`):
+   - **`a`** (default) — accept the current mappings and continue.
+   - **`c #`** (aliases: **`combine #`**, **`split #`**, **`toggle #`**; or bare `c` to be prompted) — toggle a single Title `#` between 1-episode (`SxxEyy`) and 2-episode (`SxxEyy-Ezz`), automatically shifting subsequent titles and refreshing TMDB episode names (e.g. `c 0`).
+   - **`m #`** (aliases: **`dup #`**, **`composite #`**; or bare `m` to be prompted) — toggle Title `#` as a non-consuming combined/Play-All duplicate (`[combined]` / `[play_all]`), keeping subsequent titles starting at the same episode number (e.g. `m 0` makes Title `0` `S01E01-E02 [combined]` while Title `1` stays `S01E01` and Title `2` stays `S01E02`). Multi-episode titles whose episodes are all covered by single-episode titles are also tagged automatically.
+   - **`#=1-2`** or **`# 1-2`** (also `#=1` / `# 1`, `#=s` / `# s`) — set an explicit episode range on Title `#` inline (or drop it with `s`), refreshing TMDB metadata and re-cascading subsequent titles (e.g. `0=1-2` or `2 1`).
+   - **`#`** (or `t #`) — edit Title `#` interactively.
+   - **`x #`** (or `d #`) — drop one or more titles (`x 0`, `x 0 2 4`, `x 0,2,4`, or `x 3-4`) and cascade remaining titles down.
+   - **`u`** / **`r`** — undo the last change (`u`) or reset all mappings to the initial proposals (`r`).
+   - **`e`** — full row-by-row edit mode (`s`/`-` to skip/clear a title, `b` to go back, and cascading episode defaults); after editing, `ovid` re-displays the updated table for final confirmation before submitting. If no TMDB credentials are configured, enter `season_number`, `episode_number`, and `episode_name` manually.
+   - **`s`** — skip episode mapping.
+   - **`?`** — show inline command examples.
+
+   For example, if Title `0` is a two-part premiere proposed as `S01E01`: enter `c 0` (or `0=1-2`) to combine it into `S01E01-E02` and shift Title `1` to `S01E03`, or `u` to undo if you change your mind, then `a` to accept.
 8. For multi-disc TV sets (`Total discs > 1`), `ovid` automatically searches for an open matching set, shows imported disc slots, carries forward the season and next starting episode across discs, and ejects after every disc (including the final disc; pass `--no-eject` to keep the tray closed).
 
 See [CLI Reference (`ovid-client`)](cli-reference.md) for all `ovid scan` flags.

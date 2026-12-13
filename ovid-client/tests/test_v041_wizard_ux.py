@@ -175,7 +175,7 @@ def test_wizard_content_type_override_and_silent_new_set(monkeypatch) -> None:
     monkeypatch.setattr("click.confirm", lambda msg, **kwargs: confirm_calls.append(msg) or False)
 
     buf = StringIO()
-    con = Console(file=buf, force_terminal=False)
+    con = Console(file=buf, force_terminal=False, width=200)
     submitted, ctx = _run_wizard_with_context(disc, mock_client, console=con)
 
     assert submitted == {"status": "created"}
@@ -251,7 +251,7 @@ def test_wizard_existing_set_infers_slots_season_and_next_episode(monkeypatch) -
     monkeypatch.setattr("click.prompt", lambda *args, **kwargs: "1")  # pick set #1
 
     buf = StringIO()
-    con = Console(file=buf, force_terminal=False)
+    con = Console(file=buf, force_terminal=False, width=200)
     _, ctx = _run_wizard_with_context(disc, mock_client, console=con)
 
     assert "Imported so far: Disc 1" in buf.getvalue()
@@ -327,7 +327,7 @@ def test_episode_mapper_edit_mode_back_skip_cascade_and_reconfirm(monkeypatch) -
 
     cache: dict[int, list[dict]] = {}
     buf = StringIO()
-    con = Console(file=buf, force_terminal=False)
+    con = Console(file=buf, force_terminal=False, width=200)
     updated, season, next_ep = _prompt_tv_episode_mappings(
         structure, tmdb_id=123, console=con, episodes_cache=cache
     )
@@ -449,7 +449,7 @@ def test_inline_combine_and_split_recascades_with_tmdb_refresh(monkeypatch) -> N
     monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
 
     buf = StringIO()
-    con = Console(file=buf, force_terminal=False)
+    con = Console(file=buf, force_terminal=False, width=200)
     updated, season, next_ep = _prompt_tv_episode_mappings(
         structure, tmdb_id=123, console=con
     )
@@ -599,3 +599,286 @@ def test_edit_loop_skip_previously_mapped_title_cascades_default_down(monkeypatc
     assert next_ep == 2
     assert updated.titles[0].episode_number is None
     assert updated.titles[1].episode_number == 1
+
+
+def test_inline_prompt_brackets_legend_and_aliases(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1100 + i}
+        for i in range(1, 5)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    seen_prompts: list[str] = []
+    answers = iter(["1", "combine 0", "split 0", "?", "a"])
+
+    def fake_prompt(msg: str, **kwargs):
+        seen_prompts.append(msg)
+        return next(answers)
+
+    monkeypatch.setattr("rich.prompt.Prompt.ask", fake_prompt)
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    action_prompts = [p for p in seen_prompts if "Accept proposed mappings" in p]
+    assert action_prompts
+    assert "\\[a/c/m/e/s/u/#]" in action_prompts[0]
+    # Verify Rich renders the escaped prompt brackets literally rather than eating them.
+    render_buf = StringIO()
+    Console(file=render_buf, force_terminal=False).print(action_prompts[0])
+    assert "[a/c/m/e/s/u/#]" in render_buf.getvalue()
+
+    out = buf.getvalue()
+    assert "Commands: [a] accept  [c #] toggle Title # 1-ep <-> 2-ep" in out
+    assert "[m #] mark combined dup" in out
+    assert "[#=1-2] set range" in out
+    assert "Title 0 -> S01E01-E02 (combined 2-ep)" in out
+    assert "Title 0 -> S01E01 (split to 1-ep)" in out
+    assert "Examples:" in out
+    assert next_ep == 3
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[0].episode_end_number is None
+    assert updated.titles[1].episode_number == 2
+
+
+def test_inline_combine_leading_zero_and_range_hints(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1200 + i}
+        for i in range(1, 5)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # Try 'c 01' (leading-zero rejection), 'c 0-1' (range hint), 'c 0 1' (multi-num hint), then 'a'
+    answers = iter(["1", "c 01", "c 0-1", "c 0 1", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    out = buf.getvalue()
+    assert "Ambiguous title index '01'" in out
+    assert "enter 'c 0' to toggle Title 0 or 'c 1' to toggle Title 1" in out
+    assert out.count("takes ONE Title # to toggle it between 1-ep and 2-ep") == 2
+    assert "0=1-2" in out
+    # None of the rejected commands mutated Title 0 or Title 1
+    assert next_ep == 3
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[0].episode_end_number is None
+    assert updated.titles[1].episode_number == 2
+    assert updated.titles[1].episode_end_number is None
+
+
+def test_inline_direct_range_assignment_and_drop_recascades(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1300 + i}
+        for i in range(1, 6)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # 1. '0=1-2' sets Title 0 to S01E01-E02, cascades Title 1->3, Title 2->4
+    # 2. '0=s' drops Title 0, cascades Title 1->1, Title 2->2
+    # 3. 'a' accepts
+    answers = iter(["1", "0=1-2", "0=s", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    con = Console(file=StringIO(), force_terminal=False)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    assert next_ep == 3
+    assert updated.titles[0].episode_number is None
+    assert updated.titles[1].episode_number == 1
+    assert updated.titles[1].episode_name == "Ep 1"
+    assert updated.titles[2].episode_number == 2
+    assert updated.titles[2].episode_name == "Ep 2"
+
+
+def test_inline_undo_and_reset(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1400 + i}
+        for i in range(1, 6)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # 1. 'u' on clean stack -> "Nothing to undo."
+    # 2. '0=1-2' -> Title 0=1-2, Title 1=3, Title 2=4
+    # 3. 'x 1' -> Title 1 dropped, Title 2=3
+    # 4. 'u' -> restores Title 1=3, Title 2=4
+    # 5. 'r' -> resets to initial (Title 0=1, Title 1=2, Title 2=3)
+    # 6. 'c 0' -> Title 0=1-2
+    # 7. 'u' -> undoes 'c 0', back to Title 0=1, Title 1=2, Title 2=3
+    # 8. 'a' -> accepts
+    answers = iter(["1", "u", "0=1-2", "x 1", "u", "r", "c 0", "u", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    out = buf.getvalue()
+    assert "Nothing to undo." in out
+    assert "Undid last change." in out
+    assert "Reset mappings to initial proposals." in out
+    assert next_ep == 4
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[0].episode_end_number is None
+    assert updated.titles[1].episode_number == 2
+    assert updated.titles[2].episode_number == 3
+
+
+def test_inline_multidrop_space_comma_and_range(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520, 2520, 2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1500 + i}
+        for i in range(1, 7)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # Test 'x 0 01' rejected for leading-zero, then 'x 0 2 4' drops Titles 0,2,4 in one step
+    # leaving Title 1 = S01E01 and Title 3 = S01E02; 'u' undoes all 3 drops in one snapshot;
+    # then 'x 3-4' drops Titles 3 and 4 leaving Titles 0,1,2 = S01E01..E03; 'a' accepts.
+    answers = iter(["1", "x 0 01", "x 0 2 4", "u", "x 3-4", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    assert "Ambiguous title index '01'" in buf.getvalue()
+    assert next_ep == 4
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[1].episode_number == 2
+    assert updated.titles[2].episode_number == 3
+    assert updated.titles[3].episode_number is None
+    assert updated.titles[4].episode_number is None
+
+
+def test_inline_multidrop_comma_syntax(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520, 2520, 2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1550 + i}
+        for i in range(1, 7)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    answers = iter(["1", "x 0,2,4", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    con = Console(file=StringIO(), force_terminal=False, width=200)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    assert next_ep == 3
+    assert updated.titles[0].episode_number is None
+    assert updated.titles[1].episode_number == 1
+    assert updated.titles[2].episode_number is None
+    assert updated.titles[3].episode_number == 2
+    assert updated.titles[4].episode_number is None
+
+
+def test_inline_non_consuming_combined_dup_and_auto_overlap_tagging(monkeypatch) -> None:
+    from ovid.scan import _tag_overlapping_composites
+
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    structure = _make_ep_structure([2520, 2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1600 + i}
+        for i in range(1, 6)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # 1. 'm 0' -> Title 0 becomes S01E01-E02 [combined_episode] (is_composite=True),
+    #    Title 1 stays S01E01, Title 2 stays S01E02!
+    # 2. 'dup 0' -> toggles Title 0 OFF (standard episode), re-cascades Title 1->3, Title 2->4!
+    # 3. 'm 0' -> toggles Title 0 ON again, then 'a' accepts.
+    answers = iter(["1", "m 0", "dup 0", "m 0", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    updated, _, next_ep = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    out = buf.getvalue()
+    assert "Title 0 -> S01E01-E02 [combined_episode] (non-consuming duplicate)" in out
+    assert "Title 0 -> S01E01-E02 (standard episode)" in out
+    assert next_ep == 3
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[0].episode_end_number == 2
+    assert updated.titles[0].title_type == "combined_episode"
+    assert updated.titles[1].episode_number == 1
+    assert updated.titles[2].episode_number == 2
+
+    # Direct unit test for _tag_overlapping_composites with 3-ep play_all
+    mappings = {
+        0: {"episode_number": 1, "episode_end_number": 3},
+        1: {"episode_number": 1, "episode_end_number": None},
+        2: {"episode_number": 2, "episode_end_number": None},
+        3: {"episode_number": 3, "episode_end_number": None},
+    }
+    _tag_overlapping_composites(mappings)
+    assert mappings[0]["is_composite"] is True
+    assert mappings[0]["title_type"] == "play_all"
+
+
+def test_inline_space_separated_assignment_alternate_cuts(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    # Simulate 5 playable titles (e.g. Blake's 7 disc with alternate FX cuts on Titles 2 and 4)
+    structure = _make_ep_structure([2520, 2520, 2520, 2520, 2520])
+    episodes = [
+        {"episode_number": i, "name": f"Ep {i}", "runtime": 42, "tmdb_episode_id": 1700 + i}
+        for i in range(1, 7)
+    ]
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, s: episodes)
+
+    # '01 1' rejected by leading-zero guard; '2 1' maps Title 2 -> Ep 1 (cascades 3->2, 4->3);
+    # '4 2' maps Title 4 -> Ep 2; '0 s' drops Title 0 (cascades Title 1->1, Title 2->2? Wait:
+    # dropping Title 0 cascades from ep 1 down to Title 1=1, Title 2=2, Title 3=3, Title 4=4).
+    # Let's test '2 1', '4 2', '1 s', 'a' -> Title 0=1, Title 1=None, Title 2=1, Title 3=2, Title 4=3?
+    # Better: test '01 1', '2 1', '4 2', 'a' directly so Title 2=1 and Title 4=2 are preserved!
+    answers = iter(["1", "01 1", "2 1", "4 2", "a"])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: 1)
+
+    buf = StringIO()
+    con = Console(file=buf, force_terminal=False, width=200)
+    updated, _, _ = _prompt_tv_episode_mappings(
+        structure, tmdb_id=123, console=con
+    )
+
+    assert "Ambiguous title index '01'" in buf.getvalue()
+    assert updated.titles[0].episode_number == 1
+    assert updated.titles[1].episode_number == 2
+    assert updated.titles[2].episode_number == 1
+    assert updated.titles[3].episode_number == 2
+    assert updated.titles[4].episode_number == 2
