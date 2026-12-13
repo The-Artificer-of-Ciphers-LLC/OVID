@@ -104,6 +104,11 @@ export interface TitleResponse {
   display_name: string | null;
   duration_secs: number | null;
   chapter_count: number | null;
+  season_number?: number | null;
+  episode_number?: number | null;
+  episode_end_number?: number | null;
+  episode_name?: string | null;
+  tmdb_episode_id?: number | null;
   audio_tracks: TrackResponse[];
   subtitle_tracks: TrackResponse[];
   chapters: ChapterResponse[];
@@ -135,6 +140,8 @@ export interface SiblingDiscSummary {
   disc_label?: string | null;
   disc_side?: number | null;
   aspect_ratio?: string | null;
+  season_number?: number | null;
+  episode_range?: string | null;
   main_title: string | null;
   duration_secs: number | null;
   track_count: number | null;
@@ -247,6 +254,22 @@ export interface DiscSubmitResponse {
   fingerprint: string;
   status: string;
   message: string;
+}
+
+export interface TitleEpisodePatch {
+  title_index: number;
+  title_type?: string | null;
+  display_name?: string | null;
+  season_number?: number | null;
+  episode_number?: number | null;
+  episode_end_number?: number | null;
+  episode_name?: string | null;
+  tmdb_episode_id?: number | null;
+}
+
+export interface DiscTitlesPatchRequest {
+  titles: TitleEpisodePatch[];
+  edit_note?: string | null;
 }
 
 // Edit history
@@ -500,6 +523,21 @@ export function patchDisc(
     headers: authHeaders(token),
     body: JSON.stringify(data),
   });
+}
+
+export function patchDiscTitles(
+  fingerprint: string,
+  body: DiscTitlesPatchRequest,
+  token?: string | null,
+): Promise<DiscLookupResponse> {
+  return apiFetch<DiscLookupResponse>(
+    `/v1/disc/${encodeURIComponent(fingerprint)}/titles`,
+    {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    },
+  );
 }
 
 export function flagDispute(

@@ -177,3 +177,126 @@ class TestSubmitToOvidFingerprintAliases:
         assert calls[0]["json"]["fingerprint"] == "dvd1-primary"
         assert calls[0]["json"]["format"] == "dvd"
         assert calls[0]["json"]["disc_label"] == "My Movie"
+
+
+# ---------------------------------------------------------------------------
+# format_episode_code() and _extract_result() episode mapping
+# ---------------------------------------------------------------------------
+
+
+class TestFormatEpisodeCode:
+    def test_single_episode(self):
+        assert identify_ovid.format_episode_code(1, 1) == "S01E01"
+        assert identify_ovid.format_episode_code(12, 15) == "S12E15"
+
+    def test_single_episode_explicit_none_end(self):
+        assert identify_ovid.format_episode_code(2, 5, None) == "S02E05"
+
+    def test_multi_part_episode(self):
+        assert identify_ovid.format_episode_code(1, 1, 2) == "S01E01-E02"
+        assert identify_ovid.format_episode_code(3, 10, 11) == "S03E10-E11"
+
+    def test_end_equal_to_start_formats_as_single(self):
+        assert identify_ovid.format_episode_code(1, 4, 4) == "S01E04"
+
+
+class TestExtractResultEpisodes:
+    def test_extracts_mapped_episodes_sorted_by_title_index(self):
+        data = {
+            "format": "bluray",
+            "confidence": "high",
+            "release": {
+                "title": "Breaking Bad",
+                "year": 2008,
+                "imdb_id": "tt0903747",
+                "tmdb_id": 1396,
+            },
+            "titles": [
+                {
+                    "title_index": 3,
+                    "duration_secs": 2880,
+                    "season_number": 1,
+                    "episode_number": 3,
+                    "episode_end_number": None,
+                    "episode_name": "...And the Bag's in the River",
+                    "tmdb_episode_id": 62087,
+                },
+                {
+                    "title_index": 0,
+                    "duration_secs": 120,
+                    "season_number": None,
+                    "episode_number": None,
+                    "episode_end_number": None,
+                    "episode_name": None,
+                    "tmdb_episode_id": None,
+                },
+                {
+                    "title_index": 1,
+                    "duration_secs": 5400,
+                    "season_number": 1,
+                    "episode_number": 1,
+                    "episode_end_number": 2,
+                    "episode_name": "Pilot / Cat's in the Bag...",
+                    "tmdb_episode_id": 62085,
+                },
+            ],
+        }
+
+        result = identify_ovid._extract_result("bd2-test", data)
+
+        assert result["fingerprint"] == "bd2-test"
+        assert result["title"] == "Breaking Bad"
+        assert result["year"] == 2008
+        assert result["imdb_id"] == "tt0903747"
+        assert result["tmdb_id"] == 1396
+        assert result["confidence"] == "high"
+        assert result["video_type"] == "bluray"
+        assert result["episodes"] == [
+            {
+                "title_index": 1,
+                "season_number": 1,
+                "episode_number": 1,
+                "episode_end_number": 2,
+                "episode_name": "Pilot / Cat's in the Bag...",
+                "episode_code": "S01E01-E02",
+                "tmdb_episode_id": 62085,
+                "duration_secs": 5400,
+            },
+            {
+                "title_index": 3,
+                "season_number": 1,
+                "episode_number": 3,
+                "episode_end_number": None,
+                "episode_name": "...And the Bag's in the River",
+                "episode_code": "S01E03",
+                "tmdb_episode_id": 62087,
+                "duration_secs": 2880,
+            },
+        ]
+
+    def test_unmapped_disc_returns_empty_episodes_list(self):
+        data = {
+            "format": "dvd",
+            "confidence": "medium",
+            "release": {
+                "title": "Some Movie",
+                "year": 1999,
+                "imdb_id": "tt0123456",
+                "tmdb_id": 999,
+            },
+            "titles": [
+                {"title_index": 0, "duration_secs": 6000},
+                {"title_index": 1, "duration_secs": 300, "season_number": 1},
+            ],
+        }
+
+        result = identify_ovid._extract_result("dvd1-movie", data)
+
+        assert result["title"] == "Some Movie"
+        assert result["episodes"] == []
+
+    def test_missing_titles_returns_empty_episodes_list(self):
+        result = identify_ovid._extract_result("dvd1-empty", {})
+
+        assert result["fingerprint"] == "dvd1-empty"
+        assert result["episodes"] == []

@@ -1,0 +1,449 @@
+"""Unit tests for Phase 1 TV series episode-to-title mapping in ovid-client."""
+
+from __future__ import annotations
+
+from io import StringIO
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+import click
+import pytest
+import requests
+from rich.console import Console
+
+from ovid.client import OVIDClient
+from ovid.disc_structure import NormalizedDiscStructure, NormalizedTitle
+from ovid.scan import run_wizard
+from ovid.submission import (
+    ContributorMetadata,
+    build_submit_payload,
+    format_episode_code,
+    validate_episode_fields,
+)
+from ovid.tmdb import get_tv_season, suggest_episode_mappings
+
+
+def _mock_response(status_code: int = 200, payload: dict | None = None) -> MagicMock:
+    resp = MagicMock()
+    resp.status_code = status_code
+    resp.json.return_value = payload if payload is not None else {}
+    resp.raise_for_status.return_value = None
+    return resp
+
+
+def _make_tv_disc_mock(durations: list[int]) -> SimpleNamespace:
+    """Create a minimal DVD-like mock disc with titles of the given durations."""
+    pgcs = [
+        SimpleNamespace(
+            duration_seconds=dur,
+            chapter_count=6,
+            chapter_start_times=[0.0],
+        )
+        for dur in durations
+    ]
+    vts = SimpleNamespace(
+        audio_streams=[],
+        subtitle_streams=[],
+        pgc_list=pgcs,
+        aspect_ratio=None,
+    )
+    return SimpleNamespace(
+        fingerprint="tv-fp-001",
+        source_type="dvd_folder",
+        vts_count=1,
+        title_count=len(durations),
+        _vts_list=[vts],
+        _vmg=None,
+        _identity_set=None,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 1. Episode code formatting & schema validation
+# ---------------------------------------------------------------------------
+
+
+def test_format_episode_code() -> None:
+    assert format_episode_code(1, 1) == "S01E01"
+    assert format_episode_code(0, 3) == "S00E03"
+    assert format_episode_code(1, 1, 2) == "S01E01-E02"
+    assert format_episode_code(2, 10, 10) == "S02E10"
+
+
+def test_validate_episode_fields_rules() -> None:
+    # Valid single, specials, and 2-part
+    validate_episode_fields(
+        season_number=0,
+        episode_number=1,
+        episode_end_number=None,
+        episode_name="Unaired Pilot",
+        tmdb_episode_id=101,
+    )
+    validate_episode_fields(
+        season_number=1,
+        episode_number=1,
+        episode_end_number=2,
+        episode_name="Pilot (1) / Pilot (2)",
+        tmdb_episode_id=102,
+    )
+
+    with pytest.raises(ValueError, match="season_number must be >= 0"):
+        validate_episode_fields(season_number=-1)
+
+    with pytest.raises(ValueError, match="season_number is required"):
+        validate_episode_fields(episode_number=1)
+
+    with pytest.raises(ValueError, match="episode_number is required"):
+        validate_episode_fields(season_number=1, episode_end_number=2)
+
+    with pytest.raises(ValueError, match="episode_end_number must be >= episode_number"):
+        validate_episode_fields(season_number=1, episode_number=3, episode_end_number=2)
+
+    with pytest.raises(ValueError, match="200 characters"):
+        validate_episode_fields(season_number=1, episode_number=1, episode_name="x" * 201)
+
+    with pytest.raises(ValueError, match="tmdb_episode_id must be >= 1"):
+        validate_episode_fields(tmdb_episode_id=0)
+
+
+def test_build_submit_payload_includes_episode_fields_and_specials() -> None:
+    structure = NormalizedDiscStructure(
+        fingerprint="tv-fp-special",
+        format="dvd",
+        source_type="dvd_folder",
+        titles=[
+            NormalizedTitle(
+                title_index=0,
+                duration_secs=2520,
+                chapter_count=6,
+                is_main_feature=True,
+                season_number=0,
+                episode_number=1,
+                episode_end_number=2,
+                episode_name="Christmas Special",
+                tmdb_episode_id=55501,
+            ),
+            NormalizedTitle(
+                title_index=1,
+                duration_secs=45,
+                chapter_count=1,
+                is_main_feature=False,
+            ),
+        ],
+    )
+    metadata = ContributorMetadata(
+        title="Doctor Who",
+        year=2005,
+        tmdb_id=57243,
+        imdb_id="tt0436992",
+        edition_name=None,
+        disc_number=1,
+        total_discs=1,
+        content_type="tv_series",
+    )
+    payload = build_submit_payload(structure, metadata)
+    assert payload["release"]["content_type"] == "tv_series"
+    t0, t1 = payload["titles"]
+    assert t0["season_number"] == 0
+    assert t0["episode_number"] == 1
+    assert t0["episode_end_number"] == 2
+    assert t0["episode_name"] == "Christmas Special"
+    assert t0["tmdb_episode_id"] == 55501
+    assert "season_number" not in t1
+    assert "episode_number" not in t1
+
+
+# ---------------------------------------------------------------------------
+# 2. TMDB season fetch & duration-assisted mapping
+# ---------------------------------------------------------------------------
+
+
+def test_get_tv_season_normalizes_episodes(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    season_payload = {
+        "id": 3624,
+        "season_number": 1,
+        "episodes": [
+            {"id": 62086, "episode_number": 2, "name": "Cat's in the Bag...", "runtime": 48},
+            {"id": 62085, "episode_number": 1, "name": "Pilot", "runtime": 58},
+            {"id": 62087, "episode_number": 3, "name": "  ...And the Bag's in the River ", "runtime": None},
+        ],
+    }
+    with patch("ovid.tmdb.requests.get", return_value=_mock_response(200, season_payload)) as mock_get:
+        episodes = get_tv_season(1396, 1)
+
+    assert mock_get.call_args.args[0] == "https://api.themoviedb.org/3/tv/1396/season/1"
+    assert episodes == [
+        {"episode_number": 1, "name": "Pilot", "runtime": 58, "tmdb_episode_id": 62085},
+        {"episode_number": 2, "name": "Cat's in the Bag...", "runtime": 48, "tmdb_episode_id": 62086},
+        {"episode_number": 3, "name": "...And the Bag's in the River", "runtime": None, "tmdb_episode_id": 62087},
+    ]
+
+
+def test_get_tv_season_missing_creds_and_404(monkeypatch) -> None:
+    monkeypatch.delenv("TMDB_ACCESS_TOKEN", raising=False)
+    monkeypatch.delenv("TMDB_API_KEY", raising=False)
+    with patch("ovid.tmdb.requests.get") as mock_get:
+        assert get_tv_season(1396, 1) == []
+        mock_get.assert_not_called()
+
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    err_resp = MagicMock(status_code=404)
+    http_err = requests.HTTPError("404", response=err_resp)
+    mock_resp = MagicMock(status_code=404)
+    mock_resp.raise_for_status.side_effect = http_err
+    with patch("ovid.tmdb.requests.get", return_value=mock_resp):
+        assert get_tv_season(1396, 99) == []
+
+
+def test_suggest_episode_mappings_filters_menus_and_play_all() -> None:
+    titles = [
+        NormalizedTitle(title_index=0, duration_secs=30, chapter_count=1, is_main_feature=False),  # menu
+        NormalizedTitle(title_index=1, duration_secs=10080, chapter_count=24, is_main_feature=False),  # Play All (4x)
+        NormalizedTitle(title_index=2, duration_secs=2520, chapter_count=6, is_main_feature=True),  # 42m
+        NormalizedTitle(title_index=3, duration_secs=2580, chapter_count=6, is_main_feature=False),  # 43m
+        NormalizedTitle(title_index=4, duration_secs=300, chapter_count=1, is_main_feature=False),  # 5m extra
+    ]
+    episodes = [
+        {"episode_number": 1, "name": "Ep 1", "runtime": 42, "tmdb_episode_id": 1001},
+        {"episode_number": 2, "name": "Ep 2", "runtime": 43, "tmdb_episode_id": 1002},
+        {"episode_number": 3, "name": "Ep 3", "runtime": 42, "tmdb_episode_id": 1003},
+        {"episode_number": 4, "name": "Ep 4", "runtime": 44, "tmdb_episode_id": 1004},
+    ]
+
+    mappings = suggest_episode_mappings(titles, episodes, season_number=1, starting_episode=2)
+    assert [m["title_index"] for m in mappings] == [2, 3]
+    assert mappings[0]["episode_code"] == "S01E02"
+    assert mappings[0]["tmdb_episode_id"] == 1002
+    assert mappings[1]["episode_code"] == "S01E03"
+    assert mappings[1]["tmdb_episode_id"] == 1003
+
+
+def test_suggest_episode_mappings_detects_two_part_episode() -> None:
+    titles = [
+        NormalizedTitle(title_index=0, duration_secs=25, chapter_count=1, is_main_feature=False),
+        NormalizedTitle(title_index=1, duration_secs=5100, chapter_count=12, is_main_feature=True),  # ~85m (2x 42m)
+        NormalizedTitle(title_index=2, duration_secs=2520, chapter_count=6, is_main_feature=False),  # 42m
+    ]
+    episodes = [
+        {"episode_number": 1, "name": "Exodus (1)", "runtime": 42, "tmdb_episode_id": 2001},
+        {"episode_number": 2, "name": "Exodus (2)", "runtime": 43, "tmdb_episode_id": 2002},
+        {"episode_number": 3, "name": "Aftermath", "runtime": 42, "tmdb_episode_id": 2003},
+    ]
+
+    mappings = suggest_episode_mappings(titles, episodes, season_number=1)
+    assert len(mappings) == 2
+    assert mappings[0] == {
+        "title_index": 1,
+        "season_number": 1,
+        "episode_number": 1,
+        "episode_end_number": 2,
+        "episode_name": "Exodus (1) / Exodus (2)",
+        "tmdb_episode_id": 2001,
+        "episode_code": "S01E01-E02",
+    }
+    assert mappings[1]["episode_code"] == "S01E03"
+    assert mappings[1]["episode_end_number"] is None
+
+
+def test_suggest_episode_mappings_without_runtimes_uses_duration_floor() -> None:
+    titles = [
+        NormalizedTitle(title_index=0, duration_secs=45, chapter_count=1, is_main_feature=False),
+        NormalizedTitle(title_index=1, duration_secs=1350, chapter_count=4, is_main_feature=True),
+        NormalizedTitle(title_index=2, duration_secs=1320, chapter_count=4, is_main_feature=False),
+    ]
+    episodes = [
+        {"episode_number": 1, "name": "Pilot", "runtime": None, "tmdb_episode_id": 3001},
+        {"episode_number": 2, "name": "Second", "runtime": None, "tmdb_episode_id": 3002},
+    ]
+    mappings = suggest_episode_mappings(titles, episodes, season_number=2)
+    assert [m["episode_code"] for m in mappings] == ["S02E01", "S02E02"]
+
+
+# ---------------------------------------------------------------------------
+# 3. Wizard flows (accept, edit, skip, manual fallback)
+# ---------------------------------------------------------------------------
+
+
+def test_wizard_tv_series_accept_tmdb_mappings(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    disc = _make_tv_disc_mock([30, 2520, 2580])
+    mock_client = MagicMock()
+    mock_client.submit.return_value = {"status": "created"}
+
+    monkeypatch.setattr(
+        "ovid.cli._tmdb_search_flow",
+        lambda con, fn: {"id": 1396, "title": "Breaking Bad", "year": "2008", "media_type": "tv"},
+    )
+    monkeypatch.setattr(
+        "ovid.tmdb.get_tv",
+        lambda tid: {"id": 1396, "title": "Breaking Bad", "year": "2008", "imdb_id": "tt0903747", "media_type": "tv"},
+    )
+    monkeypatch.setattr(
+        "ovid.tmdb.get_tv_season",
+        lambda tid, season: [
+            {"episode_number": 1, "name": "Pilot", "runtime": 42, "tmdb_episode_id": 62085},
+            {"episode_number": 2, "name": "Cat's in the Bag...", "runtime": 43, "tmdb_episode_id": 62086},
+        ],
+    )
+
+    prompt_answers = iter([
+        "",   # edition_name
+        "1",  # season_number
+        "a",  # accept proposed mappings
+    ])
+    int_answers = iter([
+        1,  # disc_number
+        3,  # total_discs
+        1,  # starting_episode
+    ])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(prompt_answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: next(int_answers))
+    monkeypatch.setattr("click.confirm", lambda *args, **kwargs: False)
+
+    con = Console(file=StringIO(), force_terminal=False)
+    out = run_wizard(disc, mock_client, console=con)
+    assert out == {"status": "created"}
+
+    payload = mock_client.submit.call_args.args[0]
+    assert payload["release"]["content_type"] == "tv_series"
+    assert "season_number" not in payload["titles"][0]
+    assert payload["titles"][1]["season_number"] == 1
+    assert payload["titles"][1]["episode_number"] == 1
+    assert payload["titles"][1]["episode_name"] == "Pilot"
+    assert payload["titles"][1]["tmdb_episode_id"] == 62085
+    assert payload["titles"][2]["episode_number"] == 2
+    assert payload["titles"][2]["episode_name"] == "Cat's in the Bag..."
+
+
+def test_wizard_tv_series_edit_and_manual_fallback(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    disc = _make_tv_disc_mock([2520, 2520])
+    mock_client = MagicMock()
+    mock_client.submit.return_value = {"status": "created"}
+
+    monkeypatch.setattr(
+        "ovid.cli._tmdb_search_flow",
+        lambda con, fn: {"id": 999, "title": "My Show", "year": "2020", "media_type": "tv"},
+    )
+    monkeypatch.setattr(
+        "ovid.tmdb.get_tv",
+        lambda tid: {"id": 999, "title": "My Show", "year": "2020", "imdb_id": "", "media_type": "tv"},
+    )
+    # Empty season response triggers manual fallback without TMDB episodes
+    monkeypatch.setattr("ovid.tmdb.get_tv_season", lambda tid, season: [])
+
+    prompt_answers = iter([
+        "",         # edition_name
+        "2",        # season_number
+        "5-6",      # title 0 episode range
+        "Two-Part", # title 0 episode name
+        "",         # title 1 skipped
+    ])
+    int_answers = iter([1, 1])
+    confirm_answers = iter([
+        False,  # multi-disc set?
+        True,   # map episodes manually?
+    ])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(prompt_answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: next(int_answers))
+    monkeypatch.setattr("click.confirm", lambda *args, **kwargs: next(confirm_answers))
+
+    con = Console(file=StringIO(), force_terminal=False)
+    run_wizard(disc, mock_client, console=con)
+
+    payload = mock_client.submit.call_args.args[0]
+    assert payload["titles"][0]["season_number"] == 2
+    assert payload["titles"][0]["episode_number"] == 5
+    assert payload["titles"][0]["episode_end_number"] == 6
+    assert payload["titles"][0]["episode_name"] == "Two-Part"
+    assert "episode_number" not in payload["titles"][1]
+
+
+def test_wizard_tv_series_edit_proposed_mappings_and_skip(monkeypatch) -> None:
+    monkeypatch.setenv("TMDB_ACCESS_TOKEN", "jwt_tok")
+    disc = _make_tv_disc_mock([2520, 2520])
+    mock_client = MagicMock()
+    mock_client.submit.return_value = {"status": "created"}
+
+    monkeypatch.setattr(
+        "ovid.cli._tmdb_search_flow",
+        lambda con, fn: {"id": 1396, "title": "Breaking Bad", "year": "2008", "media_type": "tv"},
+    )
+    monkeypatch.setattr(
+        "ovid.tmdb.get_tv",
+        lambda tid: {"id": 1396, "title": "Breaking Bad", "year": "2008", "imdb_id": "tt0903747", "media_type": "tv"},
+    )
+    monkeypatch.setattr(
+        "ovid.tmdb.get_tv_season",
+        lambda tid, season: [
+            {"episode_number": 1, "name": "Pilot", "runtime": 42, "tmdb_episode_id": 62085},
+            {"episode_number": 2, "name": "Cat's in the Bag...", "runtime": 42, "tmdb_episode_id": 62086},
+        ],
+    )
+
+    # Edit mode: override title 0 to episode 2 and title 1 skipped
+    prompt_answers = iter([
+        "",     # edition_name
+        "1",    # season_number
+        "e",    # edit proposed mappings
+        "2",    # title 0 -> episode 2
+        "Custom Name",  # title 0 episode name
+        "",     # title 1 -> skip
+    ])
+    int_answers = iter([1, 1, 1])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(prompt_answers))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: next(int_answers))
+    monkeypatch.setattr("click.confirm", lambda *args, **kwargs: False)
+
+    con = Console(file=StringIO(), force_terminal=False)
+    run_wizard(disc, mock_client, console=con)
+    payload = mock_client.submit.call_args.args[0]
+    assert payload["titles"][0]["episode_number"] == 2
+    assert payload["titles"][0]["episode_name"] == "Custom Name"
+    assert payload["titles"][0]["tmdb_episode_id"] == 62086
+    assert "episode_number" not in payload["titles"][1]
+
+    # Skip mode (blank season)
+    prompt_answers_skip = iter(["", ""])
+    int_answers_skip = iter([1, 1])
+    monkeypatch.setattr("rich.prompt.Prompt.ask", lambda *args, **kwargs: next(prompt_answers_skip))
+    monkeypatch.setattr("rich.prompt.IntPrompt.ask", lambda *args, **kwargs: next(int_answers_skip))
+    run_wizard(disc, mock_client, console=con)
+    payload_skip = mock_client.submit.call_args.args[0]
+    assert "season_number" not in payload_skip["titles"][0]
+    assert "episode_number" not in payload_skip["titles"][0]
+
+
+# ---------------------------------------------------------------------------
+# 4. OVIDClient.patch_disc_titles
+# ---------------------------------------------------------------------------
+
+
+def test_client_patch_disc_titles_success_and_error() -> None:
+    client = OVIDClient(base_url="https://api.ovid.test", token="tok-123")
+    titles = [
+        {
+            "title_index": 0,
+            "season_number": 1,
+            "episode_number": 1,
+            "episode_name": "Pilot",
+            "tmdb_episode_id": 62085,
+        }
+    ]
+    mock_resp = _mock_response(200, {"updated": 1})
+    with patch.object(client._session, "patch", return_value=mock_resp) as mock_patch:
+        res = client.patch_disc_titles("fp-abc", titles, edit_note="Add episode numbers")
+
+    assert res == {"updated": 1}
+    mock_patch.assert_called_once_with(
+        "https://api.ovid.test/v1/disc/fp-abc/titles",
+        json={"titles": titles, "edit_note": "Add episode numbers"},
+        headers={"Authorization": "Bearer tok-123"},
+    )
+
+    err_resp = MagicMock(status_code=422, text="Invalid payload")
+    err_resp.json.return_value = {"message": "episode_number requires season_number"}
+    with patch.object(client._session, "patch", return_value=err_resp):
+        with pytest.raises(click.ClickException, match="API patch_disc_titles failed \\(422\\)"):
+            client.patch_disc_titles("fp-abc", titles)

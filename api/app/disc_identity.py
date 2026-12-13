@@ -191,16 +191,56 @@ def redact_sibling_summary(disc: Disc) -> SiblingDiscSummary:
             main_title=None,
             duration_secs=None,
             track_count=None,
+            season_number=None,
+            episode_range=None,
         )
 
     main_title_name = None
     main_duration = None
     track_count = 0
+    seasons: set[int] = set()
+    ep_titles = []
     for t in disc.titles:
         track_count += len(t.tracks) if hasattr(t, "tracks") else 0
         if t.is_main_feature:
             main_title_name = t.display_name
             main_duration = t.duration_secs
+        if t.season_number is not None:
+            seasons.add(t.season_number)
+            if t.episode_number is not None:
+                ep_titles.append(t)
+
+    season_number = next(iter(seasons)) if len(seasons) == 1 else None
+    episode_range = None
+    if ep_titles:
+        ep_titles_sorted = sorted(
+            ep_titles, key=lambda t: (t.season_number, t.episode_number)
+        )
+        ep_seasons = {t.season_number for t in ep_titles_sorted}
+        if len(ep_seasons) == 1:
+            s = ep_titles_sorted[0].season_number
+            min_ep = ep_titles_sorted[0].episode_number
+            max_ep = max(
+                t.episode_end_number if t.episode_end_number is not None else t.episode_number
+                for t in ep_titles_sorted
+            )
+            if min_ep == max_ep:
+                episode_range = f"S{s:02d}E{min_ep:02d}"
+            else:
+                episode_range = f"S{s:02d}E{min_ep:02d}\u2013E{max_ep:02d}"
+        else:
+            first = ep_titles_sorted[0]
+            last = ep_titles_sorted[-1]
+            last_ep = (
+                last.episode_end_number
+                if last.episode_end_number is not None
+                else last.episode_number
+            )
+            episode_range = (
+                f"S{first.season_number:02d}E{first.episode_number:02d}"
+                f"\u2013S{last.season_number:02d}E{last_ep:02d}"
+            )
+
     return SiblingDiscSummary(
         fingerprint=disc.fingerprint,
         disc_number=disc.disc_number,
@@ -212,6 +252,8 @@ def redact_sibling_summary(disc: Disc) -> SiblingDiscSummary:
         main_title=main_title_name,
         duration_secs=main_duration,
         track_count=track_count,
+        season_number=season_number,
+        episode_range=episode_range,
     )
 
 

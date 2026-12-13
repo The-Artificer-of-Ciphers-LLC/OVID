@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import platform
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 import click
@@ -12,7 +12,7 @@ import click
 from ovid.client import OVIDClient
 from ovid.config import DEFAULT_WEB_URL
 from ovid.disc_identity import DiscIdentitySet
-from ovid.disc_structure import normalize_disc_structure
+from ovid.disc_structure import NormalizedDiscStructure, normalize_disc_structure
 from ovid.errors import (
     EXIT_BATCH_HAD_FAILURES,
     EXIT_OK,
@@ -30,7 +30,7 @@ from ovid.mount import (
     select_drive,
     unmount_and_eject,
 )
-from ovid.submission import ContributorMetadata, build_submit_payload
+from ovid.submission import ContributorMetadata, build_submit_payload, format_episode_code
 
 
 @dataclass
@@ -154,6 +154,229 @@ def _suggested_flipper_edition(disc_side: int | None, aspect_ratio: str | None) 
     if aspect_ratio == "4:3":
         return "Full Screen (Side B)"
     return "Side B"
+
+
+def _format_duration(seconds: int | float | None) -> str:
+    """Format duration in seconds as H:MM:SS or MM:SS."""
+    if seconds is None:
+        return "unknown"
+    total = max(0, int(round(seconds)))
+    hours, rem = divmod(total, 3600)
+    mins, secs = divmod(rem, 60)
+    if hours:
+        return f"{hours}:{mins:02d}:{secs:02d}"
+    return f"{mins:02d}:{secs:02d}"
+
+
+def _parse_episode_range(raw: str) -> tuple[int, int | None] | None:
+    """Parse '1' -> (1, None) or '1-2' -> (1, 2); empty returns None."""
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    if "-" in cleaned:
+        parts = cleaned.split("-", 1)
+        start = int(parts[0].strip())
+        end = int(parts[1].strip().lstrip("eE"))
+        if start < 1 or end < start:
+            raise ValueError("Invalid episode range")
+        return start, end
+    ep = int(cleaned)
+    if ep < 1:
+        raise ValueError("Episode number must be >= 1")
+    return ep, None
+
+
+def _apply_episode_mappings(
+    structure: NormalizedDiscStructure,
+    mappings_by_index: dict[int, dict[str, Any]],
+) -> NormalizedDiscStructure:
+    """Return a copy of *structure* with episode metadata applied to matched titles."""
+    if not mappings_by_index:
+        return structure
+    updated_titles = []
+    for t in structure.titles:
+        m = mappings_by_index.get(t.title_index)
+        if m is None:
+            updated_titles.append(t)
+        else:
+            updated_titles.append(
+                replace(
+                    t,
+                    season_number=m["season_number"],
+                    episode_number=m["episode_number"],
+                    episode_end_number=m.get("episode_end_number"),
+                    episode_name=m.get("episode_name"),
+                    tmdb_episode_id=m.get("tmdb_episode_id"),
+                )
+            )
+    return replace(structure, titles=updated_titles)
+
+
+def _prompt_tv_episode_mappings(
+    structure: NormalizedDiscStructure,
+    *,
+    tmdb_id: int | None,
+    console: Any,
+) -> NormalizedDiscStructure:
+    """Prompt for TV season and episode-to-title mappings (TMDB-assisted or manual)."""
+    import requests
+    from rich.prompt import IntPrompt, Prompt
+    from rich.table import Table
+
+    from ovid.tmdb import (
+        TMDBAuthError,
+        get_tv_season,
+        has_tmdb_credentials,
+        suggest_episode_mappings,
+    )
+
+    if not structure.titles:
+        return structure
+
+    while True:
+        season_raw = Prompt.ask(
+            "Season number (blank to skip episode mapping)", default=""
+        ).strip()
+        if not season_raw:
+            return structure
+        try:
+            season_number = int(season_raw)
+        except ValueError:
+            console.print(
+                "[yellow]Enter a non-negative integer for season number (0 for Specials).[/yellow]"
+            )
+            continue
+        if season_number < 0:
+            console.print("[yellow]Season number must be 0 or greater.[/yellow]")
+            continue
+        break
+
+    episodes: list[dict[str, Any]] = []
+    if has_tmdb_credentials() and tmdb_id is not None:
+        try:
+            episodes = get_tv_season(tmdb_id, season_number)
+        except (TMDBAuthError, requests.RequestException) as exc:
+            console.print(
+                f"[yellow]Could not fetch TMDB season {season_number} ({exc}); falling back to manual entry.[/yellow]"
+            )
+            episodes = []
+
+    suggestions: list[dict[str, Any]] = []
+    if episodes:
+        starting_episode = IntPrompt.ask("Starting episode number", default=1)
+        suggestions = suggest_episode_mappings(
+            structure.titles,
+            episodes,
+            season_number,
+            starting_episode=starting_episode,
+        )
+        if suggestions:
+            dur_by_idx = {t.title_index: t.duration_secs for t in structure.titles}
+            table = Table(title=f"Proposed Season {season_number} Episode Mappings")
+            table.add_column("Title", justify="right")
+            table.add_column("Duration", justify="right")
+            table.add_column("Episode")
+            table.add_column("Name")
+            for m in suggestions:
+                table.add_row(
+                    str(m["title_index"]),
+                    _format_duration(dur_by_idx.get(m["title_index"])),
+                    m["episode_code"],
+                    m.get("episode_name") or "",
+                )
+            console.print(table)
+
+            action = Prompt.ask(
+                "Accept proposed mappings, edit, or skip? [a/e/s]",
+                choices=["a", "e", "s"],
+                default="a",
+            )
+            if action == "s":
+                return structure
+            if action == "a":
+                return _apply_episode_mappings(
+                    structure, {m["title_index"]: m for m in suggestions}
+                )
+        else:
+            console.print(
+                "[yellow]No playable episode-length titles matched automatically; entering manual mapping.[/yellow]"
+            )
+    else:
+        if not click.confirm(
+            f"Map episodes manually for Season {season_number}?", default=True
+        ):
+            return structure
+
+    # Manual entry or edit mode
+    suggested_by_idx = {m["title_index"]: m for m in suggestions}
+    ep_by_num = {ep["episode_number"]: ep for ep in episodes}
+
+    if suggestions:
+        candidate_titles = [
+            t for t in structure.titles if t.title_index in suggested_by_idx
+        ]
+    else:
+        candidate_titles = [
+            t for t in structure.titles
+            if t.duration_secs is not None and t.duration_secs >= 180
+        ] or list(structure.titles)
+
+    manual_by_idx: dict[int, dict[str, Any]] = {}
+    for t in candidate_titles:
+        s = suggested_by_idx.get(t.title_index)
+        default_ep = ""
+        if s is not None:
+            default_ep = (
+                f"{s['episode_number']}-{s['episode_end_number']}"
+                if s.get("episode_end_number")
+                else str(s["episode_number"])
+            )
+
+        while True:
+            ep_raw = Prompt.ask(
+                f"Title {t.title_index} ({_format_duration(t.duration_secs)}) episode # (e.g. 1 or 1-2, blank to skip)",
+                default=default_ep,
+            )
+            try:
+                parsed = _parse_episode_range(ep_raw)
+                break
+            except ValueError:
+                console.print(
+                    "[yellow]Enter a positive episode number (e.g. 1) or range (e.g. 1-2), or leave blank.[/yellow]"
+                )
+        if parsed is None:
+            continue
+
+        ep_num, end_ep = parsed
+        ep_info = ep_by_num.get(ep_num)
+        end_info = ep_by_num.get(end_ep) if end_ep else None
+        if s is not None and s["episode_number"] == ep_num and s.get("episode_end_number") == end_ep:
+            default_name = s.get("episode_name") or ""
+            tmdb_ep_id = s.get("tmdb_episode_id")
+        elif ep_info is not None:
+            if end_info is not None:
+                default_name = f"{ep_info.get('name') or ''} / {end_info.get('name') or ''}".strip(" /")
+            else:
+                default_name = ep_info.get("name") or ""
+            tmdb_ep_id = ep_info.get("tmdb_episode_id")
+        else:
+            default_name = ""
+            tmdb_ep_id = None
+
+        code = format_episode_code(season_number, ep_num, end_ep)
+        ep_name_raw = Prompt.ask(
+            f"  Episode name for {code} (optional)", default=default_name
+        ).strip()
+        manual_by_idx[t.title_index] = {
+            "title_index": t.title_index,
+            "season_number": season_number,
+            "episode_number": ep_num,
+            "episode_end_number": end_ep,
+            "episode_name": ep_name_raw[:200] or None,
+            "tmdb_episode_id": tmdb_ep_id,
+        }
+
+    return _apply_episode_mappings(structure, manual_by_idx)
 
 
 def _run_wizard_with_context(
@@ -280,8 +503,13 @@ def _run_wizard_with_context(
         total_discs=total_discs,
         content_type=content_type,
     )
+    structure = normalize_disc_structure(disc, region_code=region)
+    if content_type == "tv_series":
+        structure = _prompt_tv_episode_mappings(
+            structure, tmdb_id=tmdb_id, console=con
+        )
     payload = build_submit_payload(
-        normalize_disc_structure(disc, region_code=region),
+        structure,
         metadata,
         identity_set,
     )
@@ -499,6 +727,10 @@ def run_multidisc_wizard_followup(
                     )
                 )
             else:
+                if ctx.metadata.content_type == "tv_series":
+                    structure = _prompt_tv_episode_mappings(
+                        structure, tmdb_id=ctx.metadata.tmdb_id, console=con
+                    )
                 payload = build_submit_payload(
                     structure,
                     ContributorMetadata(

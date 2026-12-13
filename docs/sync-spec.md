@@ -166,9 +166,14 @@ snapshots. Fixing this changes the record shape and therefore requires a
 | `is_main_feature` | boolean                | `false` | |
 | `title_type`      | string \| null         | `null`  | |
 | `display_name`    | string \| null         | `null`  | |
-| `duration_secs`   | integer \| null        | `null`  | |
-| `chapter_count`   | integer \| null        | `null`  | |
-| `tracks`          | array of track records | `[]`    | §3.3 — audio and subtitle tracks **unsplit**. |
+| `duration_secs`      | integer \| null        | `null`  | |
+| `chapter_count`      | integer \| null        | `null`  | |
+| `season_number`      | integer \| null        | `null`  | TV season (`0` = Specials; additive in `protocol_version = 1`). |
+| `episode_number`     | integer \| null        | `null`  | Starting episode number (`>= 1`). |
+| `episode_end_number` | integer \| null        | `null`  | Ending episode number for combined multi-part episodes (`>= episode_number`). |
+| `episode_name`       | string \| null         | `null`  | Episode title (max 200 chars). |
+| `tmdb_episode_id`    | integer \| null        | `null`  | Canonical TMDB episode ID (`>= 1`). |
+| `tracks`             | array of track records | `[]`    | §3.3 — audio and subtitle tracks **unsplit**. |
 | `chapters`        | array of chapter records | `[]`  | §3.4 — chapters travel nested, never as standalone records. |
 
 ### 3.3 Track record

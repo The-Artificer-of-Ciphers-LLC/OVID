@@ -185,6 +185,11 @@ class TestDvd1GoldenRegression:
                     "display_name": "Golden Test Film",
                     "duration_secs": 7200,
                     "chapter_count": 24,
+                    "season_number": None,
+                    "episode_number": None,
+                    "episode_end_number": None,
+                    "episode_name": None,
+                    "tmdb_episode_id": None,
                     "audio_tracks": [
                         {
                             "index": 0,

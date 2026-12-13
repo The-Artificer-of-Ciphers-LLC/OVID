@@ -5,6 +5,7 @@ import DiscStructure from "@/components/DiscStructure";
 import EditHistory from "@/components/EditHistory";
 import DisputeResolver from "@/components/DisputeResolver";
 import DiscActions from "@/components/DiscActions";
+import EpisodeMapper from "@/components/EpisodeMapper";
 import SiblingDiscs from "@/components/SiblingDiscs";
 
 type Props = {
@@ -204,7 +205,12 @@ export default async function DiscDetailPage({ params }: Props) {
             Structure withheld until a second contributor verifies this disc.
           </p>
         ) : (
-          <DiscStructure titles={disc.titles} />
+          <>
+            <DiscStructure titles={disc.titles} />
+            {disc.titles.length > 0 && (
+              <EpisodeMapper fingerprint={disc.fingerprint} titles={disc.titles} />
+            )}
+          </>
         )}
       </section>
 

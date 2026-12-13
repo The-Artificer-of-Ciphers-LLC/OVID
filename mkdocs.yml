@@ -35,6 +35,7 @@ nav:
   - How-to Guides:
     - Install ovid-client: installation.md
     - Submit Discs: submitting-discs.md
+    - Map TV Series Episodes: tv-series.md
     - Use the Web UI: web-guide.md
     - Integrate with ARM: arm-integration.md
     - Self-Host a Mirror: self-hosting.md

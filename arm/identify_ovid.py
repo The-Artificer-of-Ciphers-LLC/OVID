@@ -142,12 +142,47 @@ def _lookup_api(fingerprint: str, api_url: str) -> dict[str, Any] | None:
 # Result extraction
 # ------------------------------------------------------------------
 
+def format_episode_code(
+    season_number: int,
+    episode_number: int,
+    episode_end_number: int | None = None,
+) -> str:
+    """Format a season/episode pair (or multi-part range) as ``S01E01`` or ``S01E01-E02``."""
+    base = f"S{season_number:02d}E{episode_number:02d}"
+    if episode_end_number is not None and episode_end_number > episode_number:
+        return f"{base}-E{episode_end_number:02d}"
+    return base
+
+
 def _extract_result(fingerprint: str, data: dict[str, Any]) -> dict[str, Any]:
     """Pull the fields ARM cares about from the OVID API response.
 
     Uses safe ``.get()`` everywhere — partial data is fine.
     """
     release = data.get("release") or {}
+    episodes: list[dict[str, Any]] = []
+    for title in data.get("titles") or []:
+        season_number = title.get("season_number")
+        episode_number = title.get("episode_number")
+        if season_number is not None and episode_number is not None:
+            episode_end_number = title.get("episode_end_number")
+            episodes.append(
+                {
+                    "title_index": title.get("title_index"),
+                    "season_number": season_number,
+                    "episode_number": episode_number,
+                    "episode_end_number": episode_end_number,
+                    "episode_name": title.get("episode_name"),
+                    "episode_code": format_episode_code(
+                        season_number, episode_number, episode_end_number
+                    ),
+                    "tmdb_episode_id": title.get("tmdb_episode_id"),
+                    "duration_secs": title.get("duration_secs"),
+                }
+            )
+    episodes.sort(
+        key=lambda ep: ep["title_index"] if ep["title_index"] is not None else 0
+    )
     return {
         "fingerprint": fingerprint,
         "title": release.get("title"),
@@ -156,6 +191,7 @@ def _extract_result(fingerprint: str, data: dict[str, Any]) -> dict[str, Any]:
         "tmdb_id": release.get("tmdb_id"),
         "confidence": data.get("confidence"),
         "video_type": data.get("format"),
+        "episodes": episodes,
     }
 
 
@@ -176,7 +212,7 @@ def lookup_ovid(
 
     Returns:
         A dict with ``fingerprint``, ``title``, ``year``, ``imdb_id``,
-        ``tmdb_id``, ``confidence``, and ``video_type`` on a hit.
+        ``tmdb_id``, ``confidence``, ``video_type``, and ``episodes`` on a hit.
         ``None`` on a miss or any error.
     """
     # ── Step 1: Fingerprint ──────────────────────────────────────────
