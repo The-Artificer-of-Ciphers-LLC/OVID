@@ -5,7 +5,22 @@ from __future__ import annotations
 import math
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+def validate_episode_mapping(
+    season_number: int | None,
+    episode_number: int | None,
+    episode_end_number: int | None,
+) -> None:
+    """Validate consistency of optional episode mapping fields."""
+    if episode_number is not None and season_number is None:
+        raise ValueError("season_number is required when episode_number is set")
+    if episode_end_number is not None:
+        if episode_number is None:
+            raise ValueError("episode_number is required when episode_end_number is set")
+        if episode_end_number < episode_number:
+            raise ValueError("episode_end_number must be >= episode_number")
 
 
 def _round_optional_secs(value: Any) -> Any:
@@ -51,6 +66,11 @@ class TitleResponse(BaseModel):
     display_name: str | None = None
     duration_secs: int | None = None
     chapter_count: int | None = None
+    season_number: int | None = None
+    episode_number: int | None = None
+    episode_end_number: int | None = None
+    episode_name: str | None = None
+    tmdb_episode_id: int | None = None
     audio_tracks: list[TrackResponse] = Field(default_factory=list)
     subtitle_tracks: list[TrackResponse] = Field(default_factory=list)
     chapters: list[ChapterResponse] = Field(default_factory=list)
@@ -141,6 +161,11 @@ class TitleCreate(BaseModel):
     chapter_count: int | None = Field(default=None, ge=0)
     is_main_feature: bool = False
     display_name: str | None = None
+    season_number: int | None = Field(default=None, ge=0)
+    episode_number: int | None = Field(default=None, ge=1)
+    episode_end_number: int | None = Field(default=None, ge=1)
+    episode_name: str | None = Field(default=None, max_length=200)
+    tmdb_episode_id: int | None = Field(default=None, ge=1)
     audio_tracks: list[TrackCreate] = Field(default_factory=list)
     subtitle_tracks: list[TrackCreate] = Field(default_factory=list)
     chapters: list[ChapterCreate] = Field(default_factory=list)
@@ -149,6 +174,13 @@ class TitleCreate(BaseModel):
     @classmethod
     def _coerce_duration_secs(cls, value: Any) -> Any:
         return _round_optional_secs(value)
+
+    @model_validator(mode="after")
+    def _validate_episodes(self) -> "TitleCreate":
+        validate_episode_mapping(
+            self.season_number, self.episode_number, self.episode_end_number
+        )
+        return self
 
 
 class ReleaseCreate(BaseModel):
@@ -184,6 +216,22 @@ class DiscPatchRequest(BaseModel):
     disc_number: int | None = Field(default=None, ge=1)
     total_discs: int | None = Field(default=None, ge=1)
     disc_set_id: str | None = None
+    edit_note: str | None = Field(default=None, max_length=500)
+
+
+class DiscTitlePatchItem(BaseModel):
+    title_index: int = Field(ge=0)
+    title_type: str | None = Field(default=None, max_length=30)
+    display_name: str | None = Field(default=None, max_length=200)
+    season_number: int | None = Field(default=None, ge=0)
+    episode_number: int | None = Field(default=None, ge=1)
+    episode_end_number: int | None = Field(default=None, ge=1)
+    episode_name: str | None = Field(default=None, max_length=200)
+    tmdb_episode_id: int | None = Field(default=None, ge=1)
+
+
+class DiscTitlesPatchRequest(BaseModel):
+    titles: list[DiscTitlePatchItem]
     edit_note: str | None = Field(default=None, max_length=500)
 
 
@@ -320,6 +368,11 @@ class SyncTitleRecord(BaseModel):
     display_name: str | None = None
     duration_secs: int | None = None
     chapter_count: int | None = None
+    season_number: int | None = None
+    episode_number: int | None = None
+    episode_end_number: int | None = None
+    episode_name: str | None = None
+    tmdb_episode_id: int | None = None
     tracks: list[SyncTrackRecord] = Field(default_factory=list)
     chapters: list[SyncChapterRecord] = Field(default_factory=list)
 
@@ -427,6 +480,8 @@ class SiblingDiscSummary(BaseModel):
     main_title: str | None = None
     duration_secs: int | None = None
     track_count: int | None = None
+    season_number: int | None = None
+    episode_range: str | None = None
 
 
 class DiscSetNested(BaseModel):

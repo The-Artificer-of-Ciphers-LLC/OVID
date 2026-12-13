@@ -50,6 +50,7 @@ from app.schemas import (
     DiscSetNested,
     DiscSubmitRequest,
     DiscSubmitResponse,
+    DiscTitlesPatchRequest,
     DisputeFlagRequest,
     DisputeResolveRequest,
     DisputedDiscsResponse,
@@ -62,6 +63,7 @@ from app.schemas import (
     TitleResponse,
     TrackResponse,
     UpcLookupResponse,
+    validate_episode_mapping,
 )
 
 logger = logging.getLogger(__name__)
@@ -263,6 +265,11 @@ def _identify_existing_disc(
                 chapter_count=tc.chapter_count,
                 is_main_feature=tc.is_main_feature,
                 display_name=tc.display_name,
+                season_number=tc.season_number,
+                episode_number=tc.episode_number,
+                episode_end_number=tc.episode_end_number,
+                episode_name=tc.episode_name,
+                tmdb_episode_id=tc.tmdb_episode_id,
             )
             db.add(title)
             db.flush()
@@ -567,6 +574,11 @@ def _build_title_response(title: DiscTitle) -> TitleResponse:
         display_name=title.display_name,
         duration_secs=title.duration_secs,
         chapter_count=title.chapter_count,
+        season_number=title.season_number,
+        episode_number=title.episode_number,
+        episode_end_number=title.episode_end_number,
+        episode_name=title.episode_name,
+        tmdb_episode_id=title.tmdb_episode_id,
         audio_tracks=audio,
         subtitle_tracks=subs,
         chapters=chapters,
@@ -1138,6 +1150,11 @@ def submit_disc(
                 chapter_count=tc.chapter_count,
                 is_main_feature=tc.is_main_feature,
                 display_name=tc.display_name,
+                season_number=tc.season_number,
+                episode_number=tc.episode_number,
+                episode_end_number=tc.episode_end_number,
+                episode_name=tc.episode_name,
+                tmdb_episode_id=tc.tmdb_episode_id,
             )
             db.add(title)
             db.flush()
@@ -1358,6 +1375,98 @@ def patch_disc(
                 "Disc number is already assigned in this set",
                 409,
             )
+        db.refresh(disc)
+
+    return _disc_to_response(disc, request_id)
+
+
+@router.patch("/disc/{fingerprint}/titles")
+@limiter.shared_limit(AUTH_WRITE_LIMIT, scope="disc_write:patch_titles")
+@limiter.limit(_dynamic_limit)
+def patch_disc_titles(
+    fingerprint: str,
+    body: DiscTitlesPatchRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Any:
+    """Update editable metadata and episode mapping fields on disc titles."""
+    request_id: str = request.state.request_id
+    resolution = resolve_disc_identity(db, fingerprint)
+    if resolution is None:
+        return _error_response(request_id, "not_found", f"No disc with fingerprint '{fingerprint}'", 404)
+    disc = resolution.disc
+
+    titles_by_index = {t.title_index: t for t in disc.titles}
+    for item in body.titles:
+        if item.title_index not in titles_by_index:
+            return _error_response(
+                request_id,
+                "not_found",
+                f"No title with title_index {item.title_index} on disc '{fingerprint}'",
+                404,
+            )
+
+    editable_fields = (
+        "title_type",
+        "display_name",
+        "season_number",
+        "episode_number",
+        "episode_end_number",
+        "episode_name",
+        "tmdb_episode_id",
+    )
+
+    # Validate merged post-patch episode consistency for every item before mutating
+    merged_ep_state: dict[int, dict[str, int | None]] = {}
+    for item in body.titles:
+        title = titles_by_index[item.title_index]
+        state = merged_ep_state.setdefault(
+            item.title_index,
+            {
+                "season_number": title.season_number,
+                "episode_number": title.episode_number,
+                "episode_end_number": title.episode_end_number,
+            },
+        )
+        for ep_field in ("season_number", "episode_number", "episode_end_number"):
+            if ep_field in item.model_fields_set:
+                state[ep_field] = getattr(item, ep_field)
+        try:
+            validate_episode_mapping(
+                state["season_number"],
+                state["episode_number"],
+                state["episode_end_number"],
+            )
+        except ValueError as exc:
+            return _error_response(request_id, "validation_error", str(exc), 422)
+
+    changed = False
+    for item in body.titles:
+        title = titles_by_index[item.title_index]
+        for field in editable_fields:
+            if field not in item.model_fields_set:
+                continue
+            val = getattr(item, field)
+            old_val = getattr(title, field)
+            if old_val != val:
+                setattr(title, field, val)
+                db.add(
+                    DiscEdit(
+                        disc_id=disc.id,
+                        user_id=current_user.id,
+                        edit_type="update",
+                        field_changed=f"title[{item.title_index}].{field}",
+                        old_value=str(old_val) if old_val is not None else None,
+                        new_value=str(val) if val is not None else None,
+                        edit_note=body.edit_note,
+                    )
+                )
+                changed = True
+
+    if changed:
+        disc.seq_num = next_seq(db)
+        db.commit()
         db.refresh(disc)
 
     return _disc_to_response(disc, request_id)

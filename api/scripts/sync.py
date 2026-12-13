@@ -417,6 +417,11 @@ def _replace_titles(db: Session, disc: Disc, titles_data: list[dict]) -> None:
             chapter_count=title_data.get("chapter_count"),
             is_main_feature=title_data.get("is_main_feature", False),
             display_name=title_data.get("display_name"),
+            season_number=title_data.get("season_number"),
+            episode_number=title_data.get("episode_number"),
+            episode_end_number=title_data.get("episode_end_number"),
+            episode_name=title_data.get("episode_name"),
+            tmdb_episode_id=title_data.get("tmdb_episode_id"),
         )
         db.add(title)
         db.flush()

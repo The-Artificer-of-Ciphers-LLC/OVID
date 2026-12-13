@@ -266,6 +266,11 @@ class DiscTitle(Base):
     is_main_feature: Mapped[bool] = mapped_column(Boolean, default=False)
     display_name: Mapped[str | None] = mapped_column(String(200))
     sort_order: Mapped[int | None] = mapped_column(SmallInteger)
+    season_number: Mapped[int | None] = mapped_column(SmallInteger)
+    episode_number: Mapped[int | None] = mapped_column(SmallInteger)
+    episode_end_number: Mapped[int | None] = mapped_column(SmallInteger)
+    episode_name: Mapped[str | None] = mapped_column(String(200))
+    tmdb_episode_id: Mapped[int | None] = mapped_column(Integer)
 
     # relationships
     disc: Mapped["Disc"] = relationship(back_populates="titles")

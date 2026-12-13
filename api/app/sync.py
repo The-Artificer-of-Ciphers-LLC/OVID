@@ -102,6 +102,11 @@ def build_sync_title(title: DiscTitle) -> SyncTitleRecord:
         display_name=title.display_name,
         duration_secs=title.duration_secs,
         chapter_count=title.chapter_count,
+        season_number=title.season_number,
+        episode_number=title.episode_number,
+        episode_end_number=title.episode_end_number,
+        episode_name=title.episode_name,
+        tmdb_episode_id=title.tmdb_episode_id,
         tracks=tracks,
         chapters=chapters,
     )
