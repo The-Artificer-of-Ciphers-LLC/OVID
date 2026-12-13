@@ -9,7 +9,7 @@
 [![Data License](https://img.shields.io/badge/data%20license-CC0%201.0-lightgrey)](docs/data-license.md)
 [![Sponsor](https://img.shields.io/github/sponsors/trek-e?label=Sponsor&logo=githubsponsors&color=ea4aaa)](https://github.com/sponsors/trek-e)
 
-OVID (`v0.4.4`) is an open, community-driven database of optical disc fingerprints (DVD, Blu-ray, and 4K UHD). It lets media software identify discs by structure, retrieve accurate metadata, and integrate with tools like [ARM (Automatic Ripping Machine)](docs/arm-integration.md).
+OVID (`v0.5.0`) is an open, community-driven database of optical disc fingerprints (DVD, Blu-ray, and 4K UHD). It lets media software identify discs by structure, retrieve accurate metadata, and integrate with tools like [ARM (Automatic Ripping Machine)](docs/arm-integration.md).
 
 All disc metadata is dedicated to the public domain under **[CC0 1.0 Universal](docs/data-license.md)**. Software is licensed under **[AGPL-3.0-or-later](LICENSE)**.
 
@@ -51,11 +51,11 @@ docker compose exec api python scripts/seed.py
 
 ## Status & Releases
 
-- **`v0.4.4`** (2026-12-13, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.4.4), `ovid-client` on PyPI, `@oviddb/client` on npm) — Added automatic disc ejection after single-disc wizard runs and DVD volume-title TMDB search hints to speed up imports. Introduced non-TMDB title naming and typing in both the CLI wizard (`n # <name>`, `--label-titles`) and the Web UI so extras and documentaries can be documented cleanly.
+- **`v0.5.0`** (2026-12-13, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.5.0), `ovid-client` on PyPI, `@oviddb/client` on npm) — Shipped Milestone 0.5 with the official `ovid-arm` integration package, CLI (`doctor`, `install`, `uninstall`, `lookup`, `rename`, `pending`), unknown-disc pending queue, and Plex/Jellyfin/Emby post-rip renamer. Added a cloud-ready Kubernetes (Kustomize) deployment stack (`deploy/k8s/`) and automated `ovid-arm` wheel publishing on release tags.
+- **`v0.4.4`** (2026-12-13, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.4.4)) — Added automatic disc ejection after single-disc wizard runs and DVD volume-title TMDB search hints to speed up imports. Introduced non-TMDB title naming and typing in both the CLI wizard (`n # <name>`, `--label-titles`) and the Web UI so extras and documentaries can be documented cleanly.
 - **`v0.4.3`** (2026-12-13, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.4.3)) — Expanded the TV episode mapping wizard with inline editing commands, alternate-cut pair detection, and Disc 1 layout carry-over, alongside Web UI unmapped title filtering and official OAuth brand buttons. Hardened Tier-2 cascading replication with tombstone syncing, schema and sequence-regression guards, and a 10-node QA lab.
 - **`v0.4.2`** (2026-12-13, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.4.2)) — Improved TV series imports with upfront season prompts, volume-label hints, smarter set matching, and inline episode combine/split controls. Added GitHub links to the Web UI, README status badges, and a unified PyPI Trusted Publisher release pipeline.
 - **`v0.4.1`** (2026-12-13, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.4.1)) — Overhauled the multi-disc and TV wizard experience with carried-forward season/episode state, cascading edit defaults, and automatic final-disc ejection. Tightened Play-All and bonus-feature filtering, added ARM duplicate-episode suppression, and enabled submitter self-correction and admin overrides.
-- **`v0.4.0`** (2026-12-12, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.4.0)) — Introduced TV series episode-to-title mapping across the API, CLI, ARM, and Web UI, along with community edit voting and the `@oviddb/client` JavaScript/TypeScript SDK. Shipped federated node mode, Tier-2 post-quantum hybrid signing (`ML-DSA-87 + Ed25519`), and automated 90-day IP-hash purging.
 - See [CHANGELOG.md](CHANGELOG.md), [GitHub Releases](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases), [Product Spec](docs/OVID-product-spec.md), and [Technical Spec](docs/OVID-technical-spec.md) for older releases and full details.
 
 ---

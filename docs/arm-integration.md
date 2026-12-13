@@ -36,6 +36,8 @@ OVID ships an installable integration package under `arm/` (`ovid-arm`, installe
 pip install ./arm
 ```
 
+Or download the pre-built `ovid_arm-0.5.0-py3-none-any.whl` wheel directly from [GitHub Releases](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases).
+
 Available commands:
 
 | Command | Purpose |
@@ -158,7 +160,7 @@ beside the Compose file, or export them:
 | `OVID_ENABLED` | `true` | Set `false` to bypass OVID entirely |
 | `ARM_OVID_DIR` | `/home/arm/ovid` | Where the staged integration files live |
 | `ARM_HOME`, `ARM_MUSIC_DIR`, `ARM_LOGS_DIR`, `ARM_MEDIA_DIR`, `ARM_CONFIG_DIR` | under `/home/arm` | ARM's standard data paths |
-| `OVID_CLIENT_WHEEL` | `ovid_client-0.4.4-py3-none-any.whl` | Wheel filename to install |
+| `OVID_CLIENT_WHEEL` | `ovid_client-0.5.0-py3-none-any.whl` | Wheel filename to install |
 | `ARM_OPTICAL_DEVICE` | `/dev/sr0` | Optical drive to pass through |
 | `ARM_CPUSET` | `2-7` | CPU pinning for transcode load |
 | `ARM_UI_PORT` | `8080` | Host port for ARM's web UI |
