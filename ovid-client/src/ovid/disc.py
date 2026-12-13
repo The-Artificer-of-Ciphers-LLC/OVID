@@ -38,6 +38,7 @@ class Disc:
     _vts_list: list[VTSInfo] = field(repr=False)
     _identity_set: DiscIdentitySet | None = field(default=None, repr=False)
     has_audio_ts: bool = False
+    volume_label: str | None = None
 
     @property
     def disc_side(self) -> int | None:
@@ -119,6 +120,8 @@ class Disc:
             identity_set = identify_dvd(path, canonical)
             fp = identity_set.primary.fingerprint
             has_audio_ts = reader.has_audio_ts()
+            vol_label_fn = getattr(reader, "volume_label", None)
+            volume_label = vol_label_fn() if callable(vol_label_fn) else None
 
             return cls(
                 fingerprint=fp,
@@ -130,6 +133,7 @@ class Disc:
                 _vts_list=vts_list,
                 _identity_set=identity_set,
                 has_audio_ts=has_audio_ts,
+                volume_label=volume_label,
             )
         finally:
             reader.close()

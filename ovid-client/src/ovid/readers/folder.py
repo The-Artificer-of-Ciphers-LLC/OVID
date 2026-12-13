@@ -55,6 +55,42 @@ class FolderReader(DiscReader):
     def close(self) -> None:
         """No resources to release for folder access."""
 
+    def volume_label(self) -> str | None:
+        """Derive a disc volume label from the parent directory of VIDEO_TS.
+
+        Returns the trimmed parent directory basename (up to 100 chars) when
+        mounted under ``/Volumes/<LABEL>``, ``/media/.../<LABEL>``, or
+        ``/mnt/<LABEL>``, or when the parent is a non-generic folder name
+        (excluding ``VIDEO_TS`` and temporary directories).
+        """
+        abs_video_ts = os.path.abspath(os.path.normpath(self._video_ts))
+        parent = os.path.dirname(abs_video_ts)
+        if not parent:
+            return None
+
+        label = os.path.basename(parent).strip()
+        if not label:
+            return None
+
+        upper = label.upper()
+        if upper in {"VIDEO_TS", "AUDIO_TS", "BDMV", "VOLUMES", "MEDIA", "MNT"}:
+            return None
+
+        parts = [p for p in parent.split(os.sep) if p]
+        is_mount = (
+            (len(parts) >= 2 and parts[0] == "Volumes")
+            or (len(parts) >= 2 and parts[0] == "mnt")
+            or (len(parts) >= 2 and parts[0] == "media")
+        )
+        if is_mount:
+            return label[:100]
+
+        lower = label.lower()
+        if parent in {"/tmp", "/var/tmp", "/private/tmp"} or lower in {"tmp", "temp"} or lower.startswith("tmp"):
+            return None
+
+        return label[:100]
+
     def has_audio_ts(self) -> bool:
         """Return True if a sibling AUDIO_TS directory exists and contains files."""
         parent = os.path.dirname(os.path.normpath(self._video_ts))

@@ -316,6 +316,32 @@ def _title_duration(title: Any) -> float | None:
     return float(dur)
 
 
+def _title_chapters(title: Any) -> int | None:
+    ch = title.get("chapter_count") if isinstance(title, dict) else getattr(title, "chapter_count", None)
+    return int(ch) if isinstance(ch, int) else None
+
+
+def _title_audio_count(title: Any) -> int:
+    tracks = title.get("audio_tracks") if isinstance(title, dict) else getattr(title, "audio_tracks", None)
+    return len(tracks) if tracks else 0
+
+
+def _title_clip_names(title: Any) -> list[str]:
+    clips = title.get("clip_names") if isinstance(title, dict) else getattr(title, "clip_names", None)
+    return [str(c) for c in clips] if clips else []
+
+
+def _contains_clip_sequence(haystack: list[str], needle: list[str]) -> int | None:
+    """Return the start index if *needle* appears as a contiguous slice in *haystack*, else None."""
+    if not needle or len(needle) > len(haystack):
+        return None
+    n = len(needle)
+    for idx in range(len(haystack) - n + 1):
+        if haystack[idx : idx + n] == needle:
+            return idx
+    return None
+
+
 def suggest_episode_mappings(
     titles: Sequence[Any],
     episodes: Sequence[dict[str, Any]],
@@ -345,26 +371,122 @@ def suggest_episode_mappings(
 
     sorted_titles = sorted(titles, key=_title_index)
     if typical_secs is not None:
-        min_secs = max(120.0, 0.55 * typical_secs)
-        max_secs = 2.55 * typical_secs
-        playable = [
+        one_x_min = max(120.0, 0.70 * typical_secs)
+        one_x_max = 1.35 * typical_secs
+        two_x_min = 1.65 * typical_secs
+        two_x_max = 2.35 * typical_secs
+
+        one_x_raw = [
             t for t in sorted_titles
-            if (dur := _title_duration(t)) is not None and min_secs <= dur <= max_secs
+            if (dur := _title_duration(t)) is not None and one_x_min <= dur <= one_x_max
+        ]
+        one_x_chapters = [ch for t in one_x_raw if (ch := _title_chapters(t)) is not None]
+        one_x_audios = [_title_audio_count(t) for t in one_x_raw]
+        filter_bonus = (
+            bool(one_x_chapters)
+            and bool(one_x_audios)
+            and statistics.median(one_x_chapters) >= 4
+            and statistics.median(one_x_audios) >= 2
+        )
+
+        def _is_bonus_structure(t: Any) -> bool:
+            if not filter_bonus:
+                return False
+            ch = _title_chapters(t)
+            return ch is not None and ch <= 2 and _title_audio_count(t) <= 1
+
+        one_x_titles = [t for t in one_x_raw if not _is_bonus_structure(t)]
+        long_candidates = [
+            t for t in sorted_titles
+            if (dur := _title_duration(t)) is not None and dur >= two_x_min and not _is_bonus_structure(t)
         ]
     else:
-        playable = [
+        one_x_titles = [
             t for t in sorted_titles
             if (dur := _title_duration(t)) is not None and dur >= 600.0
         ]
-        if not playable:
-            playable = [
+        if not one_x_titles:
+            one_x_titles = [
                 t for t in sorted_titles
                 if (dur := _title_duration(t)) is not None and dur >= 180.0
             ]
+        long_candidates = []
+
+    # 1. Detect composite titles (Blu-ray clip_names first, then DVD duration+chapter heuristic)
+    composite_constituents: dict[int, list[Any]] = {}
+
+    for title in sorted_titles:
+        clips_a = _title_clip_names(title)
+        if len(clips_a) < 2:
+            continue
+        dur_a = _title_duration(title)
+        matched: list[tuple[int, Any]] = []
+        for candidate in one_x_titles:
+            if _title_index(candidate) == _title_index(title):
+                continue
+            clips_b = _title_clip_names(candidate)
+            if not clips_b or len(clips_b) >= len(clips_a):
+                continue
+            dur_b = _title_duration(candidate)
+            if dur_a is not None and dur_b is not None and dur_b >= dur_a:
+                continue
+            pos = _contains_clip_sequence(clips_a, clips_b)
+            if pos is not None:
+                matched.append((pos, candidate))
+        if len(matched) >= 2:
+            matched.sort(key=lambda pair: (pair[0], _title_index(pair[1])))
+            composite_constituents[_title_index(title)] = [c for _, c in matched]
+
+    if typical_secs is not None and len(one_x_titles) >= 2:
+        for title in long_candidates:
+            t_idx = _title_index(title)
+            if t_idx in composite_constituents:
+                continue
+            dur_a = _title_duration(title)
+            if dur_a is None:
+                continue
+            ch_a = _title_chapters(title)
+            best_slice: list[Any] | None = None
+            best_score: tuple[int, float] | None = None
+            n_one_x = len(one_x_titles)
+            for i in range(n_one_x):
+                for j in range(i + 2, n_one_x + 1):
+                    slice_t = one_x_titles[i:j]
+                    sum_dur = sum(_title_duration(t) or 0.0 for t in slice_t)
+                    if not (0.85 * dur_a <= sum_dur <= 1.15 * dur_a):
+                        continue
+                    if ch_a is not None:
+                        slice_chs = [_title_chapters(t) for t in slice_t]
+                        if all(c is not None for c in slice_chs):
+                            sum_ch = sum(c for c in slice_chs if c is not None)
+                            if abs(sum_ch - ch_a) > 3:
+                                continue
+                    rel_err = abs(sum_dur - dur_a) / dur_a
+                    score = (-(j - i), rel_err)
+                    if best_score is None or score < best_score:
+                        best_score = score
+                        best_slice = slice_t
+            if best_slice is not None:
+                composite_constituents[t_idx] = best_slice
+
+    # 2. Assign sequential episodes to individual (and standalone 2-part) titles FIRST
+    individual_playable: list[Any] = [
+        t for t in one_x_titles if _title_index(t) not in composite_constituents
+    ]
+    if typical_secs is not None:
+        for t in long_candidates:
+            t_idx = _title_index(t)
+            if t_idx in composite_constituents:
+                continue
+            dur = _title_duration(t)
+            if dur is not None and two_x_min <= dur <= two_x_max:
+                individual_playable.append(t)
+    individual_playable.sort(key=_title_index)
 
     mappings: list[dict[str, Any]] = []
+    mapped_by_idx: dict[int, dict[str, Any]] = {}
     ep_idx = 0
-    for title in playable:
+    for title in individual_playable:
         if ep_idx >= len(remaining_eps):
             break
         ep = remaining_eps[ep_idx]
@@ -378,8 +500,8 @@ def suggest_episode_mappings(
             next_secs = float(next_ep["runtime"]) * 60.0 if next_ep.get("runtime") else typical_secs
             combined_secs = ep_secs + next_secs
             if (
-                dur >= max(1.6 * typical_secs, 0.75 * combined_secs)
-                and dur <= min(2.55 * typical_secs, 1.3 * combined_secs)
+                dur >= max(1.65 * typical_secs, 0.75 * combined_secs)
+                and dur <= min(2.35 * typical_secs, 1.3 * combined_secs)
             ):
                 end_ep = next_ep["episode_number"]
                 combined_name = f"{ep.get('name') or ''} / {next_ep.get('name') or ''}".strip(" /")
@@ -390,15 +512,49 @@ def suggest_episode_mappings(
         else:
             ep_idx += 1
 
+        mapping = {
+            "title_index": _title_index(title),
+            "season_number": season_number,
+            "episode_number": ep["episode_number"],
+            "episode_end_number": end_ep,
+            "episode_name": ep_name,
+            "tmdb_episode_id": ep.get("tmdb_episode_id"),
+            "episode_code": format_episode_code(season_number, ep["episode_number"], end_ep),
+        }
+        mappings.append(mapping)
+        mapped_by_idx[_title_index(title)] = mapping
+
+    # 3. Annotate composite titles WITHOUT advancing ep_idx
+    for t_idx, constituents in composite_constituents.items():
+        const_mappings = [
+            mapped_by_idx[_title_index(c)]
+            for c in constituents
+            if _title_index(c) in mapped_by_idx
+        ]
+        if len(const_mappings) < 2:
+            continue
+        first_m = const_mappings[0]
+        last_m = const_mappings[-1]
+        start_ep = first_m["episode_number"]
+        end_ep = last_m["episode_end_number"] or last_m["episode_number"]
+        title_type = "play_all" if len(const_mappings) >= 3 else "combined_episode"
+        if len(const_mappings) == 2:
+            ep_name = f"{first_m.get('episode_name') or ''} / {last_m.get('episode_name') or ''}".strip(" /")[:200] or None
+        else:
+            ep_name = None
         mappings.append(
             {
-                "title_index": _title_index(title),
+                "title_index": t_idx,
                 "season_number": season_number,
-                "episode_number": ep["episode_number"],
+                "episode_number": start_ep,
                 "episode_end_number": end_ep,
                 "episode_name": ep_name,
-                "tmdb_episode_id": ep.get("tmdb_episode_id"),
-                "episode_code": format_episode_code(season_number, ep["episode_number"], end_ep),
+                "tmdb_episode_id": first_m.get("tmdb_episode_id"),
+                "episode_code": format_episode_code(season_number, start_ep, end_ep),
+                "is_composite": True,
+                "title_type": title_type,
             }
         )
+
+    mappings.sort(key=lambda m: m["title_index"])
     return mappings

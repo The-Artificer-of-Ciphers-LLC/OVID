@@ -160,12 +160,37 @@ def _extract_result(fingerprint: str, data: dict[str, Any]) -> dict[str, Any]:
     Uses safe ``.get()`` everywhere — partial data is fine.
     """
     release = data.get("release") or {}
+    raw_titles = data.get("titles") or []
+
+    standalone_covered: set[tuple[int, int]] = set()
+    for title in raw_titles:
+        if title.get("title_type") in ("play_all", "combined_episode"):
+            continue
+        s = title.get("season_number")
+        e = title.get("episode_number")
+        if s is not None and e is not None:
+            e_end = title.get("episode_end_number")
+            end = e_end if isinstance(e_end, int) and e_end >= e else e
+            for ep_num in range(e, end + 1):
+                standalone_covered.add((s, ep_num))
+
     episodes: list[dict[str, Any]] = []
-    for title in data.get("titles") or []:
+    for title in raw_titles:
         season_number = title.get("season_number")
         episode_number = title.get("episode_number")
         if season_number is not None and episode_number is not None:
             episode_end_number = title.get("episode_end_number")
+            if title.get("title_type") in ("play_all", "combined_episode"):
+                end = (
+                    episode_end_number
+                    if isinstance(episode_end_number, int) and episode_end_number >= episode_number
+                    else episode_number
+                )
+                if all(
+                    (season_number, ep_num) in standalone_covered
+                    for ep_num in range(episode_number, end + 1)
+                ):
+                    continue
             episodes.append(
                 {
                     "title_index": title.get("title_index"),
