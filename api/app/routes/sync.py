@@ -15,15 +15,22 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, subqueryload
 
 from app.deps import get_db
-from app.models import Disc, DiscChapter, DiscTitle, SyncState
+from app.models import Disc, DiscChapter, DiscTitle, SyncState, SyncTombstone
 from app.rate_limit import _dynamic_limit, limiter
 from app.schemas import (
+    SyncDiffRecord,
     SyncDiffResponse,
     SyncHeadCounts,
     SyncHeadResponse,
     SyncSnapshotResponse,
 )
-from app.sync import build_sync_disc, effective_head_seq
+from app.sync import (
+    CURRENT_SCHEMA_REVISION,
+    MIN_SYNC_SCHEMA_REVISION,
+    build_sync_disc,
+    effective_head_seq,
+    get_db_schema_revision,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +90,9 @@ def sync_head(request: Request, db: Session = Depends(get_db)) -> SyncHeadRespon
         or 0
     )
 
+    node_row = db.query(SyncState).filter_by(key="install_uuid").first()
+    node_id = node_row.value if node_row is not None else None
+
     logger.info(
         "sync_head seq=%d ua=%s", seq, request.headers.get("user-agent", "")
     )
@@ -94,6 +104,9 @@ def sync_head(request: Request, db: Session = Depends(get_db)) -> SyncHeadRespon
         counts=SyncHeadCounts(
             discs=disc_count, titles=title_count, chapters=chapter_count
         ),
+        schema_revision=get_db_schema_revision(db) or CURRENT_SCHEMA_REVISION,
+        min_schema_revision=MIN_SYNC_SCHEMA_REVISION,
+        node_id=node_id,
     )
 
 
@@ -136,10 +149,42 @@ def sync_diff(
         .all()
     )
 
-    records = [_build_sync_disc(d) for d in discs]
+    tombstones = (
+        db.query(SyncTombstone)
+        .filter(SyncTombstone.seq_num > since)
+        .order_by(SyncTombstone.seq_num.asc())
+        .limit(effective_limit)
+        .all()
+    )
+
+    by_fp: dict[str, SyncDiffRecord] = {}
+    for t in tombstones:
+        rec = SyncDiffRecord(
+            fingerprint=t.fingerprint,
+            format=t.format,
+            status="rejected",
+            seq_num=t.seq_num,
+            titles=[],
+        )
+        existing = by_fp.get(rec.fingerprint)
+        if existing is None or rec.seq_num > existing.seq_num:
+            by_fp[rec.fingerprint] = rec
+
+    for d in discs:
+        rec = _build_sync_disc(d)
+        existing = by_fp.get(rec.fingerprint)
+        if existing is None or rec.seq_num >= existing.seq_num:
+            by_fp[rec.fingerprint] = rec
+
+    merged = sorted(by_fp.values(), key=lambda r: (r.seq_num, r.fingerprint))
+    records = merged[:effective_limit]
 
     next_since = max(r.seq_num for r in records) if records else since
-    has_more = len(discs) == effective_limit
+    has_more = (
+        (len(merged) > effective_limit)
+        or (len(discs) == effective_limit)
+        or (len(tombstones) == effective_limit)
+    )
 
     logger.info(
         "sync_diff since=%d limit=%d record_count=%d next_since=%d has_more=%s ua=%s",

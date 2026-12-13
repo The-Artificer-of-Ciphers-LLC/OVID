@@ -14,7 +14,7 @@ is preserved.
 
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import inspect as sa_inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.models import Disc, DiscChapter, DiscTitle, DiscTrack, GlobalSeq, SyncState
@@ -28,6 +28,56 @@ from app.schemas import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Ordered Alembic revision chain (oldest -> newest).  Used to compare schema
+# compatibility between canonical/upstream servers and sync mirrors.
+SCHEMA_REVISION_ORDER: tuple[str, ...] = (
+    "7ffb31fc807f",
+    "800000000000",
+    "900000000001",
+    "900000000002",
+    "900000000003",
+    "900000000004",
+    "900000000005",
+    "900000000006",
+    "900000000007",
+    "900000000008",
+    "900000000009",
+    "900000000010",
+    "900000000011",
+    "900000000012",
+    "900000000013",
+    "900000000014",
+    "900000000015",
+    "900000000016",
+    "900000000017",
+)
+
+CURRENT_SCHEMA_REVISION: str = SCHEMA_REVISION_ORDER[-1]
+MIN_SYNC_SCHEMA_REVISION: str = "900000000014"
+
+
+def get_db_schema_revision(db: Session) -> str | None:
+    """Safely return the current Alembic revision from ``alembic_version``, or None.
+
+    Checks table existence via ``sqlalchemy.inspect`` first so an active
+    PostgreSQL transaction is never aborted by querying a missing table.
+    """
+    bind = db.get_bind()
+    if not sa_inspect(bind).has_table("alembic_version"):
+        return None
+    row = db.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).first()
+    return row[0] if row is not None else None
+
+
+def is_schema_revision_compatible(local_rev: str, required_rev: str) -> bool:
+    """Return True if ``local_rev`` is at or ahead of ``required_rev``."""
+    try:
+        local_idx = SCHEMA_REVISION_ORDER.index(local_rev)
+        req_idx = SCHEMA_REVISION_ORDER.index(required_rev)
+    except ValueError:
+        return False
+    return local_idx >= req_idx
 
 
 def next_seq(db: Session) -> int:
