@@ -87,7 +87,7 @@ jobs:
           cd ovid-client && pip install -e '.[dev]' && cd ..
 
       - name: Run E2E tests
-        run: PYTHONPATH=api python -m pytest tests/ -v --tb=short
+        run: PYTHONPATH=api python -m pytest tests -v --tb=short --ignore=tests/test_js_parity.py
 
   arm-tests:
     name: ARM integration tests
@@ -125,6 +125,31 @@ jobs:
       - name: Run tests
         run: cd web && npx vitest run
 
+  js-client-tests:
+    name: JS SDK & parity tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install, build, and test JS SDK
+        run: cd js-client && npm ci && npm run typecheck && npm run build && npm test
+
+      - name: Install Python dependencies
+        run: pip install -e ovid-client pytest
+
+      - name: Run cross-language parity tests
+        run: PYTHONPATH=api:ovid-client/src python -m pytest tests/test_js_parity.py -v --tb=short
+
   docs-build:
     name: Documentation build
     runs-on: ubuntu-latest
@@ -144,7 +169,7 @@ jobs:
 
   ci-gate:
     name: CI Gate
-    needs: [ovid-client-tests, api-tests, e2e-tests, arm-tests, web-tests, docs-build]
+    needs: [ovid-client-tests, api-tests, e2e-tests, arm-tests, web-tests, js-client-tests, docs-build]
     if: always()
     runs-on: ubuntu-latest
     env:
@@ -153,6 +178,7 @@ jobs:
       E2E_RESULT: ${{ needs.e2e-tests.result }}
       ARM_RESULT: ${{ needs.arm-tests.result }}
       WEB_RESULT: ${{ needs.web-tests.result }}
+      JS_CLIENT_RESULT: ${{ needs.js-client-tests.result }}
       DOCS_RESULT: ${{ needs.docs-build.result }}
     steps:
       - name: Evaluate CI gate results
@@ -164,6 +190,7 @@ jobs:
           echo "| e2e-tests | ${E2E_RESULT} |"
           echo "| arm-tests | ${ARM_RESULT} |"
           echo "| web-tests | ${WEB_RESULT} |"
+          echo "| js-client-tests | ${JS_CLIENT_RESULT} |"
           echo "| docs-build | ${DOCS_RESULT} |"
 
           for name_val in \
@@ -172,6 +199,7 @@ jobs:
             "e2e-tests:${E2E_RESULT}" \
             "arm-tests:${ARM_RESULT}" \
             "web-tests:${WEB_RESULT}" \
+            "js-client-tests:${JS_CLIENT_RESULT}" \
             "docs-build:${DOCS_RESULT}"; do
             job="${name_val%%:*}"
             res="${name_val#*:}"
