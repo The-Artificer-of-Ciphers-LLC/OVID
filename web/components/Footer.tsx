@@ -13,6 +13,14 @@ export default function Footer() {
             GitHub
           </a>
           <a
+            href="https://github.com/sponsors/trek-e"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-blue-600 transition-colors"
+          >
+            Sponsor
+          </a>
+          <a
             href="https://the-artificer-of-ciphers-llc.github.io/OVID/"
             target="_blank"
             rel="noopener noreferrer"
