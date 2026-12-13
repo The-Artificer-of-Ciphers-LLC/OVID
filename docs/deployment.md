@@ -318,6 +318,8 @@ Because TLS terminates at redshirt, `deploy/Caddyfile` runs Caddy with `auto_htt
 10 3 * * 0  /srv/ovid/deploy/run_dump.sh weekly >> /var/log/ovid-dump/cron-weekly.log 2>&1
 # Monthly CC0 release (NDJSON + pg_dump + retention prune) — 1st 04:10 UTC
 10 4 1 * *  /srv/ovid/deploy/run_dump.sh monthly >> /var/log/ovid-dump/cron-monthly.log 2>&1
+# Daily 90-day anti-Sybil ip_hash retention purge — 03:15 UTC
+15 3 * * *  /srv/ovid/deploy/purge_ip_hashes.sh >> /var/log/ovid-dump/cron-purge-ip-hash.log 2>&1
 ```
 
 **Retention** is dump-side, not serving-side: `dump_cc0.py --retain` (appended automatically by the monthly `run_dump.sh` mode) keeps the last **8 weekly** and **12 monthly** artifacts by filename date and prunes the rest with their `.sha256` sidecars. Caddy serves whatever is in the root; dated files are immutable and cached (`Cache-Control: public, max-age=604800, immutable`), `/latest` is `no-cache`, and the root is never browse-listed.

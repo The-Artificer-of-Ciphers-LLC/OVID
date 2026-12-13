@@ -448,11 +448,12 @@ All endpoints return JSON. All responses include a `request_id` for debugging.
 
 | Provider | Protocol | Notes |
 |---|---|---|
-| Email + password | Credential | Bcrypt hashed; optional if OAuth provider is linked |
 | GitHub | OAuth 2.0 | Ideal for the developer/enthusiast audience |
 | Google | OAuth 2.0 | Broad coverage |
 | Apple | OAuth 2.0 (Sign in with Apple) | Required by App Store rules if ever shipping an iOS client; Apple's OAuth `client_secret` is itself a short-lived (~5-minute) ES256-signed JWT, regenerated automatically for every token exchange rather than a long-lived stored secret that needs manual rotation |
 | Mastodon / ActivityPub instances | OAuth 2.0 (per-instance) | On-brand for an open-source community project; see below |
+
+*(OVID is OAuth-only and stores no user passwords. Opt-in IndieAuth is also available when `OVID_ENABLE_INDIEAUTH` is enabled.)*
 
 **Rate limiting:** 100 requests/minute unauthenticated, 500/minute authenticated.
 
@@ -813,12 +814,11 @@ def identify_disc(drive_path, settings):
 | API Server | Python + FastAPI | Familiar to existing ARM contributors; excellent async performance; automatic OpenAPI docs |
 | Database | PostgreSQL 16 | Relational data fits this schema well; excellent indexing; widely hosted |
 | Database Migrations | Alembic | Standard Python migration tool |
-| Auth — sessions | JWT (PyJWT) | Short-lived access tokens (1 hour) + refresh tokens (30 days); stateless |
-| Auth — passwords | bcrypt | For email+password accounts; intentionally slow hashing |
-| Auth — OAuth | Authlib (Python) | Handles OAuth 2.0 flows for GitHub, Google, Apple, and dynamic Mastodon instances, plus the opt-in IndieAuth provider |
-| Auth — tokens at rest | AES-256-GCM (cryptography lib) | OAuth access/refresh tokens encrypted before storing in DB |
-| Web UI | Plain HTML + HTMX or React | HTMX: simpler to maintain for a small team; React: better for interactive editor UIs |
-| Hosting (initial) | Railway, Fly.io, or Render | Low-ops, cheap for early traffic; migrate to VPS or cloud as traffic grows |
+| Auth — sessions | JWT (PyJWT) | `HS384` Bearer JWTs and `HttpOnly` `ovid_session` cookies |
+| Auth — OAuth | Authlib + httpx | Handles OAuth 2.0 flows for GitHub, Google, Apple, dynamic Mastodon instances, and opt-in IndieAuth |
+| Auth — secrets at rest | AES-256-GCM (`cryptography`) | Mastodon OAuth client secrets encrypted before storing in DB |
+| Web UI | Next.js 16 + React 19 + Tailwind CSS | Deployed as standalone container (`web/`) |
+| Hosting | Self-managed VPS (`redshirt` nginx + `holodeck` Docker) | Cloudflare edge + PQC TLS (`X25519MLKEM768`) |
 | CDN / Rate Limiting | Cloudflare (free tier) | Rate limiting, DDoS protection, caching for read-heavy API |
 | `ovid-client` | Pure Python (3.9+) | Uses `libdvdread` bindings (Python wrapper: `python-dvdread`) and `libbluray` |
 
@@ -1369,68 +1369,68 @@ This is the most critical CI check. A corpus of 20 disc ISOs (stored in a privat
 
 Phases map directly to version milestones defined in the product spec. Each phase targets a specific `0.x.0` release. Bug-fix patch releases (`0.x.y`) may be cut at any point within a phase without advancing the milestone number.
 
-### Phase 0 → v0.1.0 — Spec and Scaffolding (Weeks 1–6)
+### Phase 0 → v0.1.0 — Spec and Scaffolding *(Shipped 2026-04-02)*
 
-- [ ] Finalize and publish `OVID-DVD-1` fingerprint algorithm as `docs/fingerprint-spec.md`
-- [ ] Prototype `ovid-client`: DVD IFO fingerprinting from live drive and ISO
-- [ ] Validate fingerprint stability: same disc → identical output on ≥3 drives, Linux + macOS
-- [ ] PostgreSQL schema with global sequence numbers (Alembic migrations)
-- [ ] FastAPI server: `GET /v1/disc/{fingerprint}` and `POST /v1/disc`
-- [ ] Docker Compose dev environment (`docker compose up` → working local API)
-- [ ] `.env.example`, developer getting-started doc
-- [ ] GitHub Actions CI: lint + unit tests + fingerprint regression suite
-- [ ] Seed: ≥20 real disc entries from founders
-- [ ] **Tag `v0.1.0`, publish `ovid-client` to PyPI**
+- [x] Finalize and publish `OVID-DVD-1` fingerprint algorithm as `docs/fingerprint-spec.md`
+- [x] Prototype `ovid-client`: DVD IFO fingerprinting from live drive and ISO
+- [x] Validate fingerprint stability: same disc → identical output on ≥3 drives, Linux + macOS
+- [x] PostgreSQL schema with global sequence numbers (Alembic migrations)
+- [x] FastAPI server: `GET /v1/disc/{fingerprint}` and `POST /v1/disc`
+- [x] Docker Compose dev environment (`docker compose up` → working local API)
+- [x] `.env.example`, developer getting-started doc
+- [x] GitHub Actions CI: lint + unit tests + fingerprint regression suite
+- [x] Seed: ≥20 real disc entries from founders
+- [x] **Tag `v0.1.0`, publish `ovid-client` to PyPI**
 
 *Patch releases `0.1.1`–`0.1.x`: IFO parser edge cases, pycdlib compatibility, CI fixes.*
 
 ---
 
-### Phase 1 → v0.2.0 — MVP (Weeks 7–14)
+### Phase 1 → v0.2.0 — MVP *(Shipped 2026-04-04)*
 
-- [ ] `ovid-client` Blu-ray: Tier 1 AACS Disc ID + Tier 2 BDMV structure hash
-- [ ] `ovid-client` 4K UHD: same algorithm, `uhd1-aacs-` / `uhd2-` prefixes
-- [ ] Web UI live at `oviddb.org`: search, disc detail, submit form
-- [ ] Auth: email+password, GitHub, Google, Apple OAuth; Mastodon federated login
-- [ ] Linked accounts + email-match merge flow
-- [ ] Two-contributor verification workflow
-- [ ] ARM pull request merged or under active maintainer review
-- [ ] Deploy to cloud host (Railway or Fly.io); `api.oviddb.org` live
-- [ ] `oviddb.com` / `oviddb.net` → `oviddb.org` redirects live (Cloudflare)
-- [ ] Sync feed endpoints: `/v1/sync/head`, `/v1/sync/diff`, `/v1/sync/snapshot`
-- [ ] Mirror mode: `docker compose --profile mirror up` + `sync.py` daemon
-- [ ] Database: ≥500 disc entries
-- [ ] Rate limiting and basic spam prevention
-- [ ] Integration CI pipeline running against staging
-- [ ] **Tag `v0.2.0`; public announcement (GitHub, ARM forums, r/DataHoarder, Doom9)**
+- [x] `ovid-client` Blu-ray: Tier 1 AACS Disc ID + Tier 2 BDMV structure hash
+- [x] `ovid-client` 4K UHD: same algorithm, `uhd1-aacs-` / `uhd2-` prefixes
+- [x] Web UI live at `oviddb.org`: search, disc detail, submit form
+- [x] Auth: GitHub, Google, Apple OAuth; Mastodon federated login; opt-in IndieAuth (OAuth-only, no password storage)
+- [x] Linked accounts + email-match merge flow
+- [x] Two-contributor verification workflow
+- [ ] ARM pull request merged or under active maintainer review *(tracked for v0.4.0)*
+- [x] Deploy to `redshirt` + `holodeck`; `api.oviddb.org` live
+- [x] `oviddb.com` / `oviddb.net` → `oviddb.org` redirects live (Cloudflare)
+- [x] Sync feed endpoints: `/v1/sync/head`, `/v1/sync/diff`, `/v1/sync/snapshot`
+- [x] Mirror mode: `docker compose --profile mirror up` + `sync.py` daemon
+- [x] Rate limiting and basic spam prevention
+- [x] Integration CI pipeline running
+- [x] **Tag `v0.2.0`; public announcement**
 
 *Patch releases `0.2.1`–`0.2.x`: post-launch bug fixes, OAuth edge cases, performance.*
 
 ---
 
-### Phase 2 → v0.3.0 — Self-Hosted and Community (Weeks 15–26)
+### Phase 2 → v0.3.0 — Self-Hosted and Community *(Shipped 2026-12-08)*
 
-- [ ] Edit history and full audit log in Web UI
-- [ ] UPC barcode lookup endpoint
-- [ ] Community dispute flagging and resolution workflow
-- [ ] Monthly CC0 database dump published to `snapshots.oviddb.org`
-- [ ] Self-hosted getting-started guide and one-command installer
-- [ ] `docs/sync-spec.md`: formal sync protocol specification
-- [ ] Governance model published (`docs/governance.md`)
-- [ ] Database: ≥5,000 disc entries
-- [ ] **Tag `v0.3.0`**
+- [x] Edit history and full audit log in Web UI
+- [x] UPC barcode lookup endpoint
+- [x] Community dispute flagging and resolution workflow
+- [x] Weekly/monthly CC0 database dump published to `snapshots.oviddb.org`
+- [x] Self-hosted getting-started guide (`docs/self-hosting.md`)
+- [x] `docs/sync-spec.md`: formal sync protocol specification
+- [x] Governance model published (`docs/governance.md`)
+- [x] Tier-1 Post-Quantum Cryptography (`ADR-0002`), `dvdread1-*` primary migration (`ADR-0001`), multi-disc sets, double-sided DVDs, hybrid DVD-Audio
+- [x] **Tag `v0.3.0`**
 
 *Patch releases `0.3.1`–`0.3.x`.*
 
 ---
 
-### Phase 3 → v0.4.0 — TV Series and Scale (Weeks 27–40)
+### Phase 3 → v0.4.0 — TV Series and Scale
 
-- [ ] TV series disc entries with episode-to-title mapping
-- [ ] Community voting on conflicting disc entries
-- [ ] `ovid-client` Node.js library published to npm
-- [ ] Federated node mode: local writes + upstream submission
-- [ ] Database: ≥10,000 disc entries
+- [ ] TV series disc entries with episode-to-title mapping (`docs/tv-series.md`)
+- [ ] Community voting on conflicting disc entries (`ADR-0003`)
+- [ ] `ovid-client` JS/TS library published to npm with cross-language fingerprint parity
+- [ ] Federated node mode: local writes + upstream submission (`ADR-0004`, `docs/federation.md`)
+- [ ] Tier-2 Post-Quantum Cryptography (`ADR-0002`) + automated 90-day `ip_hash` purge
+- [ ] Catalog seeding: best-effort ≥20 TV series (`≥10,000` total discs tracked as adoption KPI toward `1.0.0`)
 - [ ] **Tag `v0.4.0`**
 
 *Patch releases `0.4.1`–`0.4.x`.*
@@ -1448,4 +1448,4 @@ Phases map directly to version milestones defined in the product spec. Each phas
 
 ---
 
-*Document status: Draft v0.5 · Authors: Project founders · Last updated: 2026-04-01*
+*Document status: Updated for v0.4.0 planning · Authors: Project founders · Last updated: 2026-12-12*
