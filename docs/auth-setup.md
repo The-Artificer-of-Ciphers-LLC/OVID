@@ -107,6 +107,9 @@ OVID uses Google's OpenID Connect discovery document (`https://accounts.google.c
 
 ### Apple Sign-In (Service ID + Key)
 
+!!! tip "Step-by-step walkthrough"
+    For a click-by-click setup guide (Apple Developer portal, base64 `.p8` encoding, Docker Compose recreate, and live verification), see [How to enable Sign in with Apple](apple-signin-setup.md).
+
 Apple requires four coordinated values. Configure them in the [Apple Developer](https://developer.apple.com/account/resources) portal:
 
 1. Create an **App ID** (or use an existing one) with **Sign in with Apple** enabled.

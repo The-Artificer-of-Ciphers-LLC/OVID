@@ -41,6 +41,7 @@ nav:
     - Self-Host a Mirror: self-hosting.md
     - Run a Federated Node: federation.md
     - Configure OAuth & Auth: auth-setup.md
+    - Enable Sign in with Apple: apple-signin-setup.md
     - Deploy to Production: deployment.md
     - Set Up a Dev Environment: getting-started-dev.md
     - Contribute to OVID: contributing.md
