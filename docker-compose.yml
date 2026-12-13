@@ -43,9 +43,12 @@ services:
         condition: service_healthy
     profiles:
       - mirror
+      - federated
     environment:
       DATABASE_URL: postgresql://${OVID_DB_USER:-ovid}:${OVID_DB_PASSWORD:-ovidlocal}@db:5432/${OVID_DB_NAME:-ovid}
+      OVID_MODE: ${OVID_MODE:-mirror}
       SYNC_SOURCE_URL: ${SYNC_SOURCE_URL:-https://api.oviddb.org}
+      SYNC_UPSTREAM_TOKEN: ${SYNC_UPSTREAM_TOKEN:-}
       SYNC_INTERVAL_MINUTES: ${SYNC_INTERVAL_MINUTES:-60}
       SYNC_SNAPSHOT_MAX_AGE_DAYS: ${SYNC_SNAPSHOT_MAX_AGE_DAYS:-14}
       HEALTHCHECK_SYNC_PING_URL: ${HEALTHCHECK_SYNC_PING_URL:-}
