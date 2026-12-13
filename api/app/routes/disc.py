@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -737,8 +737,8 @@ def lookup_disc_by_upc(
         db.query(Disc)
         .filter(Disc.upc == upc)
         .options(
-            joinedload(Disc.titles).joinedload(DiscTitle.tracks),
-            joinedload(Disc.titles).joinedload(DiscTitle.chapters),
+            selectinload(Disc.titles).selectinload(DiscTitle.tracks),
+            selectinload(Disc.titles).selectinload(DiscTitle.chapters),
             selectinload(Disc.releases),
             selectinload(Disc.identity_aliases),
         )
@@ -765,8 +765,8 @@ async def list_disputed_discs(
     total = q.count()
     discs = (
         q.options(
-            joinedload(Disc.titles).joinedload(DiscTitle.tracks),
-            joinedload(Disc.titles).joinedload(DiscTitle.chapters),
+            selectinload(Disc.titles).selectinload(DiscTitle.tracks),
+            selectinload(Disc.titles).selectinload(DiscTitle.chapters),
             selectinload(Disc.releases),
             selectinload(Disc.identity_aliases),
         )
@@ -855,36 +855,36 @@ def lookup_disc(
     db: Session = Depends(get_db),
 ) -> Any:
     """Look up a disc by fingerprint with full nested metadata."""
-    from app.routes.stats import increment_stat
+    from app.routes.stats import increment_stats
 
     request_id: str = request.state.request_id
-    increment_stat(db, "disc_lookups")
 
     resolution = resolve_disc_identity(
         db,
         fingerprint,
         options=(
-            joinedload(Disc.titles).joinedload(DiscTitle.tracks),
-            joinedload(Disc.titles).joinedload(DiscTitle.chapters),
+            selectinload(Disc.titles).selectinload(DiscTitle.tracks),
+            selectinload(Disc.titles).selectinload(DiscTitle.chapters),
             selectinload(Disc.releases),
             selectinload(Disc.identity_aliases),
             joinedload(Disc.disc_set)
             .selectinload(DiscSet.discs)
-            .joinedload(Disc.titles)
-            .joinedload(DiscTitle.tracks),
+            .selectinload(Disc.titles)
+            .selectinload(DiscTitle.tracks),
             joinedload(Disc.disc_set)
             .selectinload(DiscSet.discs)
-            .joinedload(Disc.titles)
-            .joinedload(DiscTitle.chapters),
+            .selectinload(Disc.titles)
+            .selectinload(DiscTitle.chapters),
         ),
     )
 
     if resolution is None:
+        increment_stats(db, {"disc_lookups": 1})
         return _error_response(
             request_id, "not_found", f"No disc with fingerprint '{fingerprint}'", 404
         )
 
-    increment_stat(db, "disc_lookup_hits")
+    increment_stats(db, {"disc_lookups": 1, "disc_lookup_hits": 1})
     return _disc_to_response(resolution.disc, request_id)
 
 
@@ -1677,42 +1677,130 @@ def search_releases(
             total_results=0,
         )
 
-    base_query = db.query(Release).options(
-        selectinload(Release.discs),
-        selectinload(Release.disc_sets),
-    )
+    filtered = db.query(Release)
     if type is not None:
-        base_query = base_query.filter(Release.content_type == type)
+        filtered = filtered.filter(Release.content_type == type)
     if year is not None:
-        base_query = base_query.filter(Release.year == year)
+        filtered = filtered.filter(Release.year == year)
 
-    token_clauses = []
-    for tok in query_tokens:
-        pat = f"%{escape_like(tok)}%"
-        token_clauses.append(Release.title.ilike(pat, escape="\\"))
-        token_clauses.append(Release.discs.any(Disc.edition_name.ilike(pat, escape="\\")))
-        token_clauses.append(Release.discs.any(Disc.disc_label.ilike(pat, escape="\\")))
-        token_clauses.append(Release.disc_sets.any(DiscSet.edition_name.ilike(pat, escape="\\")))
-    candidates = base_query.filter(or_(*token_clauses)).all()
+    all_title_clause = and_(
+        *(Release.title.ilike(f"%{escape_like(tok)}%", escape="\\") for tok in query_tokens)
+    )
+    fast_total = filtered.filter(all_title_clause).count()
 
-    if not candidates:
-        candidates = base_query.limit(500).all()
-
-    scored: list[tuple[float, Release]] = []
-    for rel in candidates:
-        extra_texts = [
-            *(d.edition_name or "" for d in rel.discs),
-            *(d.disc_label or "" for d in rel.discs),
-            *(ds.edition_name or "" for ds in rel.disc_sets),
+    if fast_total > 200:
+        escaped_norm = escape_like(query_norm)
+        rank_expr = case(
+            (func.lower(Release.title) == query_norm, 0),
+            (Release.title.ilike(f"{escaped_norm}%", escape="\\"), 1),
+            (Release.title.ilike(f"%{escaped_norm}%", escape="\\"), 2),
+            else_=3,
+        )
+        page_releases = (
+            filtered.filter(all_title_clause)
+            .options(selectinload(Release.discs))
+            .order_by(
+                rank_expr.asc(),
+                Release.year.desc().nullslast(),
+                func.lower(Release.title).asc(),
+            )
+            .offset((page - 1) * PAGE_SIZE)
+            .limit(PAGE_SIZE)
+            .all()
+        )
+        total_results = fast_total
+        total_pages = max(1, math.ceil(total_results / PAGE_SIZE))
+        page_items = [(100.0, rel) for rel in page_releases]
+    else:
+        title_ids = [
+            row[0]
+            for row in filtered.with_entities(Release.id)
+            .filter(or_(*(Release.title.ilike(f"%{escape_like(tok)}%", escape="\\") for tok in query_tokens)))
+            .limit(250)
+            .all()
         ]
-        score = score_match(query_norm, query_tokens, rel.title, extra_texts)
-        if score > 0:
-            scored.append((score, rel))
+        disc_ids = [
+            row[0]
+            for row in filtered.with_entities(Release.id)
+            .join(DiscRelease, DiscRelease.release_id == Release.id)
+            .join(Disc, Disc.id == DiscRelease.disc_id)
+            .filter(
+                or_(
+                    *[
+                        c
+                        for tok in query_tokens
+                        for c in (
+                            Disc.edition_name.ilike(f"%{escape_like(tok)}%", escape="\\"),
+                            Disc.disc_label.ilike(f"%{escape_like(tok)}%", escape="\\"),
+                        )
+                    ]
+                )
+            )
+            .distinct()
+            .limit(100)
+            .all()
+        ]
+        set_ids = [
+            row[0]
+            for row in filtered.with_entities(Release.id)
+            .join(DiscSet, DiscSet.release_id == Release.id)
+            .filter(or_(*(DiscSet.edition_name.ilike(f"%{escape_like(tok)}%", escape="\\") for tok in query_tokens)))
+            .distinct()
+            .limit(100)
+            .all()
+        ]
+        candidate_ids = list(dict.fromkeys([*title_ids, *disc_ids, *set_ids]))
 
-    scored.sort(key=lambda item: (-item[0], -(item[1].year or 0), item[1].title.lower()))
-    total_results = len(scored)
-    total_pages = max(1, math.ceil(total_results / PAGE_SIZE)) if total_results > 0 else 0
-    page_items = scored[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+        if candidate_ids:
+            candidates = (
+                filtered.filter(Release.id.in_(candidate_ids))
+                .options(
+                    selectinload(Release.discs),
+                    selectinload(Release.disc_sets),
+                )
+                .all()
+            )
+            scored: list[tuple[float, Release]] = []
+            for rel in candidates:
+                extra_texts = [
+                    *(d.edition_name or "" for d in rel.discs),
+                    *(d.disc_label or "" for d in rel.discs),
+                    *(ds.edition_name or "" for ds in rel.disc_sets),
+                ]
+                score = score_match(query_norm, query_tokens, rel.title, extra_texts)
+                if score > 0:
+                    scored.append((score, rel))
+
+            scored.sort(key=lambda item: (-item[0], -(item[1].year or 0), item[1].title.lower()))
+            total_results = len(scored)
+            total_pages = max(1, math.ceil(total_results / PAGE_SIZE)) if total_results > 0 else 0
+            page_items = scored[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]
+        else:
+            fuzzy_rows = (
+                filtered.with_entities(Release.id, Release.title, Release.year)
+                .limit(250)
+                .all()
+            )
+            scored_ids: list[tuple[float, int, str, uuid.UUID]] = []
+            for rel_id, rel_title, rel_year in fuzzy_rows:
+                score = score_match(query_norm, query_tokens, rel_title, None)
+                if score > 0:
+                    scored_ids.append((score, rel_year or 0, rel_title.lower(), rel_id))
+            scored_ids.sort(key=lambda item: (-item[0], -item[1], item[2]))
+            total_results = len(scored_ids)
+            total_pages = max(1, math.ceil(total_results / PAGE_SIZE)) if total_results > 0 else 0
+            winning_ids = [item[3] for item in scored_ids[(page - 1) * PAGE_SIZE : page * PAGE_SIZE]]
+            if winning_ids:
+                by_id = {
+                    rel.id: rel
+                    for rel in db.query(Release)
+                    .filter(Release.id.in_(winning_ids))
+                    .options(selectinload(Release.discs))
+                    .all()
+                }
+                page_items = [(1.0, by_id[rid]) for rid in winning_ids if rid in by_id]
+            else:
+                page_items = []
 
     results = []
     for _, rel in page_items:

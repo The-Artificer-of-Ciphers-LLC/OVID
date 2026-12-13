@@ -233,3 +233,26 @@ class TestSearch:
         wild_resp = client.get("/v1/search", params={"q": "%"})
         assert wild_resp.status_code == 200
         assert wild_resp.json()["results"] == []
+
+    def test_search_broad_query_sql_fast_path(self, client, db_session):
+        """Broad queries (>200 title matches) paginate in SQL with exact match first."""
+        exact = _seed_release(db_session, title="Seed", year=2020)
+        _link_disc_to_release(db_session, exact, "dvd-seed-exact")
+        for i in range(220):
+            rel = _seed_release(db_session, title=f"Seed Movie {i:03d}", year=2024)
+            _link_disc_to_release(db_session, rel, f"dvd-seed-{i:03d}")
+        db_session.commit()
+
+        resp1 = client.get("/v1/search", params={"q": "Seed", "page": 1})
+        assert resp1.status_code == 200
+        data1 = resp1.json()
+        assert data1["total_results"] == 221
+        assert data1["total_pages"] == 12
+        assert len(data1["results"]) == 20
+        assert data1["results"][0]["title"] == "Seed"
+
+        resp2 = client.get("/v1/search", params={"q": "Seed", "page": 2})
+        assert resp2.status_code == 200
+        data2 = resp2.json()
+        assert data2["total_results"] == 221
+        assert len(data2["results"]) == 20

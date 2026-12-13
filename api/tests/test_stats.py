@@ -71,3 +71,43 @@ def test_stats_counts_distinct_movies_tv_shows_and_lookup_counters(
     assert data["total_lookups"] == 3
     assert data["discs_by_format"]["Blu-ray"] == 2
     assert data["discs_by_format"]["DVD"] == 1
+
+
+def test_stats_redis_buffered_increment_and_flush(client, db_session, monkeypatch):
+    """increment_stats buffers in Redis pipeline and get_stats flushes pending deltas."""
+    from unittest.mock import MagicMock
+    from app.routes import stats as stats_mod
+
+    pending: dict[str, int] = {}
+
+    class _FakePipe:
+        def hincrby(self, _key: str, field: str, delta: int) -> None:
+            pending[field] = pending.get(field, 0) + delta
+
+        def execute(self) -> list[int]:
+            return list(pending.values())
+
+    fake_redis = MagicMock()
+    fake_redis.pipeline.return_value = _FakePipe()
+
+    def _fake_eval(_script, _numkeys, _key):
+        out: list[str] = []
+        for k, v in list(pending.items()):
+            out.extend([k, str(v)])
+        pending.clear()
+        return out
+
+    fake_redis.eval.side_effect = _fake_eval
+    monkeypatch.setattr(stats_mod, "_get_redis_client", lambda: fake_redis)
+
+    stats_mod.increment_stats(db_session, {"disc_lookups": 3, "disc_lookup_hits": 2})
+    assert pending == {"disc_lookups": 3, "disc_lookup_hits": 2}
+    fake_redis.pipeline.assert_called_once()
+
+    resp = client.get("/v1/stats")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["disc_lookups"] == 3
+    assert data["disc_lookup_hits"] == 2
+    assert data["total_lookups"] == 3
+    assert pending == {}
