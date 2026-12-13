@@ -11,8 +11,9 @@ Run your own OVID mirror node on a home NAS or server. A mirror keeps a local re
 | `standalone` | ✅ | ❌ | Fully private instance — no connection to the community database. |
 | `mirror` | ❌ | ✅ | Read-only copy that polls `api.oviddb.org` on a schedule (`POST`/`PUT`/`DELETE`/`PATCH` return `405`). **Best for self-hosting.** |
 | `canonical` | ✅ | ❌ | Primary authoritative server (`oviddb.org`). |
+| `federated` | ✅ | ✅ | Bi-directional node that accepts local writes, pushes queued changes via `federation_outbox`, and pulls canonical updates. |
 
-*(Bi-directional `federated` mode is planned for a future milestone.)*
+See [How to run a federated node](federation.md) to set up a bi-directional `OVID_MODE=federated` instance.
 
 ---
 

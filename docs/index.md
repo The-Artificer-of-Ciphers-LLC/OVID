@@ -10,7 +10,7 @@ All disc metadata is released under [CC0 1.0 Universal](data-license.md) — fre
 
 - **New to OVID?** Follow the [Tutorial: Run OVID locally with Docker Compose](docker-quickstart.md).
 - **Want to submit discs?** [How to install `ovid-client`](installation.md) and [How to submit discs to OVID](submitting-discs.md).
-- **Running a mirror?** [How to self-host an OVID mirror](self-hosting.md).
+- **Running a mirror or federated node?** [How to self-host an OVID mirror](self-hosting.md) or [How to run a federated node](federation.md).
 
 ---
 
@@ -19,6 +19,6 @@ All disc metadata is released under [CC0 1.0 Universal](data-license.md) — fre
 | Need | Guides |
 |---|---|
 | **Tutorials** *(learning by doing)* | [Run OVID locally with Docker Compose](docker-quickstart.md) |
-| **How-to Guides** *(task recipes)* | [Install `ovid-client`](installation.md) · [Submit discs](submitting-discs.md) · [Map TV series episodes](tv-series.md) · [Use the Web UI](web-guide.md) · [Integrate with ARM](arm-integration.md) · [Self-host a mirror](self-hosting.md) · [Configure OAuth & auth](auth-setup.md) · [Deploy to production](deployment.md) · [Set up a dev environment](getting-started-dev.md) · [Contribute](contributing.md) · [Release checklist](release-checklist.md) |
+| **How-to Guides** *(task recipes)* | [Install `ovid-client`](installation.md) · [Submit discs](submitting-discs.md) · [Map TV series episodes](tv-series.md) · [Use the Web UI](web-guide.md) · [Integrate with ARM](arm-integration.md) · [Self-host a mirror](self-hosting.md) · [Run a federated node](federation.md) · [Configure OAuth & auth](auth-setup.md) · [Deploy to production](deployment.md) · [Set up a dev environment](getting-started-dev.md) · [Contribute](contributing.md) · [Release checklist](release-checklist.md) |
 | **Reference** *(specifications & schemas)* | [REST API Reference](api-reference.md) · [CLI Reference (`ovid-client`)](cli-reference.md) · [JS/TS SDK (`@oviddb/client`)](js-client-reference.md) · [Disc Fingerprint Spec](fingerprint-spec.md) · [Sync Protocol v1 Spec](sync-spec.md) · [Data Dump Format](dump-format.md) |
-| **Explanation** *(concepts, policy & ADRs)* | [Verification & Moderation](moderation.md) · [Post-Quantum Security Posture](post-quantum-security.md) · [Governance](governance.md) · [Data Licensing (CC0)](data-license.md) · [Privacy Policy](privacy.md) · [ADR-0001](adr/0001-stage-libdvdread-disc-identity-migration.md) · [ADR-0002](adr/0002-post-quantum-cryptography-posture.md) · [ADR-0003](adr/0003-community-edit-voting.md) |
+| **Explanation** *(concepts, policy & ADRs)* | [Verification & Moderation](moderation.md) · [Post-Quantum Security Posture](post-quantum-security.md) · [Governance](governance.md) · [Data Licensing (CC0)](data-license.md) · [Privacy Policy](privacy.md) · [ADR-0001](adr/0001-stage-libdvdread-disc-identity-migration.md) · [ADR-0002](adr/0002-post-quantum-cryptography-posture.md) · [ADR-0003](adr/0003-community-edit-voting.md) · [ADR-0004](adr/0004-federated-node-mode.md) |

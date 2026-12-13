@@ -39,6 +39,7 @@ nav:
     - Use the Web UI: web-guide.md
     - Integrate with ARM: arm-integration.md
     - Self-Host a Mirror: self-hosting.md
+    - Run a Federated Node: federation.md
     - Configure OAuth & Auth: auth-setup.md
     - Deploy to Production: deployment.md
     - Set Up a Dev Environment: getting-started-dev.md
@@ -61,6 +62,7 @@ nav:
       - ADR-0001 libdvdread Migration: adr/0001-stage-libdvdread-disc-identity-migration.md
       - ADR-0002 Post-Quantum Cryptography: adr/0002-post-quantum-cryptography-posture.md
       - ADR-0003 Community Edit Voting: adr/0003-community-edit-voting.md
+      - ADR-0004 Federated Node Mode: adr/0004-federated-node-mode.md
 
 markdown_extensions:
   - admonition
