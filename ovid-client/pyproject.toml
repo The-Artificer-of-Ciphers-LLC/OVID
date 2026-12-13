@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ovid-client"
-version = "0.4.3"
+version = "0.4.4"
 description = "OVID disc fingerprinting client — generates stable identifiers for DVD, Blu-ray, and 4K UHD discs"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
