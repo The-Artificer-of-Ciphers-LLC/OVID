@@ -32,6 +32,7 @@ nav:
   - Home: index.md
   - Tutorials:
     - Run OVID Locally with Docker Compose: docker-quickstart.md
+    - Identify Your First Disc in ARM with OVID: arm-quickstart.md
   - How-to Guides:
     - Install ovid-client: installation.md
     - Submit Discs: submitting-discs.md
@@ -51,6 +52,7 @@ nav:
     - REST API: api-reference.md
     - CLI (ovid-client): cli-reference.md
     - JS/TS SDK (@oviddb/client): js-client-reference.md
+    - ARM Plugin (ovid-arm): ovid-arm-reference.md
     - Disc Fingerprint Specification: fingerprint-spec.md
     - Sync Protocol (v1): sync-spec.md
     - Data Dump Format: dump-format.md
