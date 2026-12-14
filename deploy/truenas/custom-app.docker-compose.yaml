@@ -1,0 +1,49 @@
+# Ready-to-paste TrueNAS SCALE 24.10+ Custom App YAML for OVID ARM
+#
+# Install via: TrueNAS SCALE UI -> Apps -> Discover Apps -> Custom App -> Install via YAML
+# Replace `<pool>` with your ZFS pool name (e.g. `tank`) and verify your optical
+# drive device paths with `lsscsi -g` in the TrueNAS Shell.
+
+services:
+  ovid-arm:
+    image: ghcr.io/the-artificer-of-ciphers-llc/ovid-arm:latest
+    container_name: ovid-arm
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # TrueNAS SCALE `apps` user/group IDs (568:568)
+      ARM_UID: "568"
+      ARM_GID: "568"
+      TZ: "UTC"
+      # OVID integration
+      OVID_ENABLED: "true"
+      OVID_API_URL: "https://api.oviddb.org"
+      OVID_SUBMIT_MODE: "register"
+      OVID_API_TOKEN: ""
+      OVID_STATE_DIR: "/home/arm/ovid/state"
+    devices:
+      # Primary optical drive; also pass /dev/sgX (check `lsscsi -g`) for MakeMKV
+      - "/dev/sr0:/dev/sr0"
+      # - "/dev/sg0:/dev/sg0"
+    volumes:
+      - "/mnt/<pool>/apps/ovid-arm/config:/etc/arm/config"
+      - "/mnt/<pool>/apps/ovid-arm/logs:/home/arm/logs"
+      - "/mnt/<pool>/apps/ovid-arm/media:/home/arm/media"
+      - "/mnt/<pool>/apps/ovid-arm/music:/home/arm/music"
+      - "/mnt/<pool>/apps/ovid-arm/ovid-state:/home/arm/ovid/state"
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - KILL
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+      - SYS_ADMIN
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/', timeout=5)\" || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s

@@ -1,0 +1,66 @@
+annotations:
+  min_scale_version: 24.10.2.2
+app_version: 0.5.0
+capabilities:
+  - description: OVID ARM requires CHOWN to adjust ownership of ripped media and config files.
+    name: CHOWN
+  - description: OVID ARM requires DAC_OVERRIDE for optical device and init script access.
+    name: DAC_OVERRIDE
+  - description: OVID ARM requires FOWNER to set permissions on ripped files.
+    name: FOWNER
+  - description: OVID ARM requires KILL to manage ripping subprocesses.
+    name: KILL
+  - description: OVID ARM requires NET_BIND_SERVICE for container service initialization.
+    name: NET_BIND_SERVICE
+  - description: OVID ARM requires SETGID to drop privileges to ARM_GID.
+    name: SETGID
+  - description: OVID ARM requires SETUID to drop privileges to ARM_UID.
+    name: SETUID
+  - description: OVID ARM requires SYS_ADMIN for optical disc mounting and MakeMKV operations.
+    name: SYS_ADMIN
+categories:
+  - media
+changelog_url: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases
+date_added: "2026-12-14"
+description: >-
+  OVID ARM combines the Automatic Ripping Machine (ARM) with OVID
+  (Open Video Identification Database) optical disc fingerprinting,
+  lookup, and community metadata submission.
+home: https://oviddb.org
+host_mounts: []
+icon_url: https://oviddb.org/favicon.svg
+keywords:
+  - media
+  - video
+  - ripping
+  - ovid
+  - arm
+  - bluray
+  - dvd
+lib_version: 2.1.0
+maintainers:
+  - email: support@oviddb.org
+    name: OVID Contributors
+    url: https://oviddb.org
+name: ovid-arm
+risks:
+  - description: >-
+      Optical drive passthrough (/dev/sr* and /dev/sg*) grants the container
+      direct hardware access to connected optical drives; enabling privileged
+      mode further elevates container host access.
+    name: DEVICE_PASSTHROUGH
+run_as_context:
+  - description: >-
+      OVID ARM starts as root for s6/my_init and optical device setup, then
+      drops privileges to ARM_UID/ARM_GID (default 568:568) for ripping and
+      file ownership.
+    gid: 0
+    group_name: root
+    uid: 0
+    user_name: root
+sources:
+  - https://github.com/The-Artificer-of-Ciphers-LLC/OVID
+  - https://github.com/automatic-ripping-machine/automatic-ripping-machine
+title: OVID ARM (Automatic Ripping Machine)
+train: community
+version: 1.0.0
