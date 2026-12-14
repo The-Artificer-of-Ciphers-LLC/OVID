@@ -19,6 +19,50 @@ Technical reference for the `ovid-arm` package, CLI subcommands, environment var
 
 ---
 
+## Pre-Baked Docker Image (`ovid-arm`)
+
+Published from `arm/Dockerfile` on release tags (`v*`) by `.github/workflows/release.yml` (`docker-arm` job).
+
+| Property | Value |
+|---|---|
+| Image repository | `ghcr.io/the-artificer-of-ciphers-llc/ovid-arm` |
+| Tags | `:<version>` (e.g. `0.5.0`), `:latest` |
+| Architectures | `linux/amd64`, `linux/arm64` |
+| Base image | `automaticrippingmachine/automatic-ripping-machine:latest` (`ARM_BASE_IMAGE` build arg) |
+| Exposed web UI port | `8080` |
+| Pre-installed packages | `ovid-client`, `ovid-arm` (installed into `/opt/arm/arm/ripper`) |
+
+### Container Mount Points
+
+| Container path | Purpose |
+|---|---|
+| `/etc/arm/config` | ARM configuration directory (`arm.yaml`, `apprise.yaml`). |
+| `/home/arm/logs` | ARM rip and job logs. |
+| `/home/arm/media` | Ripped output media directory. |
+| `/home/arm/music` | Ripped audio CD output directory. |
+| `/home/arm/ovid/state` | Persistent `pending.json` and `ovid_manifest_*.json` storage (`OVID_STATE_DIR`). |
+
+### Default Image Environment Variables
+
+| Variable | Default |
+|---|---|
+| `OVID_ENABLED` | `true` |
+| `OVID_API_URL` | `https://api.oviddb.org` |
+| `OVID_SUBMIT_MODE` | `register` |
+| `OVID_STATE_DIR` | `/home/arm/ovid/state` |
+
+---
+
+## Deployment Artifacts
+
+| Path | Target platform | Description |
+|---|---|---|
+| `deploy/docker-arm/` | Linux (Docker Compose v2) | Turnkey `docker-compose.yml` and `.env.example` using `ghcr.io/the-artificer-of-ciphers-llc/ovid-arm:latest` (with commented local `arm/Dockerfile` build). |
+| `deploy/truenas/custom-app.docker-compose.yaml` | TrueNAS SCALE `24.10+` | Ready-to-paste Custom App YAML configured for `568:568` (`apps`), ZFS dataset paths, and `/dev/sr*` + `/dev/sg*` pass-through. |
+| `deploy/truenas/ix-dev/community/ovid-arm/` | TrueNAS SCALE `24.10+` | Hosted Community App catalog package (`item.yaml`, `app.yaml`, `ix_values.yaml`, `questions.yaml`, `templates/docker-compose.yaml`) conforming to the `truenas/apps` schema. |
+
+---
+
 ## CLI Subcommands
 
 ### `ovid-arm doctor`
@@ -331,6 +375,18 @@ Stored as a JSON array in `$OVID_STATE_DIR/pending.json` (deduplicated by `finge
 | HTTP `404` (disc not in OVID) | Delegates to `identify_original.py`, then executes `OVID_SUBMIT_MODE`. |
 | Confidence not `high` or `medium` | Ignores match and delegates to `identify_original.py`. |
 | `high` or `medium` match | Populates ARM `job`, sets `job.hasnicetitle = True`, writes manifest, skips OMDB/TMDB. |
+
+---
+
+## Pre-Unmount Disc Snapshot Behavior (`arm/identify.py`)
+
+`arm/identify_original.py` runs `umount` on `job.devpath` before returning from `original.identify(job)`. To preserve disc structure after unmount on an OVID lookup miss:
+
+1. After `_try_ovid(job, disc_path)` misses and before delegating to `original.identify(job)`, `arm/identify.py` calls `capture_disc_snapshot(disc_path)` in `arm/identify_ovid.py` (best-effort, non-raising).
+2. `capture_disc_snapshot(disc_path)` opens the mounted disc via `ovid.cli._open_disc(disc_path)` and captures `structure`, `identity_set`, and `fingerprint_json`.
+3. After `original.identify(job)` returns:
+   - In `OVID_SUBMIT_MODE=auto`, `submit_full_to_ovid(..., disc_snapshot=disc_snapshot)` builds the `POST /v1/disc` payload from the pre-captured `structure` and `identity_set` without re-opening `disc_path`.
+   - When queuing an unknown disc to `$OVID_STATE_DIR/pending.json` (`OVID_SUBMIT_MODE=register`, `off`, or `auto` fallback), `record_pending_disc(..., fingerprint_json=...)` writes the pre-captured `fingerprint_json` directly.
 
 ---
 

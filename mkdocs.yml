@@ -39,6 +39,8 @@ nav:
     - Map TV Series Episodes: tv-series.md
     - Use the Web UI: web-guide.md
     - Integrate with ARM: arm-integration.md
+    - Run OVID + ARM with Docker Compose: arm-docker.md
+    - Deploy OVID + ARM on TrueNAS SCALE: arm-truenas-scale.md
     - Self-Host a Mirror: self-hosting.md
     - Run a Federated Node: federation.md
     - Configure OAuth & Auth: auth-setup.md
