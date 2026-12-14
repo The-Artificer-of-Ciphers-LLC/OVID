@@ -404,6 +404,241 @@ class TestPendingQueue:
         assert pending_queue.load_pending_discs(state_dir=state_dir) == []
 
 
+class TestPreUnmountSnapshotTiming:
+    """Regression tests for pre-unmount disc snapshot capture before original.identify()."""
+
+    def _setup_disc_mocks(self, monkeypatch, disc_dir: Path):
+        import ovid.cli as ovid_cli
+        import ovid.disc_structure as ovid_ds
+        import ovid.submission as ovid_sub
+
+        fake_disc = types.SimpleNamespace(
+            fingerprint="dvd1-preunmount",
+            format="DVD",
+            _identity_set=None,
+        )
+        fake_structure = types.SimpleNamespace(
+            fingerprint="dvd1-preunmount",
+            format="DVD",
+        )
+        fake_fp_json = {
+            "fingerprint": "dvd1-preunmount",
+            "format": "DVD",
+            "titles": [{"title_index": 0, "duration_secs": 5400}],
+        }
+
+        def _open_only_if_mounted(path: str):
+            if not Path(path).exists():
+                raise FileNotFoundError(f"Disc unmounted: {path}")
+            return fake_disc
+
+        monkeypatch.setattr(ovid_cli, "_open_disc", _open_only_if_mounted)
+        monkeypatch.setattr(ovid_cli, "_disc_identity_set", lambda d: None)
+        monkeypatch.setattr(ovid_ds, "normalize_disc_structure", lambda d: fake_structure)
+        monkeypatch.setattr(
+            ovid_ds, "to_fingerprint_json", lambda s, identity_set=None: fake_fp_json
+        )
+        monkeypatch.setattr(
+            ovid_sub,
+            "build_submit_payload",
+            lambda structure, metadata, identity_set=None: {
+                "fingerprint": structure.fingerprint,
+                "format": structure.format,
+                "release": {"title": metadata.title, "year": metadata.year},
+                "titles": [{"title_index": 0, "duration_secs": 5400}],
+            },
+        )
+        return fake_fp_json
+
+    def test_capture_disc_snapshot_handles_errors_gracefully(self, monkeypatch, tmp_path):
+        assert identify_ovid.capture_disc_snapshot("") is None
+
+        import ovid.cli as ovid_cli
+
+        monkeypatch.setattr(
+            ovid_cli,
+            "_open_disc",
+            lambda p: (_ for _ in ()).throw(FileNotFoundError("gone")),
+        )
+        assert identify_ovid.capture_disc_snapshot(str(tmp_path / "missing")) is None
+
+    def test_auto_mode_submits_full_structure_after_unmount(self, monkeypatch, tmp_path):
+        import shutil
+
+        disc_dir = tmp_path / "mnt_sr0"
+        disc_dir.mkdir()
+        self._setup_disc_mocks(monkeypatch, disc_dir)
+
+        monkeypatch.delenv("OVID_ENABLED", raising=False)
+        monkeypatch.setenv("OVID_SUBMIT_MODE", "auto")
+        monkeypatch.setenv("OVID_API_TOKEN", "secret-jwt")
+        monkeypatch.setenv("OVID_STATE_DIR", str(tmp_path / "state"))
+
+        monkeypatch.setattr(identify, "_ensure_mounted", lambda job: True)
+        monkeypatch.setattr(identify, "lookup_ovid", lambda p, api_url="": None)
+        monkeypatch.setattr(
+            identify,
+            "fingerprint_disc_with_identity",
+            lambda p: ("dvd1-preunmount", []),
+        )
+        monkeypatch.setattr(
+            identify, "capture_disc_snapshot", identify_ovid.capture_disc_snapshot
+        )
+        monkeypatch.setattr(
+            identify, "submit_full_to_ovid", identify_ovid.submit_full_to_ovid
+        )
+
+        def _fake_orig_identify(job):
+            # Simulate original.identify() unmounting the drive before returning
+            shutil.rmtree(disc_dir)
+            job.hasnicetitle = True
+            job.title = "Blade Runner"
+            job.year = "1982"
+            job.imdb_id = "tt0083658"
+            job.video_type = "movie"
+            return job
+
+        monkeypatch.setattr(
+            identify,
+            "_load_original",
+            lambda: types.SimpleNamespace(identify=_fake_orig_identify),
+        )
+
+        posted = []
+
+        def _fake_post(url, json=None, headers=None, timeout=None):
+            posted.append((url, json))
+            return types.SimpleNamespace(status_code=201, text="")
+
+        monkeypatch.setattr(requests_module, "post", _fake_post)
+
+        job = _fake_job(mountpoint=str(disc_dir), disctype="dvd")
+        identify.identify(job)
+
+        assert not disc_dir.exists()
+        assert len(posted) == 1
+        assert posted[0][0].endswith("/v1/disc")
+        assert posted[0][1]["fingerprint"] == "dvd1-preunmount"
+        assert posted[0][1]["release"]["title"] == "Blade Runner"
+        assert posted[0][1]["titles"] == [{"title_index": 0, "duration_secs": 5400}]
+        # Full submit succeeded, so pending.json should not be written
+        assert pending_queue.load_pending_discs(state_dir=str(tmp_path / "state")) == []
+
+    def test_register_and_off_modes_write_populated_fingerprint_json_after_unmount(
+        self, monkeypatch, tmp_path
+    ):
+        import shutil
+
+        for mode in ("register", "off"):
+            disc_dir = tmp_path / f"mnt_{mode}"
+            disc_dir.mkdir()
+            state_dir = tmp_path / f"state_{mode}"
+            expected_fp_json = self._setup_disc_mocks(monkeypatch, disc_dir)
+
+            monkeypatch.delenv("OVID_ENABLED", raising=False)
+            monkeypatch.setenv("OVID_SUBMIT_MODE", mode)
+            monkeypatch.setenv("OVID_STATE_DIR", str(state_dir))
+
+            monkeypatch.setattr(identify, "_ensure_mounted", lambda job: True)
+            monkeypatch.setattr(identify, "lookup_ovid", lambda p, api_url="": None)
+            monkeypatch.setattr(
+                identify,
+                "fingerprint_disc_with_identity",
+                lambda p: ("dvd1-preunmount", ["dvdread1-alt"]),
+            )
+            monkeypatch.setattr(
+                identify, "capture_disc_snapshot", identify_ovid.capture_disc_snapshot
+            )
+            monkeypatch.setattr(identify, "submit_to_ovid", lambda **kw: True)
+
+            def _fake_orig_identify(job, _d=disc_dir):
+                shutil.rmtree(_d)
+                job.title = "Unknown Film"
+                job.year = "1999"
+                return job
+
+            monkeypatch.setattr(
+                identify,
+                "_load_original",
+                lambda _fn=_fake_orig_identify: types.SimpleNamespace(identify=_fn),
+            )
+
+            job = _fake_job(mountpoint=str(disc_dir), disctype="dvd")
+            identify.identify(job)
+
+            assert not disc_dir.exists()
+            pending = pending_queue.load_pending_discs(state_dir=str(state_dir))
+            assert len(pending) == 1
+            assert pending[0]["fingerprint"] == "dvd1-preunmount"
+            assert pending[0]["fingerprint_json"] == expected_fp_json
+
+    def test_auto_mode_fallback_queues_pending_with_snapshot_when_full_submit_fails(
+        self, monkeypatch, tmp_path
+    ):
+        import shutil
+
+        disc_dir = tmp_path / "mnt_fallback"
+        disc_dir.mkdir()
+        state_dir = tmp_path / "state_fallback"
+        expected_fp_json = self._setup_disc_mocks(monkeypatch, disc_dir)
+
+        monkeypatch.delenv("OVID_ENABLED", raising=False)
+        monkeypatch.setenv("OVID_SUBMIT_MODE", "auto")
+        monkeypatch.setenv("OVID_API_TOKEN", "secret-jwt")
+        monkeypatch.setenv("OVID_STATE_DIR", str(state_dir))
+
+        monkeypatch.setattr(identify, "_ensure_mounted", lambda job: True)
+        monkeypatch.setattr(identify, "lookup_ovid", lambda p, api_url="": None)
+        monkeypatch.setattr(
+            identify,
+            "fingerprint_disc_with_identity",
+            lambda p: ("dvd1-preunmount", []),
+        )
+        monkeypatch.setattr(
+            identify, "capture_disc_snapshot", identify_ovid.capture_disc_snapshot
+        )
+        monkeypatch.setattr(
+            identify, "submit_full_to_ovid", identify_ovid.submit_full_to_ovid
+        )
+
+        reg_calls = []
+        monkeypatch.setattr(
+            identify, "submit_to_ovid", lambda **kw: reg_calls.append(kw) or True
+        )
+
+        def _fake_orig_identify(job):
+            shutil.rmtree(disc_dir)
+            job.hasnicetitle = True
+            job.title = "Inception"
+            job.year = "2010"
+            job.imdb_id = "tt1375666"
+            job.video_type = "movie"
+            return job
+
+        monkeypatch.setattr(
+            identify,
+            "_load_original",
+            lambda: types.SimpleNamespace(identify=_fake_orig_identify),
+        )
+
+        # Simulate POST /v1/disc failing with 500
+        monkeypatch.setattr(
+            requests_module,
+            "post",
+            lambda url, **kw: types.SimpleNamespace(status_code=500, text="server err"),
+        )
+
+        job = _fake_job(mountpoint=str(disc_dir), disctype="dvd")
+        identify.identify(job)
+
+        assert len(reg_calls) == 1
+        assert reg_calls[0]["fingerprint"] == "dvd1-preunmount"
+        pending = pending_queue.load_pending_discs(state_dir=str(state_dir))
+        assert len(pending) == 1
+        assert pending[0]["fingerprint"] == "dvd1-preunmount"
+        assert pending[0]["fingerprint_json"] == expected_fp_json
+
+
 # ---------------------------------------------------------------------------
 # 4. arm.post_rip
 # ---------------------------------------------------------------------------

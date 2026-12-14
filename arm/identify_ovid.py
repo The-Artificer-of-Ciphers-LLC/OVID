@@ -452,6 +452,31 @@ def _coerce_optional_int(value: Any) -> int | None:
         return None
 
 
+def capture_disc_snapshot(disc_path: str) -> dict[str, Any] | None:
+    """Capture normalized structure, identity set, and fingerprint JSON before unmount.
+
+    Never raises — returns ``None`` if *disc_path* is empty or disc parsing fails.
+    """
+    if not disc_path:
+        return None
+    try:
+        from ovid.cli import _disc_identity_set, _open_disc
+        from ovid.disc_structure import normalize_disc_structure, to_fingerprint_json
+
+        disc = _open_disc(disc_path)
+        structure = normalize_disc_structure(disc)
+        identity_set = _disc_identity_set(disc)
+        fingerprint_json = to_fingerprint_json(structure, identity_set)
+        return {
+            "structure": structure,
+            "identity_set": identity_set,
+            "fingerprint_json": fingerprint_json,
+        }
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("OVID disc snapshot capture failed for %s: %s", disc_path, exc)
+        return None
+
+
 def submit_full_to_ovid(
     disc_path: str,
     *,
@@ -464,6 +489,7 @@ def submit_full_to_ovid(
     disc_number: int = 1,
     total_discs: int = 1,
     api_url: str = "http://ovid-prod-api:8000",
+    disc_snapshot: dict[str, Any] | None = None,
 ) -> bool:
     """Fingerprint, normalize, and submit full disc metadata to ``POST /v1/disc``.
 
@@ -475,13 +501,18 @@ def submit_full_to_ovid(
         return False
 
     try:
-        from ovid.cli import _disc_identity_set, _open_disc
-        from ovid.disc_structure import normalize_disc_structure
         from ovid.submission import ContributorMetadata, build_submit_payload
 
-        disc = _open_disc(disc_path)
-        structure = normalize_disc_structure(disc)
-        identity_set = _disc_identity_set(disc)
+        if disc_snapshot is not None and disc_snapshot.get("structure") is not None:
+            structure = disc_snapshot["structure"]
+            identity_set = disc_snapshot.get("identity_set")
+        else:
+            from ovid.cli import _disc_identity_set, _open_disc
+            from ovid.disc_structure import normalize_disc_structure
+
+            disc = _open_disc(disc_path)
+            structure = normalize_disc_structure(disc)
+            identity_set = _disc_identity_set(disc)
         metadata = ContributorMetadata(
             title=title,
             year=_coerce_optional_int(year),
