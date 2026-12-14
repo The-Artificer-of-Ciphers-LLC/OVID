@@ -181,5 +181,7 @@ Pass `--json` for machine-readable output or `--api-url` / `--arm-dir` / `--stat
 ## Related documentation
 
 - [Tutorial: Identify your first disc in ARM with OVID](arm-quickstart.md) — step-by-step walkthrough for first-time setup
+- [How to run OVID + ARM on Linux with Docker Compose](arm-docker.md) — turnkey deployment using the pre-baked `ovid-arm` image
+- [How to deploy OVID + ARM on TrueNAS SCALE](arm-truenas-scale.md) — Custom App YAML and Community App catalog deployment
 - [`ovid-arm` CLI & Configuration Reference](ovid-arm-reference.md) — complete flags, environment variables, JSON schemas, and fallback matrix
 - [Upstream ARM Metadata Provider Proposal](arm-upstream-proposal.md) — planned native `METADATA_PROVIDER=ovid` integration in upstream ARM
