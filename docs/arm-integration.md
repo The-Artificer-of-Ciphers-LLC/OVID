@@ -1,107 +1,29 @@
 # How to integrate OVID with ARM
 
-Integrate [OVID](https://oviddb.org) into [ARM (Automatic Ripping Machine)](https://github.com/automatic-ripping-machine/automatic-ripping-machine) using the Docker shim (`arm/identify.py` + `arm/identify_ovid.py` + `docker-compose.arm.yml`). OVID provides a deterministic disc-pressing lookup (title, edition, track layout, region) with a hard 5-second non-blocking fallback to ARM's existing TMDB/OMDb pipeline.
+This guide shows you how to deploy [OVID](https://oviddb.org) into [ARM (Automatic Ripping Machine)](https://github.com/automatic-ripping-machine/automatic-ripping-machine), connect to a canonical or local OVID server, manage unknown discs, rename ripped tracks for media servers, and maintain your ARM container.
+
+## Prerequisites
+
+- Python `3.11+` with `ovid-client>=0.5.0` and `ovid-arm==0.5.0` installed (see the [`ovid-arm` reference](ovid-arm-reference.md#package-installation)).
+- For Docker ARM: Docker, Docker Compose `v2.0+`, and a running OVID API stack (or access to `https://api.oviddb.org`).
+- For bare-metal ARM: write access to ARM's ripper directory (default `/opt/arm/arm/ripper`).
+- An OVID API token (`OVID_API_TOKEN` or `/home/arm/ovid/.ovid_token`) if you want ARM to register or submit unknown discs.
 
 ---
 
-## How the Shim Works
+## How to install OVID into Docker ARM
 
-1. **Fingerprint the disc:** `arm/identify_ovid.py` uses `Disc.from_path()` for DVDs (`dvdread1-*` primary when `libdvdread` is available, `dvd1-*` alias/fallback) and `BDDisc.from_path()` for Blu-ray / 4K UHD (`bd2-*`/`uhd2-*` primary with `bd1-aacs-*`/`uhd1-aacs-*` AACS alias).
-2. **Look up (`GET /v1/disc/{fingerprint}`):** Queries the OVID API with a hard **5-second timeout** in `arm/identify_ovid.py` (never raises on network/API errors).
-3. **Auto-register misses (`POST /v1/disc/register`):** When `OVID_API_TOKEN` is set and a disc is not yet in OVID, registers the fingerprint as `pending_identification`.
-4. **Fallback:** On miss, low confidence, or timeout, `arm/identify.py` delegates cleanly to ARM's original `identify_original.py`.
+If you run ARM in Docker using [`docker-compose.arm.yml`](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/blob/main/docker-compose.arm.yml):
 
-### TV Series Episode Extraction
-
-When OVID returns mapped titles (`season_number` and `episode_number` present), `arm/identify_ovid.py` includes an `"episodes"` list on the extracted result, sorted by `title_index` (or `"episodes": []` when no titles have episode mappings):
-
-- `title_index` (`int`)
-- `episode_code` (`"S01E01"` for single episodes, `"S01E01-E02"` for combined multi-part episodes)
-- `season_number` (`int`)
-- `episode_number` (`int`)
-- `episode_end_number` (`int | null`)
-- `episode_name` (`str | null`)
-- `tmdb_episode_id` (`int | null`)
-- `duration_secs` (`int | null`)
-
-Composite titles (`title_type` of `"play_all"` or `"combined_episode"`) are automatically omitted from `"episodes"` when every episode in their range is already covered by standalone individual episode titles on the disc, preventing duplicate rips while preserving standalone 2-part episodes.
-
-See [README](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/blob/main/README.md) for why OVID complements TMDB/OMDb, and [How to submit discs to OVID](submitting-discs.md) for contributing full metadata.
-
-### `ovid-arm` CLI & Package
-
-OVID ships an installable integration package under `arm/` (`ovid-arm`, installed in Python as `ovid_arm` so it never shadows ARM's `/opt/arm/arm/` package):
-
-```bash
-pip install ./arm
-```
-
-Or download the pre-built `ovid_arm-0.5.0-py3-none-any.whl` wheel directly from [GitHub Releases](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases).
-
-Available commands:
-
-| Command | Purpose |
-|---|---|
-| `ovid-arm install [--mode docker\|bare-metal] [--target DIR] [--force]` | Stage Docker overlay files (`--mode docker`, default `/home/arm/ovid`) or install directly into an existing ARM ripper directory (`--mode bare-metal`, default `/opt/arm/arm/ripper`). |
-| `ovid-arm uninstall [--target DIR]` | Restore `identify_original.py` to `identify.py` and remove OVID shim files on bare-metal installs. |
-| `ovid-arm doctor [--api-url URL] [--token TOKEN] [--arm-dir DIR] [--state-dir DIR] [--json]` | Verify `ovid-client`, `libdvdread` (`dvd1-*` fallback check), API `/health`, token `/v1/auth/me`, ARM `identify_original.py` contract, and writable state directory. |
-| `ovid-arm lookup <disc_path> [--api-url URL] [--json]` | Fingerprint a disc and query OVID directly. |
-| `ovid-arm rename <rip_dir> --manifest <path> [--dry-run] [--json]` | Organize MakeMKV/ARM output tracks into Plex/Jellyfin/Emby episode and extras folders using an OVID manifest. |
-| `ovid-arm pending list [--state-dir DIR] [--json]` | List locally queued unknown discs stored in `$OVID_STATE_DIR/pending.json`. |
-| `ovid-arm pending submit [--fingerprint FP] [--api-url URL] [--token TOKEN] [--state-dir DIR] [--auto]` | Submit queued unknown discs (interactively or with `--auto` using ARM's guess) and remove succeeded entries. |
-| `ovid-arm pending clear [--fingerprint FP \| --all] [--state-dir DIR]` | Remove one or all entries from the local pending queue. |
-
-### Post-Rip Plex/Jellyfin/Emby Renaming
-
-When OVID matches a disc, `arm/identify_ovid.py` saves a per-disc manifest and `arm/post_rip.py` (or `ovid-arm rename`) maps MakeMKV track indices (`*_t00.mkv`, etc.) to standard media-server paths:
-
-- **Episodes:** `Season XX/Show Name - SXXEXX - Episode Title.mkv` (including `SXXEXX-EXX` for combined multi-part episodes).
-- **Non-TMDB Extras:** Mapped into `Behind The Scenes/`, `Deleted Scenes/`, `Featurettes/`, `Interviews/`, and `Trailers/`.
-
----
-
-## Deploying the OVID shim into ARM
-
-ARM currently has no plugin system, so OVID hooks in by bind-mounting a shim over ARM's own
-`identify.py` (Docker) or installing into `/opt/arm/arm/ripper/` (bare-metal). The Docker container
-is managed by `docker-compose.arm.yml` as a standalone Compose project named `ovid-arm`.
-
-> **Upstream Proposal:** See [Upstream ARM Metadata Provider Proposal](arm-upstream-proposal.md) for the planned native `METADATA_PROVIDER=ovid` integration in upstream ARM.
-
-### How the shim is wired
-
-| Host file (staged in `$ARM_OVID_DIR`) | Mounted at | Role |
-|---|---|---|
-| `identify.py` | `/opt/arm/arm/ripper/identify.py` | The shim. Exports `identify(job)` — what ARM's `main.py` calls. Tries OVID first, delegates on miss. |
-| `identify_original.py` | `/opt/arm/arm/ripper/identify_original.py` | Verbatim copy of ARM's own `identify.py`, extracted from the image. The shim delegates to this. |
-| `identify_ovid.py` | `/opt/arm/arm/ripper/identify_ovid.py` | OVID lookup/fingerprint/submit helpers. |
-| `pending_queue.py` | `/opt/arm/arm/ripper/pending_queue.py` | Local JSON queue for unknown discs (`$OVID_STATE_DIR/pending.json`). |
-| `post_rip.py` | `/opt/arm/arm/ripper/post_rip.py` | Post-rip Plex/Jellyfin/Emby episode & extras renamer. |
-| `entrypoint_wrapper.sh` | `/entrypoint_wrapper.sh` | Runs before ARM's init: installs `ovid-client` (and `ovid-arm` if staged), ensures state dir exists, then `exec`s `/sbin/my_init`. |
-| `ovid_client-<version>-py3-none-any.whl` | same path under `/home/arm/ovid/` | Installed by the wrapper. |
-| `state/` | `/home/arm/ovid/state` | Persistent local queue and manifest directory. |
-
-### One-Command Docker Staging (`arm/install.sh`)
-
-You can stage all required files and extract `identify_original.py` from the ARM image in one step:
-
-```bash
-./arm/install.sh                 # stages into ${ARM_OVID_DIR:-/home/arm/ovid}
-./arm/install.sh --refresh-original  # re-extracts identify_original.py after pulling a new ARM image
-```
-
-Or use `ovid-arm install --mode docker` (or `--mode bare-metal` for non-Docker ARM installs).
-
-### Operator setup
-
-1. Stage the integration files on the ARM host (default `ARM_OVID_DIR=/home/arm/ovid`):
+1. Stage the OVID overlay files and `state/` directory into `${ARM_OVID_DIR:-/home/arm/ovid}`:
 
     ```bash
-    scp arm/identify_ovid.py arm/identify.py arm/entrypoint_wrapper.sh \
-        armhost:/home/arm/ovid/
+    ovid-arm install --mode docker
     ```
 
-2. Extract ARM's own `identify.py` from the image and stage it as `identify_original.py`:
+    Alternatively, if you have cloned the OVID repository, run `./arm/install.sh` to stage the files and extract `identify_original.py` in one step.
+
+2. If you used `ovid-arm install --mode docker`, extract ARM's original `identify.py` from the container image as `identify_original.py`:
 
     ```bash
     cid=$(docker create automaticrippingmachine/automatic-ripping-machine:latest)
@@ -109,152 +31,155 @@ Or use `ovid-arm install --mode docker` (or `--mode bare-metal` for non-Docker A
     docker rm -f "$cid"
     ```
 
-    Keep `arm/identify_original.py` in this repo in sync with whatever the deployed image
-    contains — see [Refreshing the ARM image](#refreshing-the-arm-image).
-
-3. Build and stage the client wheel:
+3. Copy the `ovid-client` wheel into `/home/arm/ovid/` (matching `OVID_CLIENT_WHEEL`, default `ovid_client-0.5.0-py3-none-any.whl`):
 
     ```bash
-    (cd ovid-client && python -m build --wheel)
-    scp ovid-client/dist/ovid_client-*-py3-none-any.whl armhost:/home/arm/ovid/
+    pip download --no-deps --dest /home/arm/ovid ovid-client==0.5.0
     ```
 
-4. Ensure the wrapper is executable — **Compose cannot `chmod` a bind mount**, so the host
-   file's mode is what the container gets:
+    Optionally place the `ovid_arm-0.5.0-py3-none-any.whl` wheel in `/home/arm/ovid/` as well; `entrypoint_wrapper.sh` installs it automatically on container startup.
+
+4. Start the ARM container:
 
     ```bash
-    chmod 755 /home/arm/ovid/entrypoint_wrapper.sh
+    docker compose -f docker-compose.arm.yml up -d
     ```
 
-5. Bring the OVID API stack up first. ARM joins its network as an *external* network, so
-   Compose will not create it.
+    Bring up your OVID API stack before starting ARM when joining a local Compose network (`OVID_NETWORK`). See [`docker-compose.arm.yml`](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/blob/main/docker-compose.arm.yml) and the [bind-mount reference](ovid-arm-reference.md#staged-files-container-bind-mounts) for all mount targets.
 
-### Running ARM
+---
+
+## How to install OVID into bare-metal ARM
+
+If you run ARM directly on a host without Docker:
+
+1. Install the OVID shim into ARM's ripper directory (default `/opt/arm/arm/ripper`):
+
+    ```bash
+    ovid-arm install --mode bare-metal --target /opt/arm/arm/ripper
+    ```
+
+    This backs up ARM's original `identify.py` to `identify_original.py` and copies `identify.py`, `identify_ovid.py`, `pending_queue.py`, and `post_rip.py` into the target directory. Pass `--force` to overwrite an existing `identify_original.py` backup.
+
+2. To remove the OVID shim and restore ARM's original `identify.py`:
+
+    ```bash
+    ovid-arm uninstall --target /opt/arm/arm/ripper
+    ```
+
+---
+
+## How to connect ARM to `api.oviddb.org` or a local mirror
+
+Set `OVID_API_URL` (and `OVID_NETWORK` for Docker) in `.env` beside `docker-compose.arm.yml` or in your bare-metal environment:
+
+- **If you use the public canonical server:**
+
+    ```bash
+    OVID_API_URL=https://api.oviddb.org
+    ```
+
+- **If you run a local OVID mirror:**
+
+    1. Deploy a local mirror following [How to self-host an OVID mirror](self-hosting.md).
+    2. Point `OVID_API_URL` at your mirror (for Docker Compose on the same host, `http://ovid-prod-api:8000` over `OVID_NETWORK=ovid-prod_default`).
+    3. Restart the ARM container (`docker compose -f docker-compose.arm.yml up -d`).
+
+---
+
+## How to handle unknown discs and submit them later
+
+Configure `OVID_SUBMIT_MODE` and authentication to control what ARM does when a disc is not found in OVID:
+
+1. Provide a bearer token via `OVID_API_TOKEN` or `/home/arm/ovid/.ovid_token` (required for `register` and `auto` modes, and for `ovid-arm pending submit`).
+2. Choose your `OVID_SUBMIT_MODE`:
+    - `register` *(default)* — calls `POST /v1/disc/register` on miss to record the fingerprint as `pending_identification`, and queues the disc locally in `$OVID_STATE_DIR/pending.json` (when `OVID_STATE_DIR` is set).
+    - `auto` — attempts a full `POST /v1/disc` submission using ARM's OMDB/TMDB metadata (`title`, `year`, `imdb_id`), falling back to `POST /v1/disc/register` if metadata is incomplete.
+    - `off` — skips API submission on miss and only queues the disc locally in `$OVID_STATE_DIR/pending.json` (when `OVID_STATE_DIR` is set).
+
+3. Review and submit locally queued unknown discs later:
+
+    ```bash
+    ovid-arm pending list
+    ovid-arm pending submit          # prompts for title, year, content type, IMDb ID
+    ovid-arm pending submit --auto   # submits non-interactively using ARM's metadata
+    ```
+
+4. Remove entries from the local queue without submitting:
+
+    ```bash
+    ovid-arm pending clear --fingerprint <fingerprint>
+    ovid-arm pending clear --all
+    ```
+
+---
+
+## How to rename ripped episodes and extras for Plex, Jellyfin, or Emby
+
+When OVID matches a disc during a rip, it writes `ovid_manifest_<job_id>.json` into `$OVID_STATE_DIR` (default `/home/arm/ovid/state`). Use `ovid-arm rename` to organize the ripped tracks:
+
+1. Preview the planned renames without modifying files:
+
+    ```bash
+    ovid-arm rename /path/to/rip_dir --manifest /home/arm/ovid/state/ovid_manifest_<id>.json --dry-run
+    ```
+
+2. Apply the renames:
+
+    ```bash
+    ovid-arm rename /path/to/rip_dir --manifest /home/arm/ovid/state/ovid_manifest_<id>.json
+    ```
+
+See the [`ovid-arm` reference](ovid-arm-reference.md#post-rip-folder-mapping) for the exact `title_type` folder mapping and episode naming rules.
+
+---
+
+## How to refresh the ARM Docker image safely
+
+Because `identify_original.py` is bind-mounted over the container's `/opt/arm/arm/ripper/identify_original.py`, you must re-extract it whenever you pull a new ARM image:
+
+1. Confirm no rip is in progress:
+
+    ```bash
+    docker exec arm-rippers ps aux | grep -iE 'makemkv|handbrake|abcde'
+    ```
+
+2. Pull the latest ARM image:
+
+    ```bash
+    docker compose -f docker-compose.arm.yml pull
+    ```
+
+3. Re-extract `identify_original.py` from the new image:
+
+    ```bash
+    ./arm/install.sh --refresh-original
+    ```
+
+    Or run `docker create` + `docker cp` against `automaticrippingmachine/automatic-ripping-machine:latest` manually.
+
+4. Recreate the container:
+
+    ```bash
+    docker compose -f docker-compose.arm.yml up -d
+    ```
+
+---
+
+## How to diagnose integration issues
+
+Run `ovid-arm doctor` to check `ovid-client`, `libdvdread`, API `/health`, token validity (`/v1/auth/me`), the `identify_original.py` hook contract, and state directory permissions:
 
 ```bash
-docker compose -f docker-compose.arm.yml up -d      # start
-docker compose -f docker-compose.arm.yml logs -f    # follow
-docker compose -f docker-compose.arm.yml down       # stop and remove
+ovid-arm doctor
 ```
 
-ARM is deliberately a separate Compose project from `ovid-prod`, so `docker compose down` on
-the API stack cannot kill a rip in progress, and hosts with no optical drive never have to
-parse a service that demands `/dev/sr0` and `--privileged`.
-
-Every OVID overlay mount sets `create_host_path: false`. A missing or misnamed staged file
-therefore aborts `up` with a clear error, instead of Docker silently creating a *directory*
-where a `.py` file belongs and ARM failing much later, mid-rip.
-
-### Configuration
-
-All host-specific values are environment variables with defaults — set them in a `.env`
-beside the Compose file, or export them:
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `OVID_NETWORK` | `ovid-prod_default` | External network of the OVID API stack to join |
-| `OVID_API_URL` | `http://ovid-prod-api:8000` | API base URL, resolved on that network |
-| `OVID_API_TOKEN` | *(empty)* | JWT for authenticated auto-submission |
-| `OVID_SUBMIT_MODE` | `register` | Unknown-disc behavior: `register` (`POST /v1/disc/register`), `auto` (full `POST /v1/disc` with ARM metadata), or `off` (local pending queue only) |
-| `OVID_STATE_DIR` | `/home/arm/ovid/state` | Directory for `pending.json` and OVID rip manifests |
-| `OVID_ENABLED` | `true` | Set `false` to bypass OVID entirely |
-| `ARM_OVID_DIR` | `/home/arm/ovid` | Where the staged integration files live |
-| `ARM_HOME`, `ARM_MUSIC_DIR`, `ARM_LOGS_DIR`, `ARM_MEDIA_DIR`, `ARM_CONFIG_DIR` | under `/home/arm` | ARM's standard data paths |
-| `OVID_CLIENT_WHEEL` | `ovid_client-0.5.0-py3-none-any.whl` | Wheel filename to install |
-| `ARM_OPTICAL_DEVICE` | `/dev/sr0` | Optical drive to pass through |
-| `ARM_CPUSET` | `2-7` | CPU pinning for transcode load |
-| `ARM_UI_PORT` | `8080` | Host port for ARM's web UI |
-| `ARM_UID`, `ARM_GID` | `1001`, `1002` | Ownership of ripped media |
-
-### Refreshing the ARM image
-
-The image is intentionally **unpinned** (`:latest`). Pulling alone changes nothing — the
-container must be recreated, and the vendored snapshot must be refreshed in the same pass:
-
-```bash
-# 1. Confirm no rip is in progress before recreating.
-docker exec arm-rippers ps aux | grep -iE 'makemkv|handbrake|abcde'
-
-# 2. Pull.
-docker compose -f docker-compose.arm.yml pull
-
-# 3. Re-extract identify_original.py from the NEW image (see step 2 above).
-#    Skipping this runs the OLD identify.py against the NEW ARM internals.
-
-# 4. Recreate.
-docker compose -f docker-compose.arm.yml up -d
-```
-
-Step 3 is the one that bites. Because `identify_original.py` is mounted *over* the image's
-copy, a stale snapshot both negates the upgrade for disc identification and risks running old
-code against changed `arm.ripper.utils` / `arm.models` internals. After re-extracting, diff it
-against `arm/identify_original.py` in this repo and commit any drift — and confirm upstream
-still exports `identify(job)`, which is the only contract the shim depends on.
+Pass `--json` for machine-readable output or `--api-url` / `--arm-dir` / `--state-dir` to target non-default paths. See the [`ovid-arm` reference](ovid-arm-reference.md#non-blocking-fallback-matrix) for exit codes and fallback behavior when checks warn or fail.
 
 ---
 
-## Fallback Behavior
+## Related documentation
 
-OVID is designed to be non-blocking — if it's unavailable, ARM continues normally:
-
-| Scenario | Behavior |
-|----------|----------|
-| `libdvdread` unavailable | DVD fingerprinting falls back to OVID-DVD-1. ARM does not need to branch on this condition. |
-| OVID API unreachable | `arm/identify_ovid.py` enforces a 5-second timeout and returns `None`. ARM falls back to TMDB/OMDb. |
-| Disc not in OVID database | API returns `404`. ARM falls back to TMDB/OMDb. |
-| Low confidence match | ARM ignores the result and falls back to TMDB/OMDb. |
-| OVID returns a match | ARM uses OVID metadata. No TMDB/OMDb call needed for disc identification. |
-| Network is completely offline | With a [local mirror](self-hosting.md), lookups still work. Without a mirror, falls back to TMDB/OMDb (which also requires internet). |
-
-**Key design principle:** OVID failure should never block a rip. The lookup is always a best-effort enhancement to ARM's existing identification pipeline.
-
----
-
-## Using a Local Mirror for Offline Ripping
-
-For fully offline disc identification — no internet required during ripping:
-
-1. **Set up an OVID mirror** on your local network. See the [Self-Hosting Guide](self-hosting.md) for step-by-step instructions.
-2. **Point ARM at the mirror** by setting `OVID_API_URL` to your mirror's address.
-3. **Rip without internet** — ARM queries your local mirror for disc metadata. The mirror syncs from the canonical server when internet is available, but lookups are entirely local.
-
-This is the recommended setup for dedicated ripping stations or air-gapped environments.
-
-```
-┌───────────────┐     ┌──────────────┐     ┌───────────────────┐
-│   ARM Server  │────▶│  OVID Mirror │────▶│  PostgreSQL (local)│
-│  (ripping PC) │     │  (port 8000) │     │                   │
-└───────────────┘     └──────┬───────┘     └───────────────────┘
-                             │ (periodic sync when online)
-                             ▼
-                      ┌──────────────┐
-                      │ api.oviddb.org│
-                      │  (canonical) │
-                      └──────────────┘
-```
-
----
-
-## Contributing Disc Data Back
-
-When ARM rips a disc that isn't in the OVID database, you can submit full release metadata using the CLI or Web UI — see [How to submit discs to OVID](submitting-discs.md).
-
----
-
-## API Endpoints Used by ARM
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| `GET` | `/v1/disc/{fingerprint}` | No | Look up disc metadata by fingerprint |
-| `POST` | `/v1/disc/register` | Yes | Auto-register unknown disc as `pending_identification` (when `OVID_API_TOKEN` is set) |
-
-Full API documentation: [API Reference](api-reference.md)
-
----
-
-## Next Steps
-
-- [Self-Hosting Guide](self-hosting.md) — set up a local OVID mirror
-- [CLI Reference](cli-reference.md) — `ovid` command-line tool usage
-- [Fingerprint Spec](fingerprint-spec.md) — how OVID-DVD-1 fingerprints work
-- [Contributing](contributing.md) — submit disc data to the community database
+- [Tutorial: Identify your first disc in ARM with OVID](arm-quickstart.md) — step-by-step walkthrough for first-time setup
+- [`ovid-arm` CLI & Configuration Reference](ovid-arm-reference.md) — complete flags, environment variables, JSON schemas, and fallback matrix
+- [Upstream ARM Metadata Provider Proposal](arm-upstream-proposal.md) — planned native `METADATA_PROVIDER=ovid` integration in upstream ARM
