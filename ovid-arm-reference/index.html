@@ -1,0 +1,3441 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Open Video Disc Database — community-driven disc fingerprints under CC0">
+      
+      
+      
+        <link rel="canonical" href="https://the-artificer-of-ciphers-llc.github.io/OVID/ovid-arm-reference/">
+      
+      
+        <link rel="prev" href="../js-client-reference/">
+      
+      
+        <link rel="next" href="../fingerprint-spec/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>ARM Plugin (ovid-arm) - OVID</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="amber">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#cli-configuration-reference-ovid-arm" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="OVID" class="md-header__button md-logo" aria-label="OVID" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            OVID
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              ARM Plugin (ovid-arm)
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="amber"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="amber"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/The-Artificer-of-Ciphers-LLC/OVID" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    The-Artificer-of-Ciphers-LLC/OVID
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="OVID" class="md-nav__button md-logo" aria-label="OVID" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    OVID
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/The-Artificer-of-Ciphers-LLC/OVID" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    The-Artificer-of-Ciphers-LLC/OVID
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docker-quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run OVID Locally with Docker Compose
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identify Your First Disc in ARM with OVID
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How-to Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How-to Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install ovid-client
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../submitting-discs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Submit Discs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tv-series/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Map TV Series Episodes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use the Web UI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-integration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integrate with ARM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-docker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run OVID + ARM with Docker Compose
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-truenas-scale/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy OVID + ARM on TrueNAS SCALE
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../self-hosting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Self-Host a Mirror
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../federation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run a Federated Node
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../auth-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configure OAuth & Auth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../apple-signin-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Enable Sign in with Apple
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy to Production
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kubernetes-deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy on Kubernetes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started-dev/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Set Up a Dev Environment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contribute to OVID
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release OVID & ovid-client
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI (ovid-client)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../js-client-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JS/TS SDK (@oviddb/client)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ARM Plugin (ovid-arm)
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ARM Plugin (ovid-arm)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#package-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Package &amp; Installation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pre-baked-docker-image-ovid-arm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pre-Baked Docker Image (ovid-arm)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Pre-Baked Docker Image (ovid-arm)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#container-mount-points" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Container Mount Points
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#default-image-environment-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default Image Environment Variables
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#deployment-artifacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deployment Artifacts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cli-subcommands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLI Subcommands
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="CLI Subcommands">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-doctor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm doctor
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm install
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-uninstall" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm uninstall
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-lookup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm lookup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-rename" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm rename
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-pending-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm pending list
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-pending-submit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm pending submit
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-pending-clear" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm pending clear
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#environment-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment Variables
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Environment Variables">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ovid-integration-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OVID Integration Variables
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#arm-docker-compose-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ARM &amp; Docker Compose Variables
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#staged-files-container-bind-mounts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Staged Files &amp; Container Bind Mounts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#lookup-result-sidecar-manifest-json-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lookup Result &amp; Sidecar Manifest JSON Schema
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Lookup Result &amp; Sidecar Manifest JSON Schema">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#top-level-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Top-Level Fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#episodes-item-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        episodes Item Schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#extras-item-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        extras Item Schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#post-rip-folder-mapping" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Post-Rip Folder Mapping
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pending-queue-pendingjson-entry-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pending Queue (pending.json) Entry Schema
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#non-blocking-fallback-matrix" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Non-Blocking Fallback Matrix
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pre-unmount-disc-snapshot-behavior-armidentifypy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pre-Unmount Disc Snapshot Behavior (arm/identify.py)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ovid-rest-api-endpoints-used" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OVID REST API Endpoints Used
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fingerprint-spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Disc Fingerprint Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sync-spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sync Protocol (v1)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dump-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Dump Format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Explanation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Explanation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../moderation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verification & Moderation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../post-quantum-security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Post-Quantum Security Posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../governance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Governance Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Licensing (CC0)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Privacy Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-upstream-proposal/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ARM Upstream Provider Proposal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_7" id="__nav_5_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Decisions
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture Decisions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0001-stage-libdvdread-disc-identity-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0001 libdvdread Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0002-post-quantum-cryptography-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0002 Post-Quantum Cryptography
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0003-community-edit-voting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0003 Community Edit Voting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0004-federated-node-mode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0004 Federated Node Mode
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#package-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Package &amp; Installation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pre-baked-docker-image-ovid-arm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pre-Baked Docker Image (ovid-arm)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Pre-Baked Docker Image (ovid-arm)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#container-mount-points" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Container Mount Points
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#default-image-environment-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Default Image Environment Variables
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#deployment-artifacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Deployment Artifacts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cli-subcommands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLI Subcommands
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="CLI Subcommands">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-doctor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm doctor
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm install
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-uninstall" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm uninstall
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-lookup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm lookup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-rename" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm rename
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-pending-list" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm pending list
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-pending-submit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm pending submit
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovid-arm-pending-clear" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ovid-arm pending clear
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#environment-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment Variables
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Environment Variables">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ovid-integration-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OVID Integration Variables
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#arm-docker-compose-variables" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ARM &amp; Docker Compose Variables
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#staged-files-container-bind-mounts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Staged Files &amp; Container Bind Mounts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#lookup-result-sidecar-manifest-json-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Lookup Result &amp; Sidecar Manifest JSON Schema
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Lookup Result &amp; Sidecar Manifest JSON Schema">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#top-level-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Top-Level Fields
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#episodes-item-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        episodes Item Schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#extras-item-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        extras Item Schema
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#post-rip-folder-mapping" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Post-Rip Folder Mapping
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pending-queue-pendingjson-entry-schema" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pending Queue (pending.json) Entry Schema
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#non-blocking-fallback-matrix" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Non-Blocking Fallback Matrix
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pre-unmount-disc-snapshot-behavior-armidentifypy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pre-Unmount Disc Snapshot Behavior (arm/identify.py)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ovid-rest-api-endpoints-used" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OVID REST API Endpoints Used
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="cli-configuration-reference-ovid-arm">CLI &amp; Configuration Reference (<code>ovid-arm</code>)<a class="headerlink" href="#cli-configuration-reference-ovid-arm" title="Permanent link">&para;</a></h1>
+<p>Technical reference for the <code>ovid-arm</code> package, CLI subcommands, environment variables, container bind mounts, JSON schemas, post-rip folder mappings, and fallback behavior (<code>v0.5.0</code>).</p>
+<hr />
+<h2 id="package-installation">Package &amp; Installation<a class="headerlink" href="#package-installation" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Distribution name</td>
+<td><code>ovid-arm</code></td>
+</tr>
+<tr>
+<td>Version</td>
+<td><code>0.5.0</code></td>
+</tr>
+<tr>
+<td>Python import package</td>
+<td><code>ovid_arm</code> (avoids shadowing ARM's <code>/opt/arm/arm/</code> package)</td>
+</tr>
+<tr>
+<td>Console entrypoint</td>
+<td><code>ovid-arm</code> (<code>ovid_arm.cli:main</code>)</td>
+</tr>
+<tr>
+<td>Python requirement</td>
+<td><code>&gt;=3.11</code></td>
+</tr>
+<tr>
+<td>Dependencies</td>
+<td><code>ovid-client&gt;=0.5.0</code>, <code>click&gt;=8.0</code>, <code>requests&gt;=2.28</code>, <code>rich&gt;=13.0</code></td>
+</tr>
+<tr>
+<td>License</td>
+<td><code>AGPL-3.0-or-later</code></td>
+</tr>
+<tr>
+<td><code>v0.5.0</code> wheel URL</td>
+<td><code>https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/download/v0.5.0/ovid_arm-0.5.0-py3-none-any.whl</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="pre-baked-docker-image-ovid-arm">Pre-Baked Docker Image (<code>ovid-arm</code>)<a class="headerlink" href="#pre-baked-docker-image-ovid-arm" title="Permanent link">&para;</a></h2>
+<p>Published from <code>arm/Dockerfile</code> on release tags (<code>v*</code>) by <code>.github/workflows/release.yml</code> (<code>docker-arm</code> job).</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Image repository</td>
+<td><code>ghcr.io/the-artificer-of-ciphers-llc/ovid-arm</code></td>
+</tr>
+<tr>
+<td>Tags</td>
+<td><code>:&lt;version&gt;</code> (e.g. <code>0.5.0</code>), <code>:latest</code></td>
+</tr>
+<tr>
+<td>Architectures</td>
+<td><code>linux/amd64</code>, <code>linux/arm64</code></td>
+</tr>
+<tr>
+<td>Base image</td>
+<td><code>automaticrippingmachine/automatic-ripping-machine:latest</code> (<code>ARM_BASE_IMAGE</code> build arg)</td>
+</tr>
+<tr>
+<td>Exposed web UI port</td>
+<td><code>8080</code></td>
+</tr>
+<tr>
+<td>Pre-installed packages</td>
+<td><code>ovid-client</code>, <code>ovid-arm</code> (installed into <code>/opt/arm/arm/ripper</code>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="container-mount-points">Container Mount Points<a class="headerlink" href="#container-mount-points" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Container path</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/etc/arm/config</code></td>
+<td>ARM configuration directory (<code>arm.yaml</code>, <code>apprise.yaml</code>).</td>
+</tr>
+<tr>
+<td><code>/home/arm/logs</code></td>
+<td>ARM rip and job logs.</td>
+</tr>
+<tr>
+<td><code>/home/arm/media</code></td>
+<td>Ripped output media directory.</td>
+</tr>
+<tr>
+<td><code>/home/arm/music</code></td>
+<td>Ripped audio CD output directory.</td>
+</tr>
+<tr>
+<td><code>/home/arm/ovid/state</code></td>
+<td>Persistent <code>pending.json</code> and <code>ovid_manifest_*.json</code> storage (<code>OVID_STATE_DIR</code>).</td>
+</tr>
+</tbody>
+</table>
+<h3 id="default-image-environment-variables">Default Image Environment Variables<a class="headerlink" href="#default-image-environment-variables" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OVID_ENABLED</code></td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>OVID_API_URL</code></td>
+<td><code>https://api.oviddb.org</code></td>
+</tr>
+<tr>
+<td><code>OVID_SUBMIT_MODE</code></td>
+<td><code>register</code></td>
+</tr>
+<tr>
+<td><code>OVID_STATE_DIR</code></td>
+<td><code>/home/arm/ovid/state</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="deployment-artifacts">Deployment Artifacts<a class="headerlink" href="#deployment-artifacts" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Target platform</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>deploy/docker-arm/</code></td>
+<td>Linux (Docker Compose v2)</td>
+<td>Turnkey <code>docker-compose.yml</code> and <code>.env.example</code> using <code>ghcr.io/the-artificer-of-ciphers-llc/ovid-arm:latest</code> (with commented local <code>arm/Dockerfile</code> build).</td>
+</tr>
+<tr>
+<td><code>deploy/truenas/custom-app.docker-compose.yaml</code></td>
+<td>TrueNAS SCALE <code>24.10+</code></td>
+<td>Ready-to-paste Custom App YAML configured for <code>568:568</code> (<code>apps</code>), ZFS dataset paths, and <code>/dev/sr*</code> + <code>/dev/sg*</code> pass-through.</td>
+</tr>
+<tr>
+<td><code>deploy/truenas/ix-dev/community/ovid-arm/</code></td>
+<td>TrueNAS SCALE <code>24.10+</code></td>
+<td>Hosted Community App catalog package (<code>item.yaml</code>, <code>app.yaml</code>, <code>ix_values.yaml</code>, <code>questions.yaml</code>, <code>templates/docker-compose.yaml</code>) conforming to the <code>truenas/apps</code> schema.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="cli-subcommands">CLI Subcommands<a class="headerlink" href="#cli-subcommands" title="Permanent link">&para;</a></h2>
+<h3 id="ovid-arm-doctor"><code>ovid-arm doctor</code><a class="headerlink" href="#ovid-arm-doctor" title="Permanent link">&para;</a></h3>
+<p>Run diagnostic checks for OVID ARM integration.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>ovid-arm doctor [OPTIONS]
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--api-url TEXT</code></td>
+<td><code>$OVID_API_URL</code> or <code>https://api.oviddb.org</code></td>
+<td>OVID API base URL.</td>
+</tr>
+<tr>
+<td><code>--token TEXT</code></td>
+<td><code>$OVID_API_TOKEN</code> or <code>/home/arm/ovid/.ovid_token</code></td>
+<td>OVID API bearer token.</td>
+</tr>
+<tr>
+<td><code>--arm-dir TEXT</code></td>
+<td><code>/opt/arm/arm/ripper</code></td>
+<td>Path to ARM's ripper directory.</td>
+</tr>
+<tr>
+<td><code>--state-dir TEXT</code></td>
+<td><code>$OVID_STATE_DIR</code> or <code>/home/arm/ovid/state</code></td>
+<td>Path to OVID ARM state directory.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td><code>false</code></td>
+<td>Output results as JSON.</td>
+</tr>
+</tbody>
+</table>
+<p>Checks executed:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Pass condition</th>
+<th>Warn condition</th>
+<th>Fail condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ovid_client</code></td>
+<td><code>ovid</code> importable</td>
+<td>—</td>
+<td><code>ImportError</code></td>
+</tr>
+<tr>
+<td><code>libdvdread</code></td>
+<td><code>_find_libdvdread_library()</code> returns path</td>
+<td>Library not found (<code>dvd1-*</code> fallback)</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>api_health</code></td>
+<td><code>GET /health</code> returns HTTP <code>200</code></td>
+<td>—</td>
+<td>Non-200 status or request error</td>
+</tr>
+<tr>
+<td><code>api_token</code></td>
+<td><code>GET /v1/auth/me</code> returns HTTP <code>200</code></td>
+<td>No token configured (read-only mode)</td>
+<td>Non-200 status or request error</td>
+</tr>
+<tr>
+<td><code>arm_hook</code></td>
+<td><code>identify_original.py</code> exists and defines <code>identify</code> or <code>identify_dvd</code></td>
+<td><code>--arm-dir</code> directory not found</td>
+<td>Missing <code>identify_original.py</code> or contract check failed</td>
+</tr>
+<tr>
+<td><code>state_dir</code></td>
+<td>Directory exists and is writable</td>
+<td>Directory missing or not writable</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Exit codes:</strong> <code>0</code> if no check has status <code>fail</code>; <code>1</code> if any check has status <code>fail</code>.</p>
+<hr />
+<h3 id="ovid-arm-install"><code>ovid-arm install</code><a class="headerlink" href="#ovid-arm-install" title="Permanent link">&para;</a></h3>
+<p>Install OVID integration for Docker staging or bare-metal ARM.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>ovid-arm install [OPTIONS]
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--mode [docker\|bare-metal]</code></td>
+<td><code>docker</code></td>
+<td>Installation mode.</td>
+</tr>
+<tr>
+<td><code>--target TEXT</code></td>
+<td><code>/home/arm/ovid</code> (<code>docker</code>), <code>/opt/arm/arm/ripper</code> (<code>bare-metal</code>)</td>
+<td>Target directory for installation.</td>
+</tr>
+<tr>
+<td><code>--force</code></td>
+<td><code>false</code></td>
+<td>Force overwrite of existing <code>identify_original.py</code> backup (<code>bare-metal</code> only).</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>docker</code> mode copies <code>identify.py</code>, <code>identify_ovid.py</code>, <code>pending_queue.py</code>, <code>post_rip.py</code>, and <code>entrypoint_wrapper.sh</code> (mode <code>0755</code>) into <code>--target</code> and creates <code>&lt;target&gt;/state/</code>.</li>
+<li><code>bare-metal</code> mode backs up <code>&lt;target&gt;/identify.py</code> to <code>&lt;target&gt;/identify_original.py</code> (when not already the OVID shim and passing the <code>identify</code>/<code>identify_dvd</code> AST check) and copies <code>identify.py</code>, <code>identify_ovid.py</code>, <code>pending_queue.py</code>, and <code>post_rip.py</code> into <code>--target</code>.</li>
+</ul>
+<hr />
+<h3 id="ovid-arm-uninstall"><code>ovid-arm uninstall</code><a class="headerlink" href="#ovid-arm-uninstall" title="Permanent link">&para;</a></h3>
+<p>Restore ARM's original <code>identify.py</code> and remove OVID shim files (bare-metal).</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>ovid-arm uninstall [OPTIONS]
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--target TEXT</code></td>
+<td><code>/opt/arm/arm/ripper</code></td>
+<td>Target ARM ripper directory.</td>
+</tr>
+</tbody>
+</table>
+<p>Restores <code>identify_original.py</code> to <code>identify.py</code> if present, and deletes <code>identify_ovid.py</code>, <code>pending_queue.py</code>, <code>post_rip.py</code>, and <code>identify_original.py</code>.</p>
+<hr />
+<h3 id="ovid-arm-lookup"><code>ovid-arm lookup</code><a class="headerlink" href="#ovid-arm-lookup" title="Permanent link">&para;</a></h3>
+<p>Fingerprint a disc and look it up in OVID.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>ovid-arm lookup DISC_PATH [OPTIONS]
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Argument / Option</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DISC_PATH</code></td>
+<td><em>(required)</em></td>
+<td>Disc mount point or directory (e.g. <code>/mnt/dev/sr0</code>).</td>
+</tr>
+<tr>
+<td><code>--api-url TEXT</code></td>
+<td><code>$OVID_API_URL</code> or <code>https://api.oviddb.org</code></td>
+<td>OVID API base URL.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td><code>false</code></td>
+<td>Output result as JSON.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Exit codes:</strong> <code>0</code> on match; <code>1</code> on miss or error (outputs <code>{"match": false}</code> when <code>--json</code> is set).</p>
+<hr />
+<h3 id="ovid-arm-rename"><code>ovid-arm rename</code><a class="headerlink" href="#ovid-arm-rename" title="Permanent link">&para;</a></h3>
+<p>Rename ripped tracks in <code>RIP_DIR</code> using an OVID manifest.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>ovid-arm rename RIP_DIR --manifest PATH [OPTIONS]
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Argument / Option</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RIP_DIR</code></td>
+<td><em>(required)</em></td>
+<td>Directory containing ripped track files (<code>*_t00.mkv</code>, etc.).</td>
+</tr>
+<tr>
+<td><code>--manifest TEXT</code></td>
+<td><em>(required)</em></td>
+<td>Path to the OVID manifest JSON file.</td>
+</tr>
+<tr>
+<td><code>--dry-run</code></td>
+<td><code>false</code></td>
+<td>Preview planned renames without modifying files.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td><code>false</code></td>
+<td>Output rename plan as JSON array (<code>title_index</code>, <code>kind</code>, <code>source</code>, <code>destination</code>).</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="ovid-arm-pending-list"><code>ovid-arm pending list</code><a class="headerlink" href="#ovid-arm-pending-list" title="Permanent link">&para;</a></h3>
+<p>List locally queued unknown discs from <code>$OVID_STATE_DIR/pending.json</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>ovid-arm pending list [OPTIONS]
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--state-dir TEXT</code></td>
+<td><code>$OVID_STATE_DIR</code> or <code>/home/arm/ovid/state</code></td>
+<td>Path to OVID ARM state directory.</td>
+</tr>
+<tr>
+<td><code>--json</code></td>
+<td><code>false</code></td>
+<td>Output pending discs as JSON array.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="ovid-arm-pending-submit"><code>ovid-arm pending submit</code><a class="headerlink" href="#ovid-arm-pending-submit" title="Permanent link">&para;</a></h3>
+<p>Submit pending unknown discs to OVID and remove succeeded entries from <code>pending.json</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>ovid-arm pending submit [OPTIONS]
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--fingerprint TEXT</code></td>
+<td><em>(all)</em></td>
+<td>Submit only the matching fingerprint.</td>
+</tr>
+<tr>
+<td><code>--api-url TEXT</code></td>
+<td><code>$OVID_API_URL</code> or <code>https://api.oviddb.org</code></td>
+<td>OVID API base URL.</td>
+</tr>
+<tr>
+<td><code>--token TEXT</code></td>
+<td><code>$OVID_API_TOKEN</code> or <code>/home/arm/ovid/.ovid_token</code></td>
+<td>OVID API bearer token.</td>
+</tr>
+<tr>
+<td><code>--state-dir TEXT</code></td>
+<td><code>$OVID_STATE_DIR</code> or <code>/home/arm/ovid/state</code></td>
+<td>Path to OVID ARM state directory.</td>
+</tr>
+<tr>
+<td><code>--auto</code></td>
+<td><code>false</code></td>
+<td>Submit without prompting when <code>arm_title</code> and a <code>fingerprint_json</code> snapshot exist.</td>
+</tr>
+</tbody>
+</table>
+<p>Submits to <code>POST /v1/disc</code> when <code>fingerprint_json</code> is present, or <code>POST /v1/disc/register</code> otherwise. Removes an entry on HTTP <code>200</code>, <code>201</code>, or <code>409</code>.</p>
+<p><strong>Exit codes:</strong> <code>0</code> if all selected entries succeed (or queue is empty); <code>1</code> if token is missing, <code>--fingerprint</code> is not found, or any submission fails.</p>
+<hr />
+<h3 id="ovid-arm-pending-clear"><code>ovid-arm pending clear</code><a class="headerlink" href="#ovid-arm-pending-clear" title="Permanent link">&para;</a></h3>
+<p>Clear pending unknown disc entries from <code>pending.json</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>ovid-arm pending clear [OPTIONS]
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--fingerprint TEXT</code></td>
+<td><em>(none)</em></td>
+<td>Remove only the matching fingerprint.</td>
+</tr>
+<tr>
+<td><code>--all</code></td>
+<td><code>false</code></td>
+<td>Remove all pending entries.</td>
+</tr>
+<tr>
+<td><code>--state-dir TEXT</code></td>
+<td><code>$OVID_STATE_DIR</code> or <code>/home/arm/ovid/state</code></td>
+<td>Path to OVID ARM state directory.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Exit codes:</strong> <code>0</code> on success; <code>2</code> if neither <code>--fingerprint</code> nor <code>--all</code> is given; <code>1</code> if <code>--fingerprint</code> is not found.</p>
+<hr />
+<h2 id="environment-variables">Environment Variables<a class="headerlink" href="#environment-variables" title="Permanent link">&para;</a></h2>
+<h3 id="ovid-integration-variables">OVID Integration Variables<a class="headerlink" href="#ovid-integration-variables" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OVID_ENABLED</code></td>
+<td><code>true</code></td>
+<td>Set to <code>false</code> to bypass OVID lookup and submission in <code>identify.py</code>.</td>
+</tr>
+<tr>
+<td><code>OVID_API_URL</code></td>
+<td><code>http://ovid-prod-api:8000</code> (<code>docker-compose.arm.yml</code>), <code>https://api.oviddb.org</code> (<code>ovid-arm</code> CLI)</td>
+<td>Base URL of the OVID API.</td>
+</tr>
+<tr>
+<td><code>OVID_API_TOKEN</code></td>
+<td><em>(empty)</em></td>
+<td>Bearer JWT for authenticated submissions. Falls back to <code>/home/arm/ovid/.ovid_token</code>.</td>
+</tr>
+<tr>
+<td><code>OVID_SUBMIT_MODE</code></td>
+<td><code>register</code></td>
+<td>Unknown-disc behavior on miss: <code>register</code> (<code>POST /v1/disc/register</code> + local queue), <code>auto</code> (full <code>POST /v1/disc</code> when ARM metadata exists, else <code>register</code>), or <code>off</code> (local queue only).</td>
+</tr>
+<tr>
+<td><code>OVID_STATE_DIR</code></td>
+<td><code>/home/arm/ovid/state</code></td>
+<td>Directory for <code>pending.json</code> and <code>ovid_manifest_&lt;id&gt;.json</code> files.</td>
+</tr>
+<tr>
+<td><code>OVID_CLIENT_WHEEL</code></td>
+<td><code>ovid_client-0.5.0-py3-none-any.whl</code></td>
+<td>Wheel filename inside <code>ARM_OVID_DIR</code> installed by <code>entrypoint_wrapper.sh</code>.</td>
+</tr>
+<tr>
+<td><code>OVID_NETWORK</code></td>
+<td><code>ovid-prod_default</code></td>
+<td>External Docker network joined by <code>docker-compose.arm.yml</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="arm-docker-compose-variables">ARM &amp; Docker Compose Variables<a class="headerlink" href="#arm-docker-compose-variables" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ARM_OVID_DIR</code></td>
+<td><code>/home/arm/ovid</code></td>
+<td>Host directory containing staged OVID integration files.</td>
+</tr>
+<tr>
+<td><code>ARM_HOME</code></td>
+<td><code>/home/arm</code></td>
+<td>Host path bound to <code>/home/arm</code>.</td>
+</tr>
+<tr>
+<td><code>ARM_MUSIC_DIR</code></td>
+<td><code>/home/arm/music</code></td>
+<td>Host path bound to <code>/home/arm/music</code>.</td>
+</tr>
+<tr>
+<td><code>ARM_LOGS_DIR</code></td>
+<td><code>/home/arm/logs</code></td>
+<td>Host path bound to <code>/home/arm/logs</code>.</td>
+</tr>
+<tr>
+<td><code>ARM_MEDIA_DIR</code></td>
+<td><code>/home/arm/media</code></td>
+<td>Host path bound to <code>/home/arm/media</code>.</td>
+</tr>
+<tr>
+<td><code>ARM_CONFIG_DIR</code></td>
+<td><code>/home/arm/config</code></td>
+<td>Host path bound to <code>/etc/arm/config</code>.</td>
+</tr>
+<tr>
+<td><code>ARM_OPTICAL_DEVICE</code></td>
+<td><code>/dev/sr0</code></td>
+<td>Optical device path passed into the ARM container.</td>
+</tr>
+<tr>
+<td><code>ARM_CPUSET</code></td>
+<td><code>2-7</code></td>
+<td>CPU cores pinned to the ARM container.</td>
+</tr>
+<tr>
+<td><code>ARM_UI_PORT</code></td>
+<td><code>8080</code></td>
+<td>Host port mapped to container port <code>8080</code>.</td>
+</tr>
+<tr>
+<td><code>ARM_UID</code></td>
+<td><code>1001</code></td>
+<td>UID for ripped media ownership.</td>
+</tr>
+<tr>
+<td><code>ARM_GID</code></td>
+<td><code>1002</code></td>
+<td>GID for ripped media ownership.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="staged-files-container-bind-mounts">Staged Files &amp; Container Bind Mounts<a class="headerlink" href="#staged-files-container-bind-mounts" title="Permanent link">&para;</a></h2>
+<p>All OVID file mounts in <code>docker-compose.arm.yml</code> set <code>create_host_path: false</code> so missing host files fail at <code>docker compose up</code> instead of creating empty directories.</p>
+<table>
+<thead>
+<tr>
+<th>Host path (under <code>$ARM_OVID_DIR</code>)</th>
+<th>Container path</th>
+<th>Mode / Flags</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>identify.py</code></td>
+<td><code>/opt/arm/arm/ripper/identify.py</code></td>
+<td><code>rw</code></td>
+<td>Shim exporting <code>identify(job)</code>.</td>
+</tr>
+<tr>
+<td><code>identify_original.py</code></td>
+<td><code>/opt/arm/arm/ripper/identify_original.py</code></td>
+<td><code>rw</code></td>
+<td>Original ARM <code>identify.py</code> extracted from image.</td>
+</tr>
+<tr>
+<td><code>identify_ovid.py</code></td>
+<td><code>/opt/arm/arm/ripper/identify_ovid.py</code></td>
+<td><code>rw</code></td>
+<td>Fingerprinting, lookup, manifest, and submit helpers.</td>
+</tr>
+<tr>
+<td><code>pending_queue.py</code></td>
+<td><code>/opt/arm/arm/ripper/pending_queue.py</code></td>
+<td><code>rw</code></td>
+<td>Local JSON queue (<code>pending.json</code>).</td>
+</tr>
+<tr>
+<td><code>post_rip.py</code></td>
+<td><code>/opt/arm/arm/ripper/post_rip.py</code></td>
+<td><code>rw</code></td>
+<td>Post-rip episode and extras renamer.</td>
+</tr>
+<tr>
+<td><code>entrypoint_wrapper.sh</code></td>
+<td><code>/entrypoint_wrapper.sh</code></td>
+<td><code>ro</code>, <code>0755</code></td>
+<td>Installs wheels, checks <code>identify_original.py</code>, execs <code>/sbin/my_init</code>.</td>
+</tr>
+<tr>
+<td><code>$OVID_CLIENT_WHEEL</code></td>
+<td><code>/home/arm/ovid/$OVID_CLIENT_WHEEL</code></td>
+<td><code>ro</code></td>
+<td><code>ovid-client</code> wheel installed at container boot.</td>
+</tr>
+<tr>
+<td><code>state/</code></td>
+<td><code>/home/arm/ovid/state</code></td>
+<td><code>rw</code></td>
+<td>Persistent <code>pending.json</code> and <code>ovid_manifest_*.json</code> storage.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="lookup-result-sidecar-manifest-json-schema">Lookup Result &amp; Sidecar Manifest JSON Schema<a class="headerlink" href="#lookup-result-sidecar-manifest-json-schema" title="Permanent link">&para;</a></h2>
+<p>On a match, <code>arm/identify_ovid.py</code> extracts a structured dictionary and writes a sidecar manifest to <code>$OVID_STATE_DIR/ovid_manifest_&lt;job_id or fingerprint&gt;.json</code>.</p>
+<h3 id="top-level-fields">Top-Level Fields<a class="headerlink" href="#top-level-fields" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Present in</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fingerprint</code></td>
+<td><code>str</code></td>
+<td>Lookup + Manifest</td>
+<td>Primary disc fingerprint.</td>
+</tr>
+<tr>
+<td><code>title</code></td>
+<td><code>str \| null</code></td>
+<td>Lookup + Manifest</td>
+<td>Release title.</td>
+</tr>
+<tr>
+<td><code>year</code></td>
+<td><code>int \| null</code></td>
+<td>Lookup + Manifest</td>
+<td>Release year.</td>
+</tr>
+<tr>
+<td><code>imdb_id</code></td>
+<td><code>str \| null</code></td>
+<td>Lookup + Manifest</td>
+<td>IMDb ID (e.g. <code>tt0123456</code>).</td>
+</tr>
+<tr>
+<td><code>tmdb_id</code></td>
+<td><code>int \| null</code></td>
+<td>Lookup + Manifest</td>
+<td>TMDB ID.</td>
+</tr>
+<tr>
+<td><code>confidence</code></td>
+<td><code>str \| null</code></td>
+<td>Lookup only</td>
+<td>Match confidence (<code>high</code>, <code>medium</code>, <code>low</code>).</td>
+</tr>
+<tr>
+<td><code>video_type</code></td>
+<td><code>str \| null</code></td>
+<td>Lookup only</td>
+<td>Raw OVID disc <code>format</code> value.</td>
+</tr>
+<tr>
+<td><code>disc_format</code></td>
+<td><code>str \| null</code></td>
+<td>Lookup only</td>
+<td>Raw OVID disc <code>format</code> value.</td>
+</tr>
+<tr>
+<td><code>content_type</code></td>
+<td><code>str \| null</code></td>
+<td>Lookup + Manifest</td>
+<td>Release <code>content_type</code> (<code>movie</code>, <code>tv_series</code>, etc.).</td>
+</tr>
+<tr>
+<td><code>arm_video_type</code></td>
+<td><code>str</code></td>
+<td>Lookup + Manifest</td>
+<td><code>"series"</code> if <code>content_type == "tv_series"</code> or <code>episodes</code> is non-empty; otherwise <code>"movie"</code>.</td>
+</tr>
+<tr>
+<td><code>arm_disctype</code></td>
+<td><code>str</code></td>
+<td>Lookup + Manifest</td>
+<td><code>"bluray"</code> if <code>disc_format</code> contains <code>"blu"</code> or <code>"uhd"</code>; otherwise <code>"dvd"</code>.</td>
+</tr>
+<tr>
+<td><code>edition_name</code></td>
+<td><code>str \| null</code></td>
+<td>Lookup + Manifest</td>
+<td>Edition label.</td>
+</tr>
+<tr>
+<td><code>disc_number</code></td>
+<td><code>int \| null</code></td>
+<td>Lookup + Manifest</td>
+<td>Disc index in a multi-disc set.</td>
+</tr>
+<tr>
+<td><code>total_discs</code></td>
+<td><code>int \| null</code></td>
+<td>Lookup + Manifest</td>
+<td>Total discs in the set.</td>
+</tr>
+<tr>
+<td><code>disc_set</code></td>
+<td><code>dict \| null</code></td>
+<td>Lookup + Manifest</td>
+<td>Disc set metadata object.</td>
+</tr>
+<tr>
+<td><code>episodes</code></td>
+<td><code>list[object]</code></td>
+<td>Lookup + Manifest</td>
+<td>Sorted by <code>title_index</code>.</td>
+</tr>
+<tr>
+<td><code>extras</code></td>
+<td><code>list[object]</code></td>
+<td>Lookup + Manifest</td>
+<td>Sorted by <code>title_index</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="episodes-item-schema"><code>episodes</code> Item Schema<a class="headerlink" href="#episodes-item-schema" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>title_index</code></td>
+<td><code>int \| null</code></td>
+<td>MakeMKV/disc title index.</td>
+</tr>
+<tr>
+<td><code>season_number</code></td>
+<td><code>int</code></td>
+<td>Season number.</td>
+</tr>
+<tr>
+<td><code>episode_number</code></td>
+<td><code>int</code></td>
+<td>Starting episode number.</td>
+</tr>
+<tr>
+<td><code>episode_end_number</code></td>
+<td><code>int \| null</code></td>
+<td>Ending episode number for multi-part tracks.</td>
+</tr>
+<tr>
+<td><code>episode_name</code></td>
+<td><code>str \| null</code></td>
+<td>Episode title.</td>
+</tr>
+<tr>
+<td><code>episode_code</code></td>
+<td><code>str</code></td>
+<td>Formatted as <code>SXXEXX</code> or <code>SXXEXX-EXX</code>.</td>
+</tr>
+<tr>
+<td><code>tmdb_episode_id</code></td>
+<td><code>int \| null</code></td>
+<td>TMDB episode ID.</td>
+</tr>
+<tr>
+<td><code>duration_secs</code></td>
+<td><code>int \| null</code></td>
+<td>Track duration in seconds.</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>play_all</code> / <code>combined_episode</code> deduplication rule:</strong> Any title with <code>title_type</code> equal to <code>"play_all"</code> or <code>"combined_episode"</code> is omitted from <code>episodes</code> when every <code>(season_number, episode_number)</code> pair in its range <code>[episode_number, episode_end_number]</code> is already covered by standalone episode titles on the same disc.</p>
+<h3 id="extras-item-schema"><code>extras</code> Item Schema<a class="headerlink" href="#extras-item-schema" title="Permanent link">&para;</a></h3>
+<p>Titles without <code>(season_number, episode_number)</code> whose <code>title_type</code> is not in <code>("episode", "combined_episode", "play_all", "main_feature")</code> and that have a <code>display_name</code> or <code>title_type</code> are included in <code>extras</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>title_index</code></td>
+<td><code>int \| null</code></td>
+<td>MakeMKV/disc title index.</td>
+</tr>
+<tr>
+<td><code>display_name</code></td>
+<td><code>str \| null</code></td>
+<td>Human-readable extra title.</td>
+</tr>
+<tr>
+<td><code>title_type</code></td>
+<td><code>str</code></td>
+<td>Extra classification string (empty string if unset).</td>
+</tr>
+<tr>
+<td><code>duration_secs</code></td>
+<td><code>int \| null</code></td>
+<td>Track duration in seconds.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="post-rip-folder-mapping">Post-Rip Folder Mapping<a class="headerlink" href="#post-rip-folder-mapping" title="Permanent link">&para;</a></h2>
+<p><code>arm/post_rip.py</code> matches files in <code>RIP_DIR</code> by trailing <code>_t&lt;index&gt;.&lt;ext&gt;</code> (ignoring hidden dotfiles) against <code>episodes</code> and <code>extras</code>:</p>
+<ul>
+<li><strong>Episodes:</strong> <code>&lt;rip_dir&gt;/Season &lt;season_number:02d&gt;/&lt;title&gt; - &lt;episode_code&gt;[ - &lt;episode_name&gt;].&lt;ext&gt;</code></li>
+<li><strong>Extras:</strong> <code>&lt;rip_dir&gt;/&lt;subfolder&gt;/&lt;display_name or "Extra XX"&gt;.&lt;ext&gt;</code></li>
+</ul>
+<table>
+<thead>
+<tr>
+<th><code>title_type</code></th>
+<th>Target Subfolder</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>behind_the_scenes</code></td>
+<td><code>Behind The Scenes</code></td>
+</tr>
+<tr>
+<td><code>deleted_scenes</code></td>
+<td><code>Deleted Scenes</code></td>
+</tr>
+<tr>
+<td><code>featurette</code></td>
+<td><code>Featurettes</code></td>
+</tr>
+<tr>
+<td><code>documentary</code></td>
+<td><code>Featurettes</code></td>
+</tr>
+<tr>
+<td><code>interview</code></td>
+<td><code>Interviews</code></td>
+</tr>
+<tr>
+<td><code>trailer</code></td>
+<td><code>Trailers</code></td>
+</tr>
+<tr>
+<td><em>(any other value)</em></td>
+<td><code>Other</code></td>
+</tr>
+</tbody>
+</table>
+<p>Destination filename collisions append <code>(2)</code>, <code>(3)</code>, etc. before the file extension.</p>
+<hr />
+<h2 id="pending-queue-pendingjson-entry-schema">Pending Queue (<code>pending.json</code>) Entry Schema<a class="headerlink" href="#pending-queue-pendingjson-entry-schema" title="Permanent link">&para;</a></h2>
+<p>Stored as a JSON array in <code>$OVID_STATE_DIR/pending.json</code> (deduplicated by <code>fingerprint</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fingerprint</code></td>
+<td><code>str</code></td>
+<td>Primary disc fingerprint.</td>
+</tr>
+<tr>
+<td><code>fingerprint_aliases</code></td>
+<td><code>list[str]</code></td>
+<td>Alias fingerprints discovered during parsing.</td>
+</tr>
+<tr>
+<td><code>disc_format</code></td>
+<td><code>str</code></td>
+<td>ARM <code>disctype</code> string.</td>
+</tr>
+<tr>
+<td><code>disc_label</code></td>
+<td><code>str</code></td>
+<td>Disc volume label.</td>
+</tr>
+<tr>
+<td><code>disc_path</code></td>
+<td><code>str</code></td>
+<td>Mount or device path at record time.</td>
+</tr>
+<tr>
+<td><code>arm_title</code></td>
+<td><code>str</code></td>
+<td>ARM-resolved title.</td>
+</tr>
+<tr>
+<td><code>arm_year</code></td>
+<td><code>str</code></td>
+<td>ARM-resolved year.</td>
+</tr>
+<tr>
+<td><code>arm_imdb_id</code></td>
+<td><code>str</code></td>
+<td>ARM-resolved IMDb ID.</td>
+</tr>
+<tr>
+<td><code>arm_video_type</code></td>
+<td><code>str</code></td>
+<td>ARM-resolved video type.</td>
+</tr>
+<tr>
+<td><code>fingerprint_json</code></td>
+<td><code>dict \| null</code></td>
+<td>Best-effort <code>to_fingerprint_json</code> structure snapshot.</td>
+</tr>
+<tr>
+<td><code>recorded_at</code></td>
+<td><code>str</code></td>
+<td>ISO-8601 UTC timestamp.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="non-blocking-fallback-matrix">Non-Blocking Fallback Matrix<a class="headerlink" href="#non-blocking-fallback-matrix" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OVID_ENABLED=false</code></td>
+<td>Skips OVID lookup and submission; runs <code>identify_original.py</code> directly.</td>
+</tr>
+<tr>
+<td><code>libdvdread</code> unavailable</td>
+<td>Falls back to <code>dvd1-*</code> DVD fingerprinting.</td>
+</tr>
+<tr>
+<td>API timeout (<code>5s</code>) or unreachable</td>
+<td>Logs warning, returns <code>None</code>, delegates to <code>identify_original.py</code>.</td>
+</tr>
+<tr>
+<td>HTTP <code>404</code> (disc not in OVID)</td>
+<td>Delegates to <code>identify_original.py</code>, then executes <code>OVID_SUBMIT_MODE</code>.</td>
+</tr>
+<tr>
+<td>Confidence not <code>high</code> or <code>medium</code></td>
+<td>Ignores match and delegates to <code>identify_original.py</code>.</td>
+</tr>
+<tr>
+<td><code>high</code> or <code>medium</code> match</td>
+<td>Populates ARM <code>job</code>, sets <code>job.hasnicetitle = True</code>, writes manifest, skips OMDB/TMDB.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="pre-unmount-disc-snapshot-behavior-armidentifypy">Pre-Unmount Disc Snapshot Behavior (<code>arm/identify.py</code>)<a class="headerlink" href="#pre-unmount-disc-snapshot-behavior-armidentifypy" title="Permanent link">&para;</a></h2>
+<p><code>arm/identify_original.py</code> runs <code>umount</code> on <code>job.devpath</code> before returning from <code>original.identify(job)</code>. To preserve disc structure after unmount on an OVID lookup miss:</p>
+<ol>
+<li>After <code>_try_ovid(job, disc_path)</code> misses and before delegating to <code>original.identify(job)</code>, <code>arm/identify.py</code> calls <code>capture_disc_snapshot(disc_path)</code> in <code>arm/identify_ovid.py</code> (best-effort, non-raising).</li>
+<li><code>capture_disc_snapshot(disc_path)</code> opens the mounted disc via <code>ovid.cli._open_disc(disc_path)</code> and captures <code>structure</code>, <code>identity_set</code>, and <code>fingerprint_json</code>.</li>
+<li>After <code>original.identify(job)</code> returns:</li>
+<li>In <code>OVID_SUBMIT_MODE=auto</code>, <code>submit_full_to_ovid(..., disc_snapshot=disc_snapshot)</code> builds the <code>POST /v1/disc</code> payload from the pre-captured <code>structure</code> and <code>identity_set</code> without re-opening <code>disc_path</code>.</li>
+<li>When queuing an unknown disc to <code>$OVID_STATE_DIR/pending.json</code> (<code>OVID_SUBMIT_MODE=register</code>, <code>off</code>, or <code>auto</code> fallback), <code>record_pending_disc(..., fingerprint_json=...)</code> writes the pre-captured <code>fingerprint_json</code> directly.</li>
+</ol>
+<hr />
+<h2 id="ovid-rest-api-endpoints-used">OVID REST API Endpoints Used<a class="headerlink" href="#ovid-rest-api-endpoints-used" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Endpoint</th>
+<th>Auth</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/v1/disc/{fingerprint}</code></td>
+<td>No</td>
+<td>Look up disc metadata (<code>5s</code> timeout).</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/v1/disc/register</code></td>
+<td>Bearer JWT</td>
+<td>Register unknown fingerprint as <code>pending_identification</code>.</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/v1/disc</code></td>
+<td>Bearer JWT</td>
+<td>Submit full disc structure and metadata (<code>OVID_SUBMIT_MODE=auto</code> and <code>pending submit</code>).</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/health</code></td>
+<td>No</td>
+<td>API health check (<code>ovid-arm doctor</code>).</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/v1/auth/me</code></td>
+<td>Bearer JWT</td>
+<td>Token verification (<code>ovid-arm doctor</code>).</td>
+</tr>
+</tbody>
+</table>
+<p>Full endpoint schemas: <a href="../api-reference/">REST API Reference</a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

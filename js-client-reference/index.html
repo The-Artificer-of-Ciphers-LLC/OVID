@@ -1,0 +1,2664 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Open Video Disc Database — community-driven disc fingerprints under CC0">
+      
+      
+      
+        <link rel="canonical" href="https://the-artificer-of-ciphers-llc.github.io/OVID/js-client-reference/">
+      
+      
+        <link rel="prev" href="../cli-reference/">
+      
+      
+        <link rel="next" href="../ovid-arm-reference/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>JS/TS SDK (@oviddb/client) - OVID</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="amber">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#jsts-sdk-reference-oviddbclient" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="OVID" class="md-header__button md-logo" aria-label="OVID" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            OVID
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              JS/TS SDK (@oviddb/client)
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="amber"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="amber"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/The-Artificer-of-Ciphers-LLC/OVID" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    The-Artificer-of-Ciphers-LLC/OVID
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="OVID" class="md-nav__button md-logo" aria-label="OVID" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    OVID
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/The-Artificer-of-Ciphers-LLC/OVID" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    The-Artificer-of-Ciphers-LLC/OVID
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../docker-quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run OVID Locally with Docker Compose
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identify Your First Disc in ARM with OVID
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How-to Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How-to Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install ovid-client
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../submitting-discs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Submit Discs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tv-series/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Map TV Series Episodes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Use the Web UI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-integration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integrate with ARM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-docker/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run OVID + ARM with Docker Compose
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-truenas-scale/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy OVID + ARM on TrueNAS SCALE
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../self-hosting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Self-Host a Mirror
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../federation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run a Federated Node
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../auth-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configure OAuth & Auth
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../apple-signin-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Enable Sign in with Apple
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy to Production
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kubernetes-deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy on Kubernetes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started-dev/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Set Up a Dev Environment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contribute to OVID
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release-checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release OVID & ovid-client
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI (ovid-client)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JS/TS SDK (@oviddb/client)
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JS/TS SDK (@oviddb/client)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fingerprinting-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fingerprinting API
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Fingerprinting API">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#auto-detect-entry-point" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Auto-Detect Entry Point
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Auto-Detect Entry Point">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fingerprintdiscdiscpath" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fingerprintDisc(discPath)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dvd-ovid-dvd-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DVD (OVID-DVD-1)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="DVD (OVID-DVD-1)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fingerprintdvddiscpath" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fingerprintDvd(discPath)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#low-level-dvd-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Low-Level DVD Functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#blu-ray-4k-uhd-ovid-bd-2-tier-1-aacs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Blu-ray &amp; 4K UHD (OVID-BD-2 + Tier-1 AACS)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Blu-ray &amp; 4K UHD (OVID-BD-2 + Tier-1 AACS)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fingerprintbluraydiscpath" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fingerprintBluRay(discPath)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#low-level-blu-ray-uhd-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Low-Level Blu-ray / UHD Functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#episode-formatting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Episode Formatting
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Episode Formatting">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#formatepisodecodeseasonnumber-episodenumber-episodeendnumber" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        formatEpisodeCode(seasonNumber, episodeNumber, episodeEndNumber?)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rest-client-ovidclient-ovidapierror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        REST Client (OvidClient &amp; OvidApiError)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="REST Client (OvidClient &amp; OvidApiError)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ovidapierror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OvidApiError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovidclient-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OvidClient Methods
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="OvidClient Methods">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#health-auth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Health &amp; Auth
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#discs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Discs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sets-search-stats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sets, Search &amp; Stats
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sync" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sync
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cross-language-fingerprint-parity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-Language Fingerprint Parity
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ovid-arm-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ARM Plugin (ovid-arm)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fingerprint-spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Disc Fingerprint Specification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sync-spec/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sync Protocol (v1)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dump-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Dump Format
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Explanation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Explanation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../moderation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verification & Moderation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../post-quantum-security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Post-Quantum Security Posture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../governance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Governance Model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data Licensing (CC0)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Privacy Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../arm-upstream-proposal/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ARM Upstream Provider Proposal
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_7" id="__nav_5_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Decisions
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture Decisions
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0001-stage-libdvdread-disc-identity-migration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0001 libdvdread Migration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0002-post-quantum-cryptography-posture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0002 Post-Quantum Cryptography
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0003-community-edit-voting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0003 Community Edit Voting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adr/0004-federated-node-mode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-0004 Federated Node Mode
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Installation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fingerprinting-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fingerprinting API
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Fingerprinting API">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#auto-detect-entry-point" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Auto-Detect Entry Point
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Auto-Detect Entry Point">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fingerprintdiscdiscpath" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fingerprintDisc(discPath)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dvd-ovid-dvd-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DVD (OVID-DVD-1)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="DVD (OVID-DVD-1)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fingerprintdvddiscpath" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fingerprintDvd(discPath)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#low-level-dvd-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Low-Level DVD Functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#blu-ray-4k-uhd-ovid-bd-2-tier-1-aacs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Blu-ray &amp; 4K UHD (OVID-BD-2 + Tier-1 AACS)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Blu-ray &amp; 4K UHD (OVID-BD-2 + Tier-1 AACS)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#fingerprintbluraydiscpath" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        fingerprintBluRay(discPath)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#low-level-blu-ray-uhd-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Low-Level Blu-ray / UHD Functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#episode-formatting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Episode Formatting
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Episode Formatting">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#formatepisodecodeseasonnumber-episodenumber-episodeendnumber" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        formatEpisodeCode(seasonNumber, episodeNumber, episodeEndNumber?)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#rest-client-ovidclient-ovidapierror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        REST Client (OvidClient &amp; OvidApiError)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="REST Client (OvidClient &amp; OvidApiError)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ovidapierror" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OvidApiError
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ovidclient-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OvidClient Methods
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="OvidClient Methods">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#health-auth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Health &amp; Auth
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#discs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Discs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sets-search-stats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sets, Search &amp; Stats
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sync" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sync
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cross-language-fingerprint-parity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-Language Fingerprint Parity
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="jsts-sdk-reference-oviddbclient">JS/TS SDK Reference (<code>@oviddb/client</code>)<a class="headerlink" href="#jsts-sdk-reference-oviddbclient" title="Permanent link">&para;</a></h1>
+<p><code>@oviddb/client</code> (<code>0.4.0</code>, Node.js 20+) is the official ESM + TypeScript SDK for OVID. It provides pure-JavaScript optical disc fingerprinting (<code>OVID-DVD-1</code>, <code>OVID-BD-2</code>, and Tier-1 AACS) and a typed client for the OVID REST API with <strong>zero runtime dependencies</strong>.</p>
+<p>For the underlying binary structures and hashing rules, see the <a href="../fingerprint-spec/">Disc Fingerprint Specification</a>. For REST endpoint schemas, see the <a href="../api-reference/">REST API Reference</a>.</p>
+<hr />
+<h2 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>npm<span class="w"> </span>install<span class="w"> </span>@oviddb/client
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Requirement / Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Runtime</td>
+<td>Node.js <code>&gt;=20</code></td>
+</tr>
+<tr>
+<td>Module format</td>
+<td>ESM (<code>"type": "module"</code>)</td>
+</tr>
+<tr>
+<td>TypeScript types</td>
+<td>Bundled (<code>./dist/index.d.ts</code>)</td>
+</tr>
+<tr>
+<td>Runtime dependencies</td>
+<td><code>0</code> (uses Node.js built-in <code>node:fs/promises</code>, <code>node:path</code>, <code>node:crypto</code>, and global <code>fetch</code>)</td>
+</tr>
+<tr>
+<td>License</td>
+<td><code>AGPL-3.0-or-later</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="fingerprinting-api">Fingerprinting API<a class="headerlink" href="#fingerprinting-api" title="Permanent link">&para;</a></h2>
+<p>All disc-reading functions operate on an extracted or mounted <code>VIDEO_TS</code> / <code>BDMV</code> directory path and do not require native <code>libdvdread</code> bindings.</p>
+<h3 id="auto-detect-entry-point">Auto-Detect Entry Point<a class="headerlink" href="#auto-detect-entry-point" title="Permanent link">&para;</a></h3>
+<h4 id="fingerprintdiscdiscpath"><code>fingerprintDisc(discPath)</code><a class="headerlink" href="#fingerprintdiscdiscpath" title="Permanent link">&para;</a></h4>
+<p>Detects <code>BDMV</code> or <code>VIDEO_TS</code> (case-insensitively) under <code>discPath</code> and dispatches to <code>fingerprintBluRay(discPath)</code> or <code>fingerprintDvd(discPath)</code>.</p>
+<ul>
+<li><strong>Parameters:</strong> <code>discPath: string</code> — path to a disc root, <code>VIDEO_TS</code> directory, or <code>BDMV</code> directory.</li>
+<li><strong>Returns:</strong> <code>Promise&lt;DvdFingerprintResult | BdFingerprintResult&gt;</code></li>
+<li><strong>Throws:</strong> <code>Error</code> if neither <code>VIDEO_TS</code> nor <code>BDMV</code> is found.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">fingerprintDisc</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">"@oviddb/client"</span><span class="p">;</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">result</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">fingerprintDisc</span><span class="p">(</span><span class="s2">"/Volumes/THE_MATRIX"</span><span class="p">);</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="nx">console</span><span class="p">.</span><span class="nx">log</span><span class="p">(</span><span class="nx">result</span><span class="p">.</span><span class="nx">format</span><span class="p">,</span><span class="w"> </span><span class="nx">result</span><span class="p">.</span><span class="nx">fingerprint</span><span class="p">);</span>
+</code></pre></div>
+<hr />
+<h3 id="dvd-ovid-dvd-1">DVD (<code>OVID-DVD-1</code>)<a class="headerlink" href="#dvd-ovid-dvd-1" title="Permanent link">&para;</a></h3>
+<h4 id="fingerprintdvddiscpath"><code>fingerprintDvd(discPath)</code><a class="headerlink" href="#fingerprintdvddiscpath" title="Permanent link">&para;</a></h4>
+<p>Parses <code>VIDEO_TS.IFO</code> and all referenced <code>VTS_XX_0.IFO</code> files, detects hybrid DVD-Audio (<code>AUDIO_TS</code> + <code>VIDEO_TS</code>), and computes the <code>dvd1-*</code> fingerprint.</p>
+<ul>
+<li><strong>Parameters:</strong> <code>discPath: string</code></li>
+<li><strong>Returns:</strong> <code>Promise&lt;DvdFingerprintResult&gt;</code></li>
+<li><code>fingerprint: string</code> — 45-character <code>dvd1-&lt;40 hex chars&gt;</code></li>
+<li><code>canonicalString: string</code> — <code>OVID-DVD-1|...</code> canonical input string</li>
+<li><code>format: "DVD"</code></li>
+<li><code>discSide: number | null</code> — <code>1</code> (Side A), <code>2</code> (Side B), or <code>null</code> (VMG offset <code>0x2A</code>)</li>
+<li><code>aspectRatio: "4:3" | "16:9" | null</code> — primary VTS aspect ratio (VTS offset <code>0x200</code>)</li>
+<li><code>isHybridDvdAudio: boolean</code> — <code>true</code> when both <code>AUDIO_TS</code> and <code>VIDEO_TS</code> directories exist</li>
+<li><code>vmg</code> — parsed VMG metadata (<code>vtsCount</code>, <code>titleCount</code>, <code>discSide</code>)</li>
+<li><code>vtsList</code> — parsed per-VTS metadata array</li>
+</ul>
+<h4 id="low-level-dvd-functions">Low-Level DVD Functions<a class="headerlink" href="#low-level-dvd-functions" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>Signature</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>parseVmgIfo</code></td>
+<td><code>(buf: Uint8Array) =&gt; VmgInfo</code></td>
+<td>Parses <code>VIDEO_TS.IFO</code> (<code>vtsCount</code> at <code>0x3E</code>, <code>titleCount</code> from <code>TT_SRPT</code>, <code>discSide</code> at <code>0x2A</code>).</td>
+</tr>
+<tr>
+<td><code>parseVtsIfo</code></td>
+<td><code>(buf: Uint8Array) =&gt; VtsInfo</code></td>
+<td>Parses <code>VTS_XX_0.IFO</code> (PGC durations with invalid BCD nibbles <code>&gt;= 10</code> clamped to <code>0</code>, <code>nr_of_programs</code> chapters, audio/subtitle language codes, <code>aspectRatio</code> at <code>0x200</code>).</td>
+</tr>
+<tr>
+<td><code>buildDvdCanonicalString</code></td>
+<td><code>(vmg: VmgInfo, vtsList: VtsInfo[]) =&gt; string</code></td>
+<td>Builds the <code>OVID-DVD-1|{vtsCount}|{titleCount}|...</code> canonical string.</td>
+</tr>
+<tr>
+<td><code>computeDvdFingerprint</code></td>
+<td><code>(canonical: string) =&gt; string</code></td>
+<td>Computes <code>dvd1-${sha256(canonical).slice(0, 40)}</code>.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="blu-ray-4k-uhd-ovid-bd-2-tier-1-aacs">Blu-ray &amp; 4K UHD (<code>OVID-BD-2</code> + Tier-1 AACS)<a class="headerlink" href="#blu-ray-4k-uhd-ovid-bd-2-tier-1-aacs" title="Permanent link">&para;</a></h3>
+<h4 id="fingerprintbluraydiscpath"><code>fingerprintBluRay(discPath)</code><a class="headerlink" href="#fingerprintbluraydiscpath" title="Permanent link">&para;</a></h4>
+<p>Parses <code>BDMV/PLAYLIST/*.mpls</code>, selects canonical feature playlists, computes the <code>bd2-*</code> or <code>uhd2-*</code> primary fingerprint, and computes the Tier-1 AACS alias (<code>bd1-aacs-*</code> or <code>uhd1-aacs-*</code>) when <code>AACS/Unit_Key_RO.inf</code> is present.</p>
+<ul>
+<li><strong>Parameters:</strong> <code>discPath: string</code></li>
+<li><strong>Returns:</strong> <code>Promise&lt;BdFingerprintResult&gt;</code></li>
+<li><code>fingerprint: string</code> — <code>bd2-&lt;40 hex chars&gt;</code> or <code>uhd2-&lt;40 hex chars&gt;</code></li>
+<li><code>canonicalString: string</code> — <code>OVID-BD-2|...</code> canonical input string</li>
+<li><code>format: "BD" | "UHD"</code></li>
+<li><code>aacsFingerprint: string | null</code> — <code>bd1-aacs-&lt;40 hex chars&gt;</code> or <code>uhd1-aacs-&lt;40 hex chars&gt;</code>, or <code>null</code></li>
+<li><code>fingerprintAliases: string[]</code> — includes <code>aacsFingerprint</code> when present</li>
+<li><code>playlists</code> — canonicalized playlist objects</li>
+</ul>
+<h4 id="low-level-blu-ray-uhd-functions">Low-Level Blu-ray / UHD Functions<a class="headerlink" href="#low-level-blu-ray-uhd-functions" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>Signature</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>parseMpls</code></td>
+<td><code>(buf: Uint8Array) =&gt; MplsPlaylist</code></td>
+<td>Parses a <code>.mpls</code> binary playlist (play items, clip IDs, <code>inTime</code>/<code>outTime</code>, audio/subtitle stream language codes, UHD video indicators).</td>
+</tr>
+<tr>
+<td><code>selectCanonicalPlaylists</code></td>
+<td><code>(playlists: MplsPlaylist[]) =&gt; MplsPlaylist[]</code></td>
+<td>Filters playlists <code>&lt; 60.0s</code>, drops loop-padded decoys (<code>&gt; 2</code> clip repeats), deduplicates identical <code>(clipId, inTime, outTime)</code> sequences (first wins), and sorts by <code>(-duration, clipSequence)</code>.</td>
+</tr>
+<tr>
+<td><code>buildBdCanonicalString</code></td>
+<td><code>(playlists: MplsPlaylist[]) =&gt; string</code></td>
+<td>Builds the <code>OVID-BD-2|...</code> canonical string with sorted stream-count encoding.</td>
+</tr>
+<tr>
+<td><code>computeBdFingerprint</code></td>
+<td><code>(canonical: string, isUhd: boolean) =&gt; string</code></td>
+<td>Computes <code>bd2-${sha256(canonical).slice(0, 40)}</code> or <code>uhd2-${sha256(canonical).slice(0, 40)}</code>.</td>
+</tr>
+<tr>
+<td><code>computeAacsFingerprint</code></td>
+<td><code>(unitKeyBytes: Uint8Array, isUhd: boolean) =&gt; string</code></td>
+<td>Computes <code>bd1-aacs-${sha1(unitKeyBytes).slice(0, 40)}</code> or <code>uhd1-aacs-${sha1(unitKeyBytes).slice(0, 40)}</code>.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h3 id="episode-formatting">Episode Formatting<a class="headerlink" href="#episode-formatting" title="Permanent link">&para;</a></h3>
+<h4 id="formatepisodecodeseasonnumber-episodenumber-episodeendnumber"><code>formatEpisodeCode(seasonNumber, episodeNumber, episodeEndNumber?)</code><a class="headerlink" href="#formatepisodecodeseasonnumber-episodenumber-episodeendnumber" title="Permanent link">&para;</a></h4>
+<p>Formats a TV series episode mapping using the canonical OVID convention:</p>
+<ul>
+<li>Single episode: <code>formatEpisodeCode(1, 1)</code> → <code>"S01E01"</code></li>
+<li>Multi-part combined episode: <code>formatEpisodeCode(1, 1, 2)</code> → <code>"S01E01-E02"</code></li>
+</ul>
+<hr />
+<h2 id="rest-client-ovidclient-ovidapierror">REST Client (<code>OvidClient</code> &amp; <code>OvidApiError</code>)<a class="headerlink" href="#rest-client-ovidclient-ovidapierror" title="Permanent link">&para;</a></h2>
+<p><code>OvidClient</code> wraps the OVID HTTP API using global <code>fetch</code> (Node.js 20+).</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">OvidClient</span><span class="p">,</span><span class="w"> </span><span class="nx">OvidApiError</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">"@oviddb/client"</span><span class="p">;</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">client</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">OvidClient</span><span class="p">({</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="nx">baseUrl</span><span class="o">:</span><span class="w"> </span><span class="s2">"https://api.oviddb.org"</span><span class="p">,</span><span class="w"> </span><span class="c1">// default</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span><span class="nx">token</span><span class="o">:</span><span class="w"> </span><span class="kt">process.env.OVID_TOKEN</span><span class="p">,</span><span class="w">     </span><span class="c1">// optional Bearer JWT for authenticated writes</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">});</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">disc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">client</span><span class="p">.</span><span class="nx">lookupDisc</span><span class="p">(</span><span class="s2">"dvd1-0123456789abcdef0123456789abcdef01234567"</span><span class="p">);</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">  </span><span class="nx">console</span><span class="p">.</span><span class="nx">log</span><span class="p">(</span><span class="nx">disc</span><span class="p">.</span><span class="nx">status</span><span class="p">,</span><span class="w"> </span><span class="nx">disc</span><span class="p">.</span><span class="nx">titles</span><span class="p">);</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="nx">err</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">err</span><span class="w"> </span><span class="ow">instanceof</span><span class="w"> </span><span class="nx">OvidApiError</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">    </span><span class="nx">console</span><span class="p">.</span><span class="nx">error</span><span class="p">(</span><span class="nx">err</span><span class="p">.</span><span class="nx">status</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="p">.</span><span class="nx">code</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="p">.</span><span class="nx">message</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="p">.</span><span class="nx">requestId</span><span class="p">);</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="p">}</span>
+</code></pre></div>
+<h3 id="ovidapierror"><code>OvidApiError</code><a class="headerlink" href="#ovidapierror" title="Permanent link">&para;</a></h3>
+<p>Thrown on any non-2xx API response.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>status</code></td>
+<td><code>number</code></td>
+<td>HTTP status code (e.g. <code>401</code>, <code>403</code>, <code>404</code>, <code>409</code>, <code>422</code>, <code>429</code>)</td>
+</tr>
+<tr>
+<td><code>code</code></td>
+<td><code>string \| undefined</code></td>
+<td>Application error code (e.g. <code>not_found</code>, <code>self_vote_forbidden</code>, <code>invalid_state</code>, <code>mirror_mode</code>)</td>
+</tr>
+<tr>
+<td><code>message</code></td>
+<td><code>string</code></td>
+<td>Human-readable error message from <code>message</code> or <code>detail</code></td>
+</tr>
+<tr>
+<td><code>requestId</code></td>
+<td><code>string \| undefined</code></td>
+<td>Server <code>request_id</code> / <code>X-Request-ID</code> correlation ID</td>
+</tr>
+</tbody>
+</table>
+<h3 id="ovidclient-methods"><code>OvidClient</code> Methods<a class="headerlink" href="#ovidclient-methods" title="Permanent link">&para;</a></h3>
+<h4 id="health-auth">Health &amp; Auth<a class="headerlink" href="#health-auth" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>HTTP Endpoint</th>
+<th>Auth</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>health()</code></td>
+<td><code>GET /health</code></td>
+<td>Public</td>
+<td>Check API health (<code>{ status: "ok" }</code>).</td>
+</tr>
+<tr>
+<td><code>whoami()</code></td>
+<td><code>GET /v1/auth/me</code></td>
+<td>Required</td>
+<td>Return the authenticated user (<code>id</code>, <code>username</code>, <code>display_name</code>, <code>role</code>, <code>email_verified</code>).</td>
+</tr>
+</tbody>
+</table>
+<h4 id="discs">Discs<a class="headerlink" href="#discs" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>HTTP Endpoint</th>
+<th>Auth</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lookupDisc(fingerprint)</code></td>
+<td><code>GET /v1/disc/{fingerprint}</code></td>
+<td>Public</td>
+<td>Look up a disc by primary fingerprint or alias (<code>dvd1-*</code>, <code>dvdread1-*</code>, <code>bd2-*</code>, <code>uhd2-*</code>, <code>bd1-aacs-*</code>, <code>uhd1-aacs-*</code>).</td>
+</tr>
+<tr>
+<td><code>lookupUpc(upc)</code></td>
+<td><code>GET /v1/disc/upc/{upc}</code></td>
+<td>Public</td>
+<td>Look up discs matching a UPC/EAN barcode.</td>
+</tr>
+<tr>
+<td><code>submitDisc(payload)</code></td>
+<td><code>POST /v1/disc</code></td>
+<td>Required</td>
+<td>Submit a new disc or identify a <code>pending_identification</code> record (including <code>titles[]</code> episode fields).</td>
+</tr>
+<tr>
+<td><code>registerDisc(payload)</code></td>
+<td><code>POST /v1/disc/register</code></td>
+<td>Required</td>
+<td>Register a fingerprint-only <code>pending_identification</code> disc.</td>
+</tr>
+<tr>
+<td><code>patchDisc(fingerprint, payload)</code></td>
+<td><code>PATCH /v1/disc/{fingerprint}</code></td>
+<td>Required</td>
+<td>Update disc-level metadata (edition, UPC, set membership, <code>disc_side</code>, <code>aspect_ratio</code>, <code>disc_label</code>).</td>
+</tr>
+<tr>
+<td><code>patchDiscTitles(fingerprint, payload)</code></td>
+<td><code>PATCH /v1/disc/{fingerprint}/titles</code></td>
+<td>Required</td>
+<td>Update title metadata and TV episode mappings (<code>season_number</code>, <code>episode_number</code>, <code>episode_end_number</code>, <code>episode_name</code>, <code>tmdb_episode_id</code>); explicit <code>null</code> clears nullable fields.</td>
+</tr>
+<tr>
+<td><code>getDiscEdits(fingerprint)</code></td>
+<td><code>GET /v1/disc/{fingerprint}/edits</code></td>
+<td>Public</td>
+<td>Retrieve the <code>DiscEdit</code> audit history for a disc.</td>
+</tr>
+<tr>
+<td><code>flagDispute(fingerprint, payload)</code></td>
+<td><code>POST /v1/disc/{fingerprint}/dispute</code></td>
+<td>Required</td>
+<td>Flag a disc entry as <code>disputed</code> with a reason.</td>
+</tr>
+<tr>
+<td><code>resolveDispute(fingerprint, payload)</code></td>
+<td><code>POST /v1/disc/{fingerprint}/resolve</code></td>
+<td>Trusted+</td>
+<td>Moderator fast-path resolution (<code>verify</code> or <code>reject</code>).</td>
+</tr>
+<tr>
+<td><code>getDiscVotes(fingerprint)</code></td>
+<td><code>GET /v1/disc/{fingerprint}/votes</code></td>
+<td>Public</td>
+<td>Fetch community edit vote tally and ballots for the active dispute round.</td>
+</tr>
+<tr>
+<td><code>voteDisc(fingerprint, payload)</code></td>
+<td><code>POST /v1/disc/{fingerprint}/vote</code></td>
+<td>Required</td>
+<td>Cast or update a community edit vote (<code>approve</code>, <code>reject</code>, <code>abstain</code>) with optional <code>rationale</code>.</td>
+</tr>
+<tr>
+<td><code>listDisputed(params?)</code></td>
+<td><code>GET /v1/disc/disputed</code></td>
+<td>Public</td>
+<td>List currently disputed discs.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="sets-search-stats">Sets, Search &amp; Stats<a class="headerlink" href="#sets-search-stats" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>HTTP Endpoint</th>
+<th>Auth</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>createSet(payload)</code></td>
+<td><code>POST /v1/set</code></td>
+<td>Required</td>
+<td>Create a multi-disc set.</td>
+</tr>
+<tr>
+<td><code>searchSets(params?)</code></td>
+<td><code>GET /v1/set</code></td>
+<td>Public</td>
+<td>Search multi-disc sets (<code>q</code>, <code>page</code>).</td>
+</tr>
+<tr>
+<td><code>getSet(setId)</code></td>
+<td><code>GET /v1/set/{setId}</code></td>
+<td>Public</td>
+<td>Retrieve a multi-disc set and its member discs.</td>
+</tr>
+<tr>
+<td><code>patchSet(setId, payload)</code></td>
+<td><code>PATCH /v1/set/{setId}</code></td>
+<td>Required</td>
+<td>Update multi-disc set metadata.</td>
+</tr>
+<tr>
+<td><code>search(params?)</code></td>
+<td><code>GET /v1/search</code></td>
+<td>Public</td>
+<td>Search discs by query (<code>q</code>, <code>type</code>, <code>year</code>, <code>page</code>).</td>
+</tr>
+<tr>
+<td><code>getStats()</code></td>
+<td><code>GET /v1/stats</code></td>
+<td>Public</td>
+<td>Retrieve database totals and breakdowns.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="sync">Sync<a class="headerlink" href="#sync" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>HTTP Endpoint</th>
+<th>Auth</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>getSyncHead()</code></td>
+<td><code>GET /v1/sync/head</code></td>
+<td>Public</td>
+<td>Retrieve <code>protocol_version</code>, <code>head_seq</code>, and <code>last_updated</code>.</td>
+</tr>
+<tr>
+<td><code>getSyncDiff(params?)</code></td>
+<td><code>GET /v1/sync/diff</code></td>
+<td>Public</td>
+<td>Fetch incremental <code>SyncDiffRecord</code> stream (<code>since</code>, <code>limit</code>).</td>
+</tr>
+<tr>
+<td><code>getSyncSnapshot()</code></td>
+<td><code>GET /v1/sync/snapshot</code></td>
+<td>Public</td>
+<td>Fetch latest snapshot metadata (<code>url</code>, <code>sha256</code>, <code>snapshot_seq</code>, <code>record_count</code>).</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="cross-language-fingerprint-parity">Cross-Language Fingerprint Parity<a class="headerlink" href="#cross-language-fingerprint-parity" title="Permanent link">&para;</a></h2>
+<p><code>@oviddb/client</code> is guaranteed to produce <strong>bit-for-bit identical</strong> fingerprints, canonical strings, and structural metadata (<code>fingerprint</code>, <code>canonicalString</code>, <code>format</code>, <code>discSide</code>, <code>aspectRatio</code>, <code>isHybridDvdAudio</code>, and <code>aacsFingerprint</code>) to Python <code>ovid-client</code> across:</p>
+<ul>
+<li><strong>DVD (<code>OVID-DVD-1</code>):</strong> single-VTS, multi-VTS, empty-PGC, invalid-BCD nibble clamping, double-sided (<code>disc_side</code> <code>1</code> &amp; <code>2</code>), <code>4:3</code> / <code>16:9</code> aspect ratios, and hybrid DVD-Audio (<code>AUDIO_TS</code> + <code>VIDEO_TS</code>).</li>
+<li><strong>Blu-ray &amp; UHD (<code>OVID-BD-2</code> + Tier-1 AACS):</strong> standard BD/UHD discs, short-menu filtering (<code>&lt; 60s</code>), loop-padded decoys (<code>&gt; 2</code> repeats), duplicate clip-sequence decoys, tie-break ordering, multi-language audio/subtitle stream encoding, and <code>AACS/Unit_Key_RO.inf</code> (<code>bd1-aacs-*</code> / <code>uhd1-aacs-*</code>).</li>
+</ul>
+<p>Parity is enforced on every pull request and release by <a href="https://github.com/The-Artificer-of-Ciphers-LLC/OVID/blob/main/tests/test_js_parity.py"><code>tests/test_js_parity.py</code></a>, which builds binary IFO/MPLS fixtures using <code>ovid-client</code>'s Python fixture generators and invokes <code>js-client/dist/index.js</code> under Node.js to assert exact equality:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nb">cd</span><span class="w"> </span>js-client<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>ci<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>run<span class="w"> </span>typecheck<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>run<span class="w"> </span>build<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span><span class="nb">test</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nv">PYTHONPATH</span><span class="o">=</span>api:ovid-client/src<span class="w"> </span>pytest<span class="w"> </span>tests/test_js_parity.py<span class="w"> </span>-v
+</code></pre></div>
+<blockquote>
+<p><strong>Note:</strong> <code>@oviddb/client</code> computes pure-JS structural fingerprints (<code>dvd1-*</code>, <code>bd2-*</code>, <code>uhd2-*</code>, <code>bd1-aacs-*</code>, <code>uhd1-aacs-*</code>). When <code>libdvdread</code> is installed, Python <code>ovid-client</code> additionally computes <code>dvdread1-*</code> as primary and registers <code>dvd1-*</code> as an alias; <code>OvidClient.lookupDisc()</code> resolves both seamlessly.</p>
+</blockquote>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
