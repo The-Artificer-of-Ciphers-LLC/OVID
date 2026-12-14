@@ -32,6 +32,7 @@ logger = logging.getLogger("arm.identify")
 
 try:
     from arm.ripper.identify_ovid import (
+        capture_disc_snapshot,
         lookup_ovid,
         fingerprint_disc,
         fingerprint_disc_with_identity,
@@ -42,6 +43,7 @@ try:
 except ImportError:
     try:
         from arm.identify_ovid import (  # type: ignore[no-redef]
+            capture_disc_snapshot,
             lookup_ovid,
             fingerprint_disc,
             fingerprint_disc_with_identity,
@@ -52,6 +54,7 @@ except ImportError:
     except ImportError:
         try:
             from ovid_arm.identify_ovid import (  # type: ignore[no-redef]
+                capture_disc_snapshot,
                 lookup_ovid,
                 fingerprint_disc,
                 fingerprint_disc_with_identity,
@@ -62,6 +65,7 @@ except ImportError:
         except ImportError:
             try:
                 from identify_ovid import (  # type: ignore[no-redef]
+                    capture_disc_snapshot,
                     lookup_ovid,
                     fingerprint_disc,
                     fingerprint_disc_with_identity,
@@ -71,6 +75,7 @@ except ImportError:
                 )
             except ImportError:
                 logger.warning("identify_ovid module not found — OVID lookup disabled")
+                capture_disc_snapshot = None  # type: ignore[assignment]
                 lookup_ovid = None  # type: ignore[assignment]
                 fingerprint_disc = None  # type: ignore[assignment]
                 fingerprint_disc_with_identity = None  # type: ignore[assignment]
@@ -327,6 +332,7 @@ def identify(job: Any) -> Any:
     ovid_enabled = os.environ.get("OVID_ENABLED", "true").lower() != "false"
     ovid_fingerprint = None
     ovid_fingerprint_aliases: list[str] = []
+    disc_snapshot: dict[str, Any] | None = None
 
     if ovid_enabled:
         # ARM mounts discs at job.mountpoint (e.g. /mnt/dev/sr0)
@@ -343,6 +349,14 @@ def identify(job: Any) -> Any:
                 if hit:
                     # OVID populated the job — skip OMDB entirely
                     return job
+                if ovid_fingerprint and capture_disc_snapshot is not None:
+                    # Capture disc structure before original.identify() unmounts the drive.
+                    try:
+                        disc_snapshot = capture_disc_snapshot(disc_path)
+                    except Exception:  # noqa: BLE001
+                        logger.warning(
+                            "OVID disc snapshot capture raised unexpectedly — ignoring"
+                        )
 
     # ── Delegate to original ARM identify ─────────────────────────────
     original = _load_original()
@@ -366,10 +380,10 @@ def identify(job: Any) -> Any:
         )
         api_url = os.environ.get("OVID_API_URL", "http://ovid-prod-api:8000")
 
+        full_ok = False
         if submit_mode == "off":
             pass
         elif submit_mode == "auto":
-            full_ok = False
             if (
                 submit_full_to_ovid is not None
                 and getattr(job, "hasnicetitle", False)
@@ -382,16 +396,16 @@ def identify(job: Any) -> Any:
                         if getattr(job, "video_type", "") == "series"
                         else "movie"
                     )
-                    full_ok = bool(
-                        submit_full_to_ovid(
-                            disc_path,
-                            title=job.title,
-                            year=getattr(job, "year", None),
-                            imdb_id=job.imdb_id,
-                            content_type=content_type,
-                            api_url=api_url,
-                        )
-                    )
+                    full_kwargs: dict[str, Any] = {
+                        "title": job.title,
+                        "year": getattr(job, "year", None),
+                        "imdb_id": job.imdb_id,
+                        "content_type": content_type,
+                        "api_url": api_url,
+                    }
+                    if disc_snapshot is not None:
+                        full_kwargs["disc_snapshot"] = disc_snapshot
+                    full_ok = bool(submit_full_to_ovid(disc_path, **full_kwargs))
                 except Exception:  # noqa: BLE001
                     logger.warning(
                         "OVID full submit raised unexpectedly — falling back to register"
@@ -421,23 +435,34 @@ def identify(job: Any) -> Any:
                 except Exception:  # noqa: BLE001
                     logger.warning("OVID auto-register raised unexpectedly — ignoring")
 
-        if (
+        should_record_pending = (
             submit_mode in ("register", "off")
+            or (submit_mode == "auto" and not full_ok)
+        )
+        if (
+            should_record_pending
             and os.environ.get("OVID_STATE_DIR")
             and record_pending_disc is not None
         ):
             try:
-                record_pending_disc(
-                    disc_path,
-                    fingerprint=ovid_fingerprint,
-                    fingerprint_aliases=ovid_fingerprint_aliases,
-                    disc_format=disc_format,
-                    disc_label=disc_label,
-                    arm_title=getattr(job, "title", "") or "",
-                    arm_year=str(getattr(job, "year", "") or ""),
-                    arm_imdb_id=getattr(job, "imdb_id", "") or "",
-                    arm_video_type=getattr(job, "video_type", "") or "",
-                )
+                pending_kwargs: dict[str, Any] = {
+                    "fingerprint": ovid_fingerprint,
+                    "fingerprint_aliases": ovid_fingerprint_aliases,
+                    "disc_format": disc_format,
+                    "disc_label": disc_label,
+                    "arm_title": getattr(job, "title", "") or "",
+                    "arm_year": str(getattr(job, "year", "") or ""),
+                    "arm_imdb_id": getattr(job, "imdb_id", "") or "",
+                    "arm_video_type": getattr(job, "video_type", "") or "",
+                }
+                if (
+                    disc_snapshot is not None
+                    and disc_snapshot.get("fingerprint_json") is not None
+                ):
+                    pending_kwargs["fingerprint_json"] = disc_snapshot[
+                        "fingerprint_json"
+                    ]
+                record_pending_disc(disc_path, **pending_kwargs)
             except Exception:  # noqa: BLE001
                 logger.warning("OVID pending queue record raised unexpectedly — ignoring")
 

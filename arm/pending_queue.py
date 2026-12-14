@@ -92,6 +92,7 @@ def record_pending_disc(
     arm_imdb_id: str = "",
     arm_video_type: str = "",
     state_dir: str | None = None,
+    fingerprint_json: dict[str, Any] | None = None,
 ) -> bool:
     """Record or update an unknown disc in the local pending queue.
 
@@ -103,6 +104,11 @@ def record_pending_disc(
     try:
         target_dir, queue_path = _queue_path(state_dir)
         entries = load_pending_discs(state_dir=target_dir)
+        resolved_fp_json = (
+            fingerprint_json
+            if fingerprint_json is not None
+            else _capture_fingerprint_json(disc_path)
+        )
 
         entry: dict[str, Any] = {
             "fingerprint": fingerprint,
@@ -114,7 +120,7 @@ def record_pending_disc(
             "arm_year": str(arm_year) if arm_year else "",
             "arm_imdb_id": arm_imdb_id or "",
             "arm_video_type": arm_video_type or "",
-            "fingerprint_json": _capture_fingerprint_json(disc_path),
+            "fingerprint_json": resolved_fp_json,
             "recorded_at": datetime.now(timezone.utc).isoformat(),
         }
 
