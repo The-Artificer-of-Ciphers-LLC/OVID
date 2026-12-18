@@ -1,0 +1,47 @@
+# Turnkey Docker Compose v2 stack for OVID + Automatic Ripping Machine (ARM)
+#
+# Quick start:
+#   cp .env.example .env
+#   # Edit .env (set ARM_UID/ARM_GID, TZ, and optionally OVID_API_TOKEN)
+#   docker compose up -d
+
+services:
+  ovid-arm:
+    image: ghcr.io/the-artificer-of-ciphers-llc/ovid-arm:latest
+    # Uncomment to build locally from the repository root instead of pulling from GHCR:
+    # build:
+    #   context: ../..
+    #   dockerfile: arm/Dockerfile
+    container_name: ovid-arm
+    restart: unless-stopped
+    ports:
+      - "${ARM_WEB_PORT:-8080}:8080"
+    environment:
+      ARM_UID: "${ARM_UID:-1000}"
+      ARM_GID: "${ARM_GID:-1000}"
+      TZ: "${TZ:-UTC}"
+      OVID_ENABLED: "${OVID_ENABLED:-true}"
+      OVID_API_URL: "${OVID_API_URL:-https://api.oviddb.org}"
+      OVID_SUBMIT_MODE: "${OVID_SUBMIT_MODE:-register}"
+      OVID_API_TOKEN: "${OVID_API_TOKEN:-}"
+      OVID_STATE_DIR: "${OVID_STATE_DIR:-/home/arm/ovid/state}"
+    devices:
+      # Primary optical drive (adjust or add /dev/sr1, /dev/sg*, etc. as needed)
+      - "${OPTICAL_DEVICE:-/dev/sr0}:/dev/sr0"
+      # Uncomment for MakeMKV / SCSI generic passthrough (check `lsscsi -g` on host):
+      # - "/dev/sg0:/dev/sg0"
+      # - "/dev/sg1:/dev/sg1"
+      # Uncomment for hardware-accelerated transcoding (Intel QuickSync / VAAPI):
+      # - "/dev/dri:/dev/dri"
+    volumes:
+      - "./config:/etc/arm/config"
+      - "./logs:/home/arm/logs"
+      - "./media:/home/arm/media"
+      - "./music:/home/arm/music"
+      - "./ovid-state:/home/arm/ovid/state"
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/', timeout=5)\" || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s

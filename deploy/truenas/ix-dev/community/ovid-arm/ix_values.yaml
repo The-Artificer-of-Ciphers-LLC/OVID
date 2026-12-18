@@ -1,0 +1,13 @@
+images:
+  image:
+    repository: ghcr.io/the-artificer-of-ciphers-llc/ovid-arm
+    tag: "0.5.0"
+
+consts:
+  ovid_arm_container_name: ovid-arm
+  config_path: /etc/arm/config
+  logs_path: /home/arm/logs
+  media_path: /home/arm/media
+  music_path: /home/arm/music
+  ovid_state_path: /home/arm/ovid/state
+  internal_web_port: 8080

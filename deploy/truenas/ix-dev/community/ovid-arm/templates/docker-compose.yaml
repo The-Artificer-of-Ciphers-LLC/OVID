@@ -1,0 +1,64 @@
+{% set tpl = ix_lib.base.render.Render(values) %}
+
+{% set c1 = tpl.add_container(values.consts.ovid_arm_container_name, "image") %}
+
+{% do c1.add_caps([
+  "CHOWN",
+  "DAC_OVERRIDE",
+  "FOWNER",
+  "KILL",
+  "NET_BIND_SERVICE",
+  "SETGID",
+  "SETUID",
+  "SYS_ADMIN",
+]) %}
+
+{% if values.ovid_arm.privileged %}
+  {% do c1.set_privileged(true) %}
+  {% do tpl.notes.add_risk("Privileged mode is enabled for OVID ARM, granting extended host device access.") %}
+{% endif %}
+
+{% do c1.environment.add_env("TZ", values.ovid_arm.tz) %}
+{% do c1.environment.add_env("ARM_UID", values.run_as.user | string) %}
+{% do c1.environment.add_env("ARM_GID", values.run_as.group | string) %}
+{% do c1.environment.add_env("OVID_ENABLED", "true" if values.ovid_arm.ovid_enabled else "false") %}
+{% do c1.environment.add_env("OVID_API_URL", values.ovid_arm.ovid_api_url) %}
+{% do c1.environment.add_env("OVID_SUBMIT_MODE", values.ovid_arm.ovid_submit_mode) %}
+{% do c1.environment.add_env("OVID_STATE_DIR", values.consts.ovid_state_path) %}
+{% if values.ovid_arm.ovid_api_token %}
+  {% do c1.environment.add_env("OVID_API_TOKEN", values.ovid_arm.ovid_api_token) %}
+{% endif %}
+{% do c1.environment.add_user_envs(values.ovid_arm.additional_envs) %}
+
+{% for dev in values.ovid_arm.devices %}
+  {% do c1.devices.add_device(dev.host_path, dev.container_path) %}
+{% endfor %}
+
+{% if not values.network.host_network %}
+  {% do c1.add_port(values.network.web_port, {"container_port": values.consts.internal_web_port}) %}
+{% endif %}
+
+{% do c1.add_storage(values.consts.config_path, values.storage.config) %}
+{% do c1.add_storage(values.consts.logs_path, values.storage.logs) %}
+{% do c1.add_storage(values.consts.media_path, values.storage.media) %}
+{% do c1.add_storage(values.consts.music_path, values.storage.music) %}
+{% do c1.add_storage(values.consts.ovid_state_path, values.storage.ovid_state) %}
+{% for store in values.storage.additional_storage %}
+  {% do c1.add_storage(store.mount_path, store) %}
+{% endfor %}
+
+{% if values.labels %}
+  {% for lbl in values.labels %}
+    {% do c1.labels.add_label(lbl.key, lbl.value) %}
+  {% endfor %}
+{% endif %}
+
+{% do c1.healthcheck.set_custom_test([
+  "CMD-SHELL",
+  "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/', timeout=5)\" || exit 1",
+]) %}
+
+{% do tpl.portals.add(values.network.web_port, {"name": "Web UI", "port": values.consts.internal_web_port if values.network.host_network else None}) %}
+{% do tpl.notes.set_body("OVID ARM is running. Open the Web UI to monitor disc rips and configure ARM settings.") %}
+
+{{ tpl.render() | tojson }}

@@ -1,0 +1,274 @@
+groups:
+  - name: OVID & ARM Configuration
+    description: Configure OVID integration, optical drive devices, and runtime environment
+  - name: User and Group Configuration
+    description: Configure UID and GID for file ownership (TrueNAS apps user defaults to 568)
+  - name: Network Configuration
+    description: Configure web UI port and networking mode
+  - name: Storage Configuration
+    description: Configure persistent storage for ARM config, logs, media, music, and OVID state
+  - name: Labels Configuration
+    description: Configure additional container labels
+  - name: Resources Configuration
+    description: Configure CPU and memory limits
+
+portals:
+  web_portal:
+    protocols:
+      - http
+    host:
+      - $node_ip
+    ports:
+      - $variable-network.web_port.port_number
+    path: /
+
+questions:
+  - variable: ovid_arm
+    group: OVID & ARM Configuration
+    label: OVID & ARM Settings
+    schema:
+      type: dict
+      attrs:
+        - variable: tz
+          label: Timezone
+          description: IANA timezone for container logs and rip timestamps
+          schema:
+            type: string
+            $ref:
+              - definitions/timezone
+            default: UTC
+            required: true
+        - variable: ovid_enabled
+          label: Enable OVID Integration
+          description: Enable OVID optical disc fingerprinting and metadata lookup
+          schema:
+            type: boolean
+            default: true
+            required: true
+        - variable: ovid_api_url
+          label: OVID API URL
+          description: Base URL of the OVID API server
+          schema:
+            type: string
+            default: https://api.oviddb.org
+            required: true
+        - variable: ovid_submit_mode
+          label: OVID Submit Mode
+          description: How newly identified or ripped discs are submitted to OVID
+          schema:
+            type: string
+            default: register
+            required: true
+            enum:
+              - value: register
+                description: Register/queue disc metadata when an API token is configured
+              - value: auto
+                description: Automatically submit new discs without confirmation
+              - value: "off"
+                description: Lookup only; do not submit new discs
+        - variable: ovid_api_token
+          label: OVID API Token
+          description: Optional bearer token for submitting new discs to OVID
+          schema:
+            type: string
+            private: true
+            default: ""
+        - variable: devices
+          label: Optical Drive Devices
+          description: Host optical drive devices to pass through (e.g. /dev/sr0, /dev/sg0)
+          schema:
+            type: list
+            default:
+              - host_path: /dev/sr0
+                container_path: /dev/sr0
+            items:
+              - variable: device_entry
+                label: Device
+                schema:
+                  type: dict
+                  attrs:
+                    - variable: host_path
+                      label: Host Device Path
+                      schema:
+                        type: string
+                        required: true
+                        empty: false
+                    - variable: container_path
+                      label: Container Device Path
+                      schema:
+                        type: string
+                        required: true
+                        empty: false
+        - variable: privileged
+          label: Privileged Mode
+          description: Grant extended privileges (only enable if device passthrough alone fails)
+          schema:
+            type: boolean
+            default: false
+        - variable: additional_envs
+          label: Additional Environment Variables
+          schema:
+            type: list
+            default: []
+            items:
+              - variable: env_entry
+                label: Environment Variable
+                schema:
+                  type: dict
+                  attrs:
+                    - variable: name
+                      label: Name
+                      schema:
+                        type: string
+                        required: true
+                        empty: false
+                    - variable: value
+                      label: Value
+                      schema:
+                        type: string
+                        default: ""
+
+  - variable: run_as
+    group: User and Group Configuration
+    label: User and Group IDs
+    schema:
+      type: dict
+      attrs:
+        - variable: user
+          label: ARM User ID (ARM_UID)
+          description: User ID used for ripped media and configuration files (568 = TrueNAS apps)
+          schema:
+            type: int
+            default: 568
+            min: 0
+            required: true
+        - variable: group
+          label: ARM Group ID (ARM_GID)
+          description: Group ID used for ripped media and configuration files (568 = TrueNAS apps)
+          schema:
+            type: int
+            default: 568
+            min: 0
+            required: true
+
+  - variable: network
+    group: Network Configuration
+    label: Network Settings
+    schema:
+      type: dict
+      attrs:
+        - variable: host_network
+          label: Host Network
+          description: Use the host network namespace instead of bridge networking
+          schema:
+            type: boolean
+            default: false
+        - variable: web_port
+          label: Web UI Port
+          schema:
+            $ref:
+              - definitions/port
+            attrs: []
+            default:
+              bind_mode: published
+              port_number: 8080
+
+  - variable: storage
+    group: Storage Configuration
+    label: Storage
+    schema:
+      type: dict
+      attrs:
+        - variable: config
+          label: ARM Config Storage
+          schema:
+            $ref:
+              - definitions/storage
+            attrs: []
+            default:
+              type: ix_volume
+              ix_volume_config:
+                dataset_name: config
+        - variable: logs
+          label: ARM Logs Storage
+          schema:
+            $ref:
+              - definitions/storage
+            attrs: []
+            default:
+              type: ix_volume
+              ix_volume_config:
+                dataset_name: logs
+        - variable: media
+          label: Ripped Video Media Storage
+          schema:
+            $ref:
+              - definitions/storage
+            attrs: []
+            default:
+              type: ix_volume
+              ix_volume_config:
+                dataset_name: media
+        - variable: music
+          label: Ripped Music Storage
+          schema:
+            $ref:
+              - definitions/storage
+            attrs: []
+            default:
+              type: ix_volume
+              ix_volume_config:
+                dataset_name: music
+        - variable: ovid_state
+          label: OVID State Storage
+          schema:
+            $ref:
+              - definitions/storage
+            attrs: []
+            default:
+              type: ix_volume
+              ix_volume_config:
+                dataset_name: ovid_state
+        - variable: additional_storage
+          label: Additional Storage
+          schema:
+            type: list
+            default: []
+            items:
+              - variable: storage_entry
+                label: Storage Entry
+                schema:
+                  $ref:
+                    - definitions/storage
+                  attrs: []
+
+  - variable: labels
+    group: Labels Configuration
+    label: Container Labels
+    schema:
+      type: list
+      default: []
+      items:
+        - variable: label_entry
+          label: Label
+          schema:
+            type: dict
+            attrs:
+              - variable: key
+                label: Key
+                schema:
+                  type: string
+                  required: true
+              - variable: value
+                label: Value
+                schema:
+                  type: string
+                  default: ""
+
+  - variable: resources
+    group: Resources Configuration
+    label: Resources
+    schema:
+      $ref:
+        - definitions/resources
+      attrs: []
