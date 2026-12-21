@@ -1,6 +1,6 @@
 # How to install `ovid-client`
 
-`ovid-client` requires **Python 3.11+** (standalone release tarballs are also available on [GitHub Releases](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases)).
+`ovid-client` requires **Python 3.10+** (standalone release tarballs are also available on [GitHub Releases](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases)).
 
 ## Install with pip
 

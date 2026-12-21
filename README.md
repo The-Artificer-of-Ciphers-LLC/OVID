@@ -9,7 +9,7 @@
 [![Data License](https://img.shields.io/badge/data%20license-CC0%201.0-lightgrey)](docs/data-license.md)
 [![Sponsor](https://img.shields.io/github/sponsors/trek-e?label=Sponsor&logo=githubsponsors&color=ea4aaa)](https://github.com/sponsors/trek-e)
 
-OVID (`v0.5.1`) is an open, community-driven database of optical disc fingerprints (DVD, Blu-ray, and 4K UHD). It lets media software identify discs by structure, retrieve accurate metadata, and integrate with tools like [ARM (Automatic Ripping Machine)](docs/arm-integration.md).
+OVID (`v0.5.2`) is an open, community-driven database of optical disc fingerprints (DVD, Blu-ray, and 4K UHD). It lets media software identify discs by structure, retrieve accurate metadata, and integrate with tools like [ARM (Automatic Ripping Machine)](docs/arm-integration.md).
 
 All disc metadata is dedicated to the public domain under **[CC0 1.0 Universal](docs/data-license.md)**. Software is licensed under **[AGPL-3.0-or-later](LICENSE)**.
 
@@ -51,7 +51,7 @@ docker compose exec api python scripts/seed.py
 
 ## Status & Releases
 
-- **`v0.5.1`** (2026-12-20, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.5.1), `ovid-client` on PyPI, `@oviddb/client` on npm, `ovid-arm` on GHCR) — Fixed `ovid-arm` disc snapshot capture before ARM unmounts the drive so `OVID_SUBMIT_MODE=auto` and `pending.json` retain full disc structures. Added the pre-baked `ovid-arm` GHCR multi-arch container image, Linux Docker Compose example, TrueNAS SCALE 24.10+ community app catalog item, and complete Diátaxis ARM deployment docs.
+- **`v0.5.2`** (2026-12-20, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.5.2), `ovid-client` on PyPI, `@oviddb/client` on npm, `ovid-arm` on GHCR) — Added Python 3.10 compatibility (`requires-python = ">=3.10"` with `tomli` fallback) for native installation in upstream ARM's Ubuntu 22.04 container, alongside the pre-unmount disc snapshot fix for `OVID_SUBMIT_MODE=auto` and `pending.json`. Includes the pre-baked `ovid-arm` GHCR multi-arch image, Linux Docker Compose example, TrueNAS SCALE 24.10+ community app, and Diátaxis ARM deployment guides.
 - **`v0.5.0`** (2026-12-13, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.5.0), `ovid-client` on PyPI, `@oviddb/client` on npm) — Shipped Milestone 0.5 with the official `ovid-arm` integration package, CLI (`doctor`, `install`, `uninstall`, `lookup`, `rename`, `pending`), unknown-disc pending queue, and Plex/Jellyfin/Emby post-rip renamer. Added a cloud-ready Kubernetes (Kustomize) deployment stack (`deploy/k8s/`) and automated `ovid-arm` wheel publishing on release tags.
 - **`v0.4.4`** (2026-12-13, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.4.4)) — Added automatic disc ejection after single-disc wizard runs and DVD volume-title TMDB search hints to speed up imports. Introduced non-TMDB title naming and typing in both the CLI wizard (`n # <name>`, `--label-titles`) and the Web UI so extras and documentaries can be documented cleanly.
 - **`v0.4.3`** (2026-12-13, [GitHub Release](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/tag/v0.4.3)) — Expanded the TV episode mapping wizard with inline editing commands, alternate-cut pair detection, and Disc 1 layout carry-over, alongside Web UI unmapped title filtering and official OAuth brand buttons. Hardened Tier-2 cascading replication with tombstone syncing, schema and sequence-regression guards, and a 10-node QA lab.

@@ -12,7 +12,7 @@ pip install ovid-client
 pipx install ovid-client
 ```
 
-Requires Python 3.11+.
+Requires Python 3.10+.
 
 ## CLI Quickstart
 

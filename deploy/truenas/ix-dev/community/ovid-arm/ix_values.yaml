@@ -1,7 +1,7 @@
 images:
   image:
     repository: ghcr.io/the-artificer-of-ciphers-llc/ovid-arm
-    tag: "0.5.1"
+    tag: "0.5.2"
 
 consts:
   ovid_arm_container_name: ovid-arm
