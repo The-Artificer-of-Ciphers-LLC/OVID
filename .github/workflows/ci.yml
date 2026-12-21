@@ -83,7 +83,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -r api/requirements.txt
-          pip install pytest httpx
+          pip install pytest httpx jinja2
           cd ovid-client && pip install -e '.[dev]' && cd ..
 
       - name: Run E2E tests

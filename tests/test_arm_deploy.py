@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-import jinja2
 import pytest
 import yaml
 
@@ -238,6 +237,7 @@ def test_truenas_community_app_metadata_and_schema():
 
 
 def test_truenas_template_jinja2_compiles():
+    jinja2 = pytest.importorskip("jinja2")
     template_path = TRUENAS_APP_DIR / "templates" / "docker-compose.yaml"
     source = template_path.read_text(encoding="utf-8")
     env = jinja2.Environment(extensions=["jinja2.ext.do"])
