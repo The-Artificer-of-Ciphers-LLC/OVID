@@ -169,8 +169,8 @@ def test_truenas_community_app_metadata_and_schema():
 
     app = _load_yaml(TRUENAS_APP_DIR / "app.yaml")
     assert app["annotations"]["min_scale_version"] == "24.10.2.2"
-    assert app["app_version"] == "0.5.0"
-    assert app["version"] == "1.0.0"
+    assert app["app_version"] == "0.5.1"
+    assert app["version"] == "1.0.1"
     assert app["name"] == "ovid-arm"
     assert app["train"] == "community"
     assert app["home"] == "https://oviddb.org"
@@ -196,7 +196,7 @@ def test_truenas_community_app_metadata_and_schema():
 
     ix_values = _load_yaml(TRUENAS_APP_DIR / "ix_values.yaml")
     assert ix_values["images"]["image"]["repository"] == "ghcr.io/the-artificer-of-ciphers-llc/ovid-arm"
-    assert ix_values["images"]["image"]["tag"] == "0.5.0"
+    assert ix_values["images"]["image"]["tag"] == "0.5.1"
     assert ix_values["consts"]["ovid_arm_container_name"] == "ovid-arm"
     assert ix_values["consts"]["ovid_state_path"] == "/home/arm/ovid/state"
 

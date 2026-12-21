@@ -10,11 +10,11 @@ In this tutorial, we will install the `ovid-arm` integration package, sign in to
 
 ## 1. Install `ovid-client` and `ovid-arm`
 
-First, install the OVID client library and the `v0.5.0` `ovid-arm` release wheel:
+First, install the OVID client library and the `v0.5.1` `ovid-arm` release wheel:
 
 ```bash
 pip install ovid-client
-pip install https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/download/v0.5.0/ovid_arm-0.5.0-py3-none-any.whl
+pip install https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/download/v0.5.1/ovid_arm-0.5.1-py3-none-any.whl
 ```
 
 Verify that the `ovid-arm` command is available:
@@ -95,7 +95,7 @@ You will see the `OVID ARM Doctor` table:
 ┏━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Check       ┃ Status ┃ Detail                                      ┃
 ┡━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ ovid_client │ PASS   │ ovid-client 0.5.0 installed                 │
+│ ovid_client │ PASS   │ ovid-client 0.5.1 installed                 │
 │ libdvdread  │ PASS   │ libdvdread found at /usr/lib/...            │
 │ api_health  │ PASS   │ https://api.oviddb.org/health returned 200  │
 │ api_token   │ WARN   │ No OVID_API_TOKEN or .ovid_token configured │

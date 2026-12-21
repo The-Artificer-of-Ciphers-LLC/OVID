@@ -4,6 +4,13 @@ All notable changes to OVID are documented in this file.
 
 This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILESTONE.PATCH` during pre-release development. See the [product spec](docs/OVID-product-spec.md) for the versioning scheme.
 
+## [0.5.1] — 2026-12-20
+
+### Added & Changed
+- **Pre-unmount disc snapshot capture (`arm/identify.py`, `arm/identify_ovid.py`, `arm/pending_queue.py`, #105):** Captured disc structures before ARM unmounts the drive so `OVID_SUBMIT_MODE=auto` and `pending.json` always retain full fingerprint data.
+- **Pre-baked `ovid-arm` Docker image & TrueNAS SCALE community app (#106):** Added `arm/Dockerfile` (`ghcr.io/the-artificer-of-ciphers-llc/ovid-arm`), a multi-arch GHCR release job, a Linux Docker Compose example (`deploy/docker-arm/`), and a hosted TrueNAS SCALE 24.10+ community app catalog item (`deploy/truenas/ix-dev/community/ovid-arm/` and `deploy/truenas/custom-app.docker-compose.yaml`).
+- **ARM & deployment documentation (#104, #107):** Added complete Diátaxis documentation for ARM quickstart, Linux Docker Compose, TrueNAS SCALE deployment, and the `ovid-arm` reference.
+
 ## [0.5.0] — 2026-12-13
 
 ### Added & Changed
