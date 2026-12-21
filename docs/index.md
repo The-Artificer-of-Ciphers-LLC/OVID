@@ -1,6 +1,6 @@
 # OVID — Open Video Disc Database
 
-OVID (`v0.5.1`) is an open, community-driven database of optical disc fingerprints (DVD, Blu-ray, and 4K UHD). It lets media software identify discs by structure, retrieve metadata, and integrate with tools like [ARM](arm-integration.md).
+OVID (`v0.5.2`) is an open, community-driven database of optical disc fingerprints (DVD, Blu-ray, and 4K UHD). It lets media software identify discs by structure, retrieve metadata, and integrate with tools like [ARM](arm-integration.md).
 
 All disc metadata is released under [CC0 1.0 Universal](data-license.md) — free to use, mirror, and redistribute.
 

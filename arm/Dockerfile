@@ -24,7 +24,7 @@ RUN (pip3 install --no-cache-dir --root-user-action=ignore --break-system-packag
 
 # Build-time verification of CLI, Python imports, and original identify.py backup contract
 RUN ovid-arm --help >/dev/null \
-    && python3 -c "import ovid, ovid_arm" \
+    && python3 -c "import ovid, ovid_arm" && python3 -c "import ovid.config" \
     && test -f /opt/arm/arm/ripper/identify_original.py \
     && python3 -c "import ast, sys; tree = ast.parse(open('/opt/arm/arm/ripper/identify_original.py').read()); defs = {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}; sys.exit(0 if ('identify' in defs or 'identify_dvd' in defs) else 1)"
 

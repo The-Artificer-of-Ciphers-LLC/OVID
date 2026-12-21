@@ -4,6 +4,11 @@ All notable changes to OVID are documented in this file.
 
 This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILESTONE.PATCH` during pre-release development. See the [product spec](docs/OVID-product-spec.md) for the versioning scheme.
 
+## [0.5.2] — 2026-12-20
+
+### Fixed & Changed
+- **Python 3.10 compatibility (`ovid-client`, `ovid-arm`, `arm/Dockerfile`):** Lowered `requires-python` to `>=3.10` in both `ovid-client` and `ovid-arm` and added a `tomli>=2.0; python_version < '3.11'` fallback in `ovid.config` so `ovid-client` and `ovid-arm` install natively in the upstream ARM Ubuntu 22.04 / Python 3.10 container and publish multi-arch `ghcr.io/the-artificer-of-ciphers-llc/ovid-arm` images cleanly.
+
 ## [0.5.1] — 2026-12-20
 
 ### Added & Changed

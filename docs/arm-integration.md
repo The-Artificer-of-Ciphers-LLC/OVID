@@ -4,7 +4,7 @@ This guide shows you how to deploy [OVID](https://oviddb.org) into [ARM (Automat
 
 ## Prerequisites
 
-- Python `3.11+` with `ovid-client>=0.5.1` and `ovid-arm==0.5.1` installed (see the [`ovid-arm` reference](ovid-arm-reference.md#package-installation)).
+- Python `3.10+` with `ovid-client>=0.5.2` and `ovid-arm==0.5.2` installed (see the [`ovid-arm` reference](ovid-arm-reference.md#package-installation)).
 - For Docker ARM: Docker, Docker Compose `v2.0+`, and a running OVID API stack (or access to `https://api.oviddb.org`).
 - For bare-metal ARM: write access to ARM's ripper directory (default `/opt/arm/arm/ripper`).
 - An OVID API token (`OVID_API_TOKEN` or `/home/arm/ovid/.ovid_token`) if you want ARM to register or submit unknown discs.
@@ -31,13 +31,13 @@ If you run ARM in Docker using [`docker-compose.arm.yml`](https://github.com/The
     docker rm -f "$cid"
     ```
 
-3. Copy the `ovid-client` wheel into `/home/arm/ovid/` (matching `OVID_CLIENT_WHEEL`, default `ovid_client-0.5.1-py3-none-any.whl`):
+3. Copy the `ovid-client` wheel into `/home/arm/ovid/` (matching `OVID_CLIENT_WHEEL`, default `ovid_client-0.5.2-py3-none-any.whl`):
 
     ```bash
-    pip download --no-deps --dest /home/arm/ovid ovid-client==0.5.1
+    pip download --no-deps --dest /home/arm/ovid ovid-client==0.5.2
     ```
 
-    Optionally place the `ovid_arm-0.5.1-py3-none-any.whl` wheel in `/home/arm/ovid/` as well; `entrypoint_wrapper.sh` installs it automatically on container startup.
+    Optionally place the `ovid_arm-0.5.2-py3-none-any.whl` wheel in `/home/arm/ovid/` as well; `entrypoint_wrapper.sh` installs it automatically on container startup.
 
 4. Start the ARM container:
 

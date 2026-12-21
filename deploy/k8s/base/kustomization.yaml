@@ -18,8 +18,8 @@ resources:
 # Secret out-of-band (kubectl create secret / SealedSecrets / External Secrets).
 
 images:
-  # Bump newTag to "v0.5.1" at release.
+  # Bump newTag to "v0.5.2" at release.
   - name: ghcr.io/the-artificer-of-ciphers-llc/ovid-api
-    newTag: "v0.5.1"
+    newTag: "v0.5.2"
   - name: ghcr.io/the-artificer-of-ciphers-llc/ovid-web
-    newTag: "v0.5.1"
+    newTag: "v0.5.2"
