@@ -13,7 +13,7 @@ pip install ovid-arm
 Or install from a release wheel downloaded from [GitHub Releases](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases):
 
 ```bash
-pip install ovid_client-0.5.0-py3-none-any.whl ovid_arm-0.5.0-py3-none-any.whl
+pip install ovid_client-0.5.1-py3-none-any.whl ovid_arm-0.5.1-py3-none-any.whl
 ```
 
 ## CLI Subcommands (`ovid-arm`)

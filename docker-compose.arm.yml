@@ -130,8 +130,8 @@ services:
         bind:
           create_host_path: false
       - type: bind
-        source: "${ARM_OVID_DIR:-/home/arm/ovid}/${OVID_CLIENT_WHEEL:-ovid_client-0.5.0-py3-none-any.whl}"
-        target: "/home/arm/ovid/${OVID_CLIENT_WHEEL:-ovid_client-0.5.0-py3-none-any.whl}"
+        source: "${ARM_OVID_DIR:-/home/arm/ovid}/${OVID_CLIENT_WHEEL:-ovid_client-0.5.1-py3-none-any.whl}"
+        target: "/home/arm/ovid/${OVID_CLIENT_WHEEL:-ovid_client-0.5.1-py3-none-any.whl}"
         read_only: true
         bind:
           create_host_path: false

@@ -1,6 +1,6 @@
 # CLI & Configuration Reference (`ovid-arm`)
 
-Technical reference for the `ovid-arm` package, CLI subcommands, environment variables, container bind mounts, JSON schemas, post-rip folder mappings, and fallback behavior (`v0.5.0`).
+Technical reference for the `ovid-arm` package, CLI subcommands, environment variables, container bind mounts, JSON schemas, post-rip folder mappings, and fallback behavior (`v0.5.1`).
 
 ---
 
@@ -9,13 +9,13 @@ Technical reference for the `ovid-arm` package, CLI subcommands, environment var
 | Property | Value |
 |---|---|
 | Distribution name | `ovid-arm` |
-| Version | `0.5.0` |
+| Version | `0.5.1` |
 | Python import package | `ovid_arm` (avoids shadowing ARM's `/opt/arm/arm/` package) |
 | Console entrypoint | `ovid-arm` (`ovid_arm.cli:main`) |
 | Python requirement | `>=3.11` |
-| Dependencies | `ovid-client>=0.5.0`, `click>=8.0`, `requests>=2.28`, `rich>=13.0` |
+| Dependencies | `ovid-client>=0.5.1`, `click>=8.0`, `requests>=2.28`, `rich>=13.0` |
 | License | `AGPL-3.0-or-later` |
-| `v0.5.0` wheel URL | `https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/download/v0.5.0/ovid_arm-0.5.0-py3-none-any.whl` |
+| `v0.5.1` wheel URL | `https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/download/v0.5.1/ovid_arm-0.5.1-py3-none-any.whl` |
 
 ---
 
@@ -26,7 +26,7 @@ Published from `arm/Dockerfile` on release tags (`v*`) by `.github/workflows/rel
 | Property | Value |
 |---|---|
 | Image repository | `ghcr.io/the-artificer-of-ciphers-llc/ovid-arm` |
-| Tags | `:<version>` (e.g. `0.5.0`), `:latest` |
+| Tags | `:<version>` (e.g. `0.5.1`), `:latest` |
 | Architectures | `linux/amd64`, `linux/arm64` |
 | Base image | `automaticrippingmachine/automatic-ripping-machine:latest` (`ARM_BASE_IMAGE` build arg) |
 | Exposed web UI port | `8080` |
@@ -232,7 +232,7 @@ ovid-arm pending clear [OPTIONS]
 | `OVID_API_TOKEN` | *(empty)* | Bearer JWT for authenticated submissions. Falls back to `/home/arm/ovid/.ovid_token`. |
 | `OVID_SUBMIT_MODE` | `register` | Unknown-disc behavior on miss: `register` (`POST /v1/disc/register` + local queue), `auto` (full `POST /v1/disc` when ARM metadata exists, else `register`), or `off` (local queue only). |
 | `OVID_STATE_DIR` | `/home/arm/ovid/state` | Directory for `pending.json` and `ovid_manifest_<id>.json` files. |
-| `OVID_CLIENT_WHEEL` | `ovid_client-0.5.0-py3-none-any.whl` | Wheel filename inside `ARM_OVID_DIR` installed by `entrypoint_wrapper.sh`. |
+| `OVID_CLIENT_WHEEL` | `ovid_client-0.5.1-py3-none-any.whl` | Wheel filename inside `ARM_OVID_DIR` installed by `entrypoint_wrapper.sh`. |
 | `OVID_NETWORK` | `ovid-prod_default` | External Docker network joined by `docker-compose.arm.yml`. |
 
 ### ARM & Docker Compose Variables

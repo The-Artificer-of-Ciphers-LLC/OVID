@@ -21,12 +21,12 @@ class TestPyprojectMetadata:
 
         project = data["project"]
         assert project["name"] == "ovid-arm"
-        assert project["version"] == __version__ == "0.5.0"
+        assert project["version"] == __version__ == "0.5.1"
         assert project["readme"] == "README.md"
         assert project["license"] == "AGPL-3.0-or-later"
         assert project["requires-python"] == ">=3.11"
         assert set(project["dependencies"]) == {
-            "ovid-client>=0.5.0",
+            "ovid-client>=0.5.1",
             "click>=8.0",
             "requests>=2.28",
             "rich>=13.0",
