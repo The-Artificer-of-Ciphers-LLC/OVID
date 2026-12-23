@@ -6,11 +6,7 @@ OVID integration, CLI, and installer for the [Automatic Ripping Machine (ARM)](h
 
 ## Installation
 
-```bash
-pip install ovid-arm
-```
-
-Or install the wheel from [GitHub Releases](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases), which pulls in `ovid-client` from PyPI:
+Install the wheel from [GitHub Releases](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases), which pulls in `ovid-client` from PyPI:
 
 ```bash
 pip install https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/download/v0.5.2/ovid_arm-0.5.2-py3-none-any.whl
