@@ -4,7 +4,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/The-Artificer-of-Ciphers-LLC/OVID)](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases)
 [![PyPI ovid-client](https://img.shields.io/pypi/v/ovid-client?label=PyPI%20ovid-client)](https://pypi.org/project/ovid-client/)
 [![npm @oviddb/client](https://img.shields.io/npm/v/%40oviddb/client?label=npm%20%40oviddb%2Fclient)](https://www.npmjs.com/package/@oviddb/client)
-[![Docs](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/actions/workflows/docs.yml/badge.svg)](https://the-artificer-of-ciphers-llc.github.io/OVID/)
+[![Docs](https://github.com/The-Artificer-of-Ciphers-LLC/OVID/actions/workflows/docs.yml/badge.svg)](https://docs.oviddb.org/)
 [![Code License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE)
 [![Data License](https://img.shields.io/badge/data%20license-CC0%201.0-lightgrey)](docs/data-license.md)
 [![Sponsor](https://img.shields.io/github/sponsors/trek-e?label=Sponsor&logo=githubsponsors&color=ea4aaa)](https://github.com/sponsors/trek-e)

@@ -35,7 +35,7 @@ class TestPyprojectMetadata:
         assert project["urls"]["Homepage"] == "https://oviddb.org"
         assert (
             project["urls"]["Documentation"]
-            == "https://the-artificer-of-ciphers-llc.github.io/OVID/arm-integration/"
+            == "https://docs.oviddb.org/arm-integration/"
         )
         assert (
             project["urls"]["Repository"]

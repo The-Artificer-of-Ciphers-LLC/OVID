@@ -21,7 +21,7 @@ export default function Footer() {
             Sponsor
           </a>
           <a
-            href="https://the-artificer-of-ciphers-llc.github.io/OVID/"
+            href="https://docs.oviddb.org/"
             target="_blank"
             rel="noopener noreferrer"
             className="hover:text-blue-600 transition-colors"

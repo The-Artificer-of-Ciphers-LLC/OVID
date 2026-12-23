@@ -36,7 +36,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://oviddb.org"
-Documentation = "https://the-artificer-of-ciphers-llc.github.io/OVID/arm-integration/"
+Documentation = "https://docs.oviddb.org/arm-integration/"
 Repository = "https://github.com/The-Artificer-of-Ciphers-LLC/OVID"
 Funding = "https://github.com/sponsors/trek-e"
 
