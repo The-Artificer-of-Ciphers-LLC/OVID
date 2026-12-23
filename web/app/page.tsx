@@ -38,7 +38,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           <span className="text-blue-600">◉</span> OVID
         </h1>
         <p className="mt-2 text-neutral-500">
-          Search the Open Video Identification Database
+          Search the Open Video Disc Identification Database
         </p>
       </div>
 

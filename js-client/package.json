@@ -1,7 +1,7 @@
 {
   "name": "@oviddb/client",
   "version": "0.5.2",
-  "description": "TypeScript/Node.js SDK for OVID (Open Video Identification Database) — DVD, Blu-ray/UHD fingerprinting and REST API client",
+  "description": "TypeScript/Node.js SDK for OVID (Open Video Disc Identification Database) — DVD, Blu-ray/UHD fingerprinting and REST API client",
   "license": "AGPL-3.0-or-later",
   "homepage": "https://oviddb.org",
   "funding": "https://github.com/sponsors/trek-e",

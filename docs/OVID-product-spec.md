@@ -1,11 +1,11 @@
 # OVID — Open Video Disc Identification Database
-## Product Requirements Document (PRD) · v0.4.0
+## Product Requirements Document (PRD) · v0.5.2
 
 ---
 
 ## Overview
 
-**OVID** (Open Video Disc Identification Database) is an open, community-driven database that uniquely identifies physical DVD and Blu-ray discs by their structural fingerprint and maps them to rich release metadata — including disc layout, title/chapter structure, audio/subtitle tracks, and edition information. It is to video discs what MusicBrainz is to audio CDs.
+**OVID** (Open Video Disc Identification Database) is an open, community-driven database that uniquely identifies physical DVD, Blu-ray, and 4K UHD discs by their structural fingerprint and maps them to rich release metadata — including disc layout, title/chapter structure, audio/subtitle tracks, and edition information. It is to video discs what MusicBrainz is to audio CDs.
 
 **Target integration:** The [Automatic Ripping Machine (ARM)](https://github.com/automatic-ripping-machine/automatic-ripping-machine) and similar home media ripping tools.
 
@@ -101,31 +101,31 @@ A person who has contributed metadata to MusicBrainz, TMDB, or similar community
 
 **Disc Fingerprinting**
 
-- [ ] The system MUST generate a stable, deterministic fingerprint from DVD IFO file structure (number of title sets, title durations, chapter counts)
-- [ ] The system MUST generate a stable, deterministic fingerprint from Blu-ray BDMV/PLAYLIST structure (playlist files, clip durations, stream counts)
-- [ ] The same disc must always produce the same fingerprint regardless of what drive or OS reads it
-- [ ] A Python fingerprinting library (`ovid-client`) must be installable via `pip` and produce fingerprints as a standard string
+- [x] The system MUST generate a stable, deterministic fingerprint from DVD IFO file structure (number of title sets, title durations, chapter counts)
+- [x] The system MUST generate a stable, deterministic fingerprint from Blu-ray BDMV/PLAYLIST structure (playlist files, clip durations, stream counts)
+- [x] The same disc must always produce the same fingerprint regardless of what drive or OS reads it
+- [x] A Python fingerprinting library (`ovid-client`) must be installable via `pip` and produce fingerprints as a standard string
 
 **Lookup API**
 
-- [ ] `GET /disc/{fingerprint}` — returns disc metadata if known, `404` if not found
-- [ ] Response includes: movie title, year, edition name, disc number (for multi-disc sets), main feature title index, format (DVD/BD/4K UHD)
-- [ ] Response includes: per-title metadata (duration, chapter count, audio tracks with language/codec, subtitle tracks with language)
-- [ ] API returns a `confidence` field (high / medium / low) with each match
-- [ ] API must respond in under 500ms at p95
+- [x] `GET /disc/{fingerprint}` — returns disc metadata if known, `404` if not found
+- [x] Response includes: movie title, year, edition name, disc number (for multi-disc sets), main feature title index, format (DVD/BD/4K UHD)
+- [x] Response includes: per-title metadata (duration, chapter count, audio tracks with language/codec, subtitle tracks with language)
+- [x] API returns a `confidence` field (high / medium / low) with each match
+- [x] API must respond in under 500ms at p95
 
 **Submission API**
 
-- [ ] `POST /disc` — accepts a disc fingerprint plus metadata and creates a new entry (requires account)
-- [ ] Submitted entries are marked as `unverified` until a second contributor independently confirms the fingerprint
-- [ ] UPC barcode field (optional) for cross-referencing with retail product databases
+- [x] `POST /disc` — accepts a disc fingerprint plus metadata and creates a new entry (requires account)
+- [x] Submitted entries are marked as `unverified` until a second contributor independently confirms the fingerprint
+- [x] UPC barcode field (optional) for cross-referencing with retail product databases
 
 **Data Model (core)**
 
-- [ ] Disc record: fingerprint, format, region code, UPC, edition name, language, submission date, verification status
-- [ ] Release record: links disc to a canonical movie/TV release (title, year, TMDB ID, IMDB ID)
-- [ ] Title record: disc title index, type (main feature / bonus / trailer / menu), duration, chapter count
-- [ ] Track record: title reference, track type (audio/subtitle/video), language code, codec
+- [x] Disc record: fingerprint, format, region code, UPC, edition name, language, submission date, verification status
+- [x] Release record: links disc to a canonical movie/TV release (title, year, TMDB ID, IMDB ID)
+- [x] Title record: disc title index, type (main feature / bonus / trailer / menu), duration, chapter count
+- [x] Track record: title reference, track type (audio/subtitle/video), language code, codec
 
 **Web UI (minimal)**
 
@@ -143,21 +143,21 @@ A person who has contributed metadata to MusicBrainz, TMDB, or similar community
 
 ### Nice-to-Have — P1
 
-- [ ] UPC barcode lookup: `GET /disc/upc/{upc}` returns matching disc entries
+- [x] UPC barcode lookup: `GET /disc/upc/{upc}` returns matching disc entries
 - [ ] Disc label lookup: `GET /disc/label/{label}` for rough matching as a fallback
 - [ ] ARM configuration wizard: a settings screen in ARM to enable OVID as a metadata provider
-- [ ] Chapter name data (e.g., "Opening Credits", "Chapter 1: The Shire") where available
+- [x] Chapter name data (e.g., "Opening Credits", "Chapter 1: The Shire") where available
 - [ ] Duplicate/alias detection: flag when two submissions appear to be the same disc pressing
-- [ ] Community voting on conflicting entries (similar to MusicBrainz edit voting)
-- [ ] Export of full database as a CC0 data dump (monthly)
-- [ ] JavaScript/Node client library in addition to Python
+- [x] Community voting on conflicting entries (similar to MusicBrainz edit voting)
+- [x] Export of full database as a CC0 data dump (monthly)
+- [x] JavaScript/Node client library in addition to Python
 
 ---
 
 ### Future Considerations — P2
 
-- [ ] 4K UHD Blu-ray support (technically similar to BD, but different encryption layer — handle separately)
-- [ ] TV series multi-disc set support with episode-to-title mapping
+- [x] 4K UHD Blu-ray support (`uhd2-*` / `uhd1-aacs-*` fingerprints)
+- [x] TV series multi-disc set support with episode-to-title mapping
 - [ ] Integration with Jellyfin, Plex, and Emby plugins (not just ARM)
 - [ ] Mobile barcode scanning app to submit UPC + fingerprint from a phone
 - [ ] Relationship data: "this disc is the same film as X but a different cut"
@@ -371,11 +371,11 @@ No features are added in patch releases — only fixes to the preceding mileston
 
 **Exit criteria (all must be true to tag `v0.2.0`):**
 - [x] Web UI live at `oviddb.org`: search, disc detail view, submit form
-- [x] All four OAuth providers working: GitHub, Google, Apple, Mastodon
+- [x] All four headline OAuth providers working: GitHub, Google, Apple, Mastodon (plus opt-in IndieAuth)
 - [x] Linked accounts: multiple providers connectable to one account
 - [x] Two-contributor verification workflow live (unverified → verified)
 - [x] `ovid-client` Blu-ray Tier 1 (AACS Disc ID) and Tier 2 (BDMV structure) both working
-- [ ] ARM integration PR merged or under active review *(Docker shim & docs shipped; official ARM plugin & auto-import tracked in Milestone 0.5 / v0.5.0)*
+- [ ] ARM integration PR merged or under active review *(official `ovid-arm` plugin & auto-import shipped in Milestone 0.5 / v0.5.0; the upstream provider proposal is written in `docs/arm-upstream-proposal.md`)*
 - [x] Database seeded *(≥500-disc adoption target moved to community KPI; live catalog seeding ongoing)*
 - [x] API response time ≤500ms at p95 under load
 - [x] Rate limiting and basic abuse prevention live
@@ -421,7 +421,7 @@ No features are added in patch releases — only fixes to the preceding mileston
 
 ---
 
-### Milestone 0.5 — ARM Plugin & Auto-Import *(Shipped v0.5.0, 2026-12-13)*
+### Milestone 0.5 — ARM Plugin & Auto-Import *(Shipped v0.5.0–v0.5.2, 2026-12-20)*
 
 **Goal:** Create and release the official ARM (Automatic Ripping Machine) plugin so ARM can automatically identify and import discs via OVID identification (movies, multi-disc sets, and TV series episodes), with offline mirror support and non-blocking TMDB/OMDb fallback.
 
@@ -474,8 +474,8 @@ Each milestone ships documentation alongside the software. Documentation is neve
 | Document | Location | Audience | Status at release |
 |---|---|---|---|
 | Fingerprint Algorithm Spec (OVID-BD-2, Tier 1 & 2) | `docs/fingerprint-spec.md` (update) | Developers | Final |
-| Web UI user guide | `oviddb.org/docs/guide` | Home archivists | Final |
-| Disc submission guide | `oviddb.org/docs/submit` | Community contributors | Final |
+| Web UI user guide | `docs/web-guide.md` | Home archivists | Final |
+| Disc submission guide | `docs/submitting-discs.md` | Community contributors | Final |
 | ARM integration guide | `docs/arm-integration.md` + ARM wiki | ARM users | Final |
 | OAuth setup guide (for self-deployed instances) | `docs/auth-setup.md` | Operators | Final |
 | Community Code of Conduct | `CODE_OF_CONDUCT.md` | All | Final |
@@ -515,7 +515,7 @@ Each milestone ships documentation alongside the software. Documentation is neve
 | Document | Location | Audience | Status at release |
 |---|---|---|---|
 | ARM plugin installation & auto-import guide | `docs/arm-integration.md` | ARM users | Final |
-| ARM plugin configuration & troubleshooting reference | `docs/arm-integration.md` | Operators | Final |
+| ARM plugin configuration & troubleshooting reference | `docs/ovid-arm-reference.md` | Operators | Final |
 | Kubernetes (Kustomize) deployment guide | `docs/kubernetes-deployment.md` | Cloud / cluster operators | Final |
 | CHANGELOG | `CHANGELOG.md` | All | Updated |
 
@@ -542,8 +542,8 @@ Each milestone ships documentation alongside the software. Documentation is neve
 | GD3 / GetDigitalData | No (commercial) | Unknown | Partial | Active (proprietary) |
 | DVDFab Meta Info | No (proprietary) | Unknown | Partial | Limited |
 | dvdid | Yes (open source) | Yes (DVD only) | No database | Unmaintained |
-| **OVID** | **Yes (target: CC0)** | **Yes (DVD + BD)** | **Yes** | **Active (v0.4.x)** |
+| **OVID** | **Yes (CC0)** | **Yes (DVD, Blu-ray, 4K UHD)** | **Yes** | **Active (v0.5.x)** |
 
 ---
 
-*Document status: Updated for v0.5.0 · Authors: Project founders · Last updated: 2026-12-13*
+*Document status: Updated for v0.5.2 · Authors: Project founders · Last updated: 2026-12-23*

@@ -133,6 +133,8 @@ For a matched disc, you will see the `OVID Disc Lookup` table showing the title,
 └─────────────┴───────────────────────────────┘
 ```
 
+The `episodes` and `extras` rows are missing for an `unverified` disc, because OVID withholds its title layout until a second contributor [confirms it](moderation.md).
+
 ## 6. Preview a post-rip Plex/Jellyfin rename
 
 When OVID matches a disc during an ARM rip, it writes a manifest file to `/home/arm/ovid/state/ovid_manifest_<id>.json`. Preview how `ovid-arm rename` organizes ripped MakeMKV tracks without modifying any files:

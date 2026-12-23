@@ -1,6 +1,6 @@
 # JS/TS SDK Reference (`@oviddb/client`)
 
-`@oviddb/client` (`0.4.0`, Node.js 20+) is the official ESM + TypeScript SDK for OVID. It provides pure-JavaScript optical disc fingerprinting (`OVID-DVD-1`, `OVID-BD-2`, and Tier-1 AACS) and a typed client for the OVID REST API with **zero runtime dependencies**.
+`@oviddb/client` (`0.5.2`, Node.js 20+) is the official ESM + TypeScript SDK for OVID. It provides pure-JavaScript optical disc fingerprinting (`OVID-DVD-1`, `OVID-BD-2`, and Tier-1 AACS) and a typed client for the OVID REST API with **zero runtime dependencies**.
 
 For the underlying binary structures and hashing rules, see the [Disc Fingerprint Specification](fingerprint-spec.md). For REST endpoint schemas, see the [REST API Reference](api-reference.md).
 

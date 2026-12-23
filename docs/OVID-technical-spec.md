@@ -1,5 +1,5 @@
 # OVID — Open Video Disc Identification Database
-## Technical Specification · v0.4.0
+## Technical Specification · v0.5.2
 
 ---
 
@@ -820,19 +820,20 @@ def identify_disc(drive_path, settings):
 | Web UI | Next.js 16 + React 19 + Tailwind CSS | Deployed as standalone container (`web/`) |
 | Hosting | Self-managed VPS (`redshirt` nginx + `holodeck` Docker) | Cloudflare edge + PQC TLS (`X25519MLKEM768`) |
 | CDN / Rate Limiting | Cloudflare (free tier) | Rate limiting, DDoS protection, caching for read-heavy API |
-| `ovid-client` | Pure Python (3.9+) | Uses `libdvdread` bindings (Python wrapper: `python-dvdread`) and `libbluray` |
+| `ovid-client` | Pure Python (3.10+) | Built-in IFO and MPLS parsers; loads `libdvdread` through `ctypes` when it is installed |
 
 ### Dependencies for `ovid-client`
 
 ```
-libdvdread    — read DVD IFO files (C library, widely packaged)
-libbluray     — read Blu-ray BDMV/PLAYLIST files (C library, VideoLAN project)
-python-dvdread — Python bindings for libdvdread (or ctypes wrapper)
+pycdlib       — read ISO images
 requests      — HTTP client for API calls
 click         — CLI framework
+rich          — terminal output
+tomli         — TOML config on Python 3.10 only
+libdvdread    — optional C library; enables dvdread1-* primary DVD fingerprints
 ```
 
-**Note:** These C libraries are already installed on most ARM setups. `ovid-client` should detect and use them if present and raise a clear error if not.
+**Note:** `ovid-client` finds `libdvdread` at runtime. Without it, DVDs fall back to the `dvd1-*` structural fingerprint as primary.
 
 ---
 
@@ -1394,7 +1395,7 @@ Phases map directly to version milestones defined in the product spec. Each phas
 - [x] Auth: GitHub, Google, Apple OAuth; Mastodon federated login; opt-in IndieAuth (OAuth-only, no password storage)
 - [x] Linked accounts + email-match merge flow
 - [x] Two-contributor verification workflow
-- [ ] ARM pull request merged or under active maintainer review *(tracked for v0.4.0)*
+- [ ] ARM pull request merged or under active maintainer review *(official `ovid-arm` plugin shipped in v0.5.0; the upstream provider proposal is written in `docs/arm-upstream-proposal.md`)*
 - [x] Deploy to `redshirt` + `holodeck`; `api.oviddb.org` live
 - [x] `oviddb.com` / `oviddb.net` → `oviddb.org` redirects live (Cloudflare)
 - [x] Sync feed endpoints: `/v1/sync/head`, `/v1/sync/diff`, `/v1/sync/snapshot`
@@ -1423,7 +1424,7 @@ Phases map directly to version milestones defined in the product spec. Each phas
 
 ---
 
-### Phase 3 → v0.4.0 — TV Series and Scale
+### Phase 3 → v0.4.0 — TV Series and Scale *(Shipped 2026-12-12)*
 
 - [x] TV series disc entries with episode-to-title mapping (`docs/tv-series.md`)
 - [x] Community voting on conflicting disc entries (`ADR-0003`)
@@ -1431,9 +1432,20 @@ Phases map directly to version milestones defined in the product spec. Each phas
 - [x] Federated node mode: local writes + upstream submission (`ADR-0004`, `docs/federation.md`)
 - [x] Tier-2 Post-Quantum Cryptography (`ADR-0002`) + automated 90-day `ip_hash` purge
 - [ ] Catalog seeding: best-effort ≥20 TV series (`≥10,000` total discs tracked as adoption KPI toward `1.0.0`) *(physical seeding & community KPI ongoing)*
-- [ ] **Tag `v0.4.0`** *(pending release tagging)*
+- [x] **Tag `v0.4.0`**
 
 *Patch releases `0.4.1`–`0.4.x`.*
+
+---
+
+### Phase 4 → v0.5.0 — ARM Plugin and Auto-Import *(Shipped 2026-12-13)*
+
+- [x] Official `ovid-arm` package, CLI, and Docker/bare-metal installer (`docs/ovid-arm-reference.md`)
+- [x] ARM auto-import, unknown-disc registration or submission with a local pending queue, and post-rip renamer (`docs/arm-integration.md`)
+- [x] Cloud-ready Kubernetes (Kustomize) stack (`docs/kubernetes-deployment.md`)
+- [x] **Tag `v0.5.0`**
+
+*Patch releases `0.5.1`–`0.5.x`: pre-unmount disc snapshot fix, pre-baked `ovid-arm` image, TrueNAS SCALE app, Python 3.10 support.*
 
 ---
 
@@ -1448,4 +1460,4 @@ Phases map directly to version milestones defined in the product spec. Each phas
 
 ---
 
-*Document status: Updated for v0.4.0 release · Authors: Project founders · Last updated: 2026-12-13*
+*Document status: Updated for v0.5.2 · Authors: Project founders · Last updated: 2026-12-23*

@@ -9,6 +9,8 @@ This guide shows you how to deploy [OVID](https://oviddb.org) into [ARM (Automat
 - For bare-metal ARM: write access to ARM's ripper directory (default `/opt/arm/arm/ripper`).
 - An OVID API token (`OVID_API_TOKEN` or `/home/arm/ovid/.ovid_token`) if you want ARM to register or submit unknown discs.
 
+> **Episode and extras details need a `verified` disc.** For an `unverified` disc, OVID returns the release title, year, and edition but withholds the title, chapter, and track layout until a second contributor confirms it. ARM can still name the rip, but episode mapping, extras, and `ovid-arm rename` have nothing to work from until then. See [About Verification and Moderation](moderation.md).
+
 ---
 
 ## How to install OVID into Docker ARM

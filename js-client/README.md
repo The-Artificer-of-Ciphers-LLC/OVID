@@ -1,6 +1,6 @@
 # @oviddb/client
 
-Zero-dependency TypeScript / Node.js 20+ SDK for [OVID (Open Video Identification Database)](https://oviddb.org).
+Zero-dependency TypeScript / Node.js 20+ SDK for [OVID (Open Video Disc Identification Database)](https://oviddb.org).
 
 Includes:
 - **DVD (`OVID-DVD-1`)** IFO binary parser (`VIDEO_TS.IFO`, `VTS_XX_0.IFO`) and structural fingerprinter (`dvd1-*`).
