@@ -20,7 +20,7 @@ The OVID web UI is hosted at [https://oviddb.org](https://oviddb.org). The navig
 ## How to sign in and manage linked providers
 
 - Click **Login** in the navigation bar to sign in via **GitHub**, **Google**, **Apple**, or **Mastodon** (enter your instance domain).
-- Open `/settings` to view your profile and manage linked providers (at least one provider must remain linked; if a provider is already linked to your account, `/settings` displays an `already_linked` notice). Note that `/settings` provider linking supports **GitHub**, **Google**, and **Apple**; Mastodon is supported for primary sign-in and unlinking.
+- Open `/settings` to view your profile and manage linked providers (at least one provider must remain linked; if a provider is already linked to your account, `/settings` displays an `already_linked` notice). `/settings` can link **GitHub**, **Google**, **Apple**, and **Mastodon** (enter your instance domain).
 
 ## How to submit, edit, or flag/resolve disputes
 

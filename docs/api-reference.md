@@ -273,7 +273,7 @@ Search releases and their attached disc summaries using multi-token and trigram/
 | `GET /v1/auth/pending-link/{pending_link_id}` | Public | Check whether a pending confirm-gated merge ID is valid (`200 {"valid": true}` or `404`) |
 | `GET /v1/auth/me` | Auth | Return `{ "id", "username", "display_name", "role", "email_verified" }` (`Cache-Control: no-store`) |
 | `GET /v1/auth/providers` | Auth | Return `{ "providers": [...] }` linked to the current user (`Cache-Control: no-store`) |
-| `POST /v1/auth/link/{provider}` | Auth | Start confirm-gated provider link (`github`, `google`, `apple`; `mode=json` returns `{ "redirect_url" }`, otherwise `303` browser redirect; `mastodon`/`indieauth` return `400 link_requires_domain`) |
+| `POST /v1/auth/link/{provider}` | Auth | Start confirm-gated provider link (`github`, `google`, `apple`, or `mastodon` with `?domain=...`; `mode=json` returns `{ "authorize_url" }`, otherwise a browser redirect; `mastodon` without a domain and `indieauth` return `400 link_requires_domain`) |
 | `DELETE /v1/auth/unlink/{provider}` | Auth | Unlink a provider (`400 cannot_unlink_last` if only one remains) |
 
 All `/v1/auth/*` responses set `Cache-Control: no-store` via `AuthHardeningMiddleware`, and browser form-POST redirects use `303 See Other`.
