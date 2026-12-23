@@ -24,4 +24,4 @@ pip install https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases/downlo
 ## Documentation
 
 Full setup, Docker Compose, and workflow documentation is available at:
-<https://the-artificer-of-ciphers-llc.github.io/OVID/arm-integration/>
+<https://docs.oviddb.org/arm-integration/>

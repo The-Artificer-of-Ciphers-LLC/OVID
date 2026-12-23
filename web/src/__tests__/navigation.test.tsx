@@ -9,7 +9,7 @@ vi.mock("@/lib/auth", () => ({
 
 const GITHUB_URL = "https://github.com/The-Artificer-of-Ciphers-LLC/OVID";
 const SPONSOR_URL = "https://github.com/sponsors/trek-e";
-const DOCS_URL = "https://the-artificer-of-ciphers-llc.github.io/OVID/";
+const DOCS_URL = "https://docs.oviddb.org/";
 
 describe("NavBar GitHub link", () => {
   beforeEach(() => {

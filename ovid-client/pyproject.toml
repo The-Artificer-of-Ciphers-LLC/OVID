@@ -37,7 +37,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://oviddb.org"
-Documentation = "https://the-artificer-of-ciphers-llc.github.io/OVID/"
+Documentation = "https://docs.oviddb.org/"
 Repository = "https://github.com/The-Artificer-of-Ciphers-LLC/OVID"
 Changelog = "https://github.com/The-Artificer-of-Ciphers-LLC/OVID/blob/main/CHANGELOG.md"
 "Bug Tracker" = "https://github.com/The-Artificer-of-Ciphers-LLC/OVID/issues"
