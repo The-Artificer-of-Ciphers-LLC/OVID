@@ -66,4 +66,4 @@ After MakeMKV finishes ripping tracks to the staging directory, if an OVID manif
 ## Privacy & Opt-In Registration
 
 - **Read-only by default:** Lookups (`GET /v1/disc/{fingerprint}`) require no authentication and send only the structural disc fingerprint hash—no IP-identifying user metadata or file paths.
-- **Opt-in contributions:** Unknown disc registration (`POST /v1/disc/register`) and full metadata submission (`POST /v1/disc`) only run when the operator explicitly configures `OVID_API_TOKEN` and sets `OVID_SUBMIT_MODE` to `register` or `auto`. Setting `OVID_SUBMIT_MODE=off` keeps all unknown discs strictly local.
+- **Opt-in contributions:** Unknown disc registration (`POST /v1/disc/register`) and full metadata submission (`POST /v1/disc`) only run when the operator configures `OVID_API_TOKEN`; `OVID_SUBMIT_MODE` then selects `register` (the default) or `auto`. Setting `OVID_SUBMIT_MODE=off` keeps all unknown discs strictly local.
