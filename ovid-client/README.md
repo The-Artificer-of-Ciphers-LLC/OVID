@@ -34,7 +34,7 @@ ovid fingerprint /path/to/VIDEO_TS --json
 ```bash
 ovid login
 ovid scan --wizard --wait          # interactive scan & TMDB/TV episode mapping
-ovid scan /dev/sr0                 # look up a disc in the OVID database
+ovid scan /dev/sr0                 # look up a disc, and register or submit it on a miss
 ovid scan --batch /path/to/isos    # batch-scan ISOs or folders
 ovid eject                         # eject the optical drive
 ```
@@ -44,7 +44,7 @@ ovid eject                         # eject the optical drive
 ```bash
 ovid lookup dvdread1-a55f0dad707e0293e7d2493f2093838f
 ovid submit /path/to/VIDEO_TS
-ovid vote <edit-id> approve
+ovid vote <fingerprint> approve     # approve, reject, or abstain on a disputed disc
 ```
 
 The `scan --wizard` and `submit` commands run an interactive wizard: fingerprint → TMDB search → pick release → edition/multi-disc set → TV episode mapping (when applicable) → submit.
@@ -55,9 +55,16 @@ The `scan --wizard` and `submit` commands run an interactive wizard: fingerprint
 from ovid.disc import Disc
 
 disc = Disc.from_path("/path/to/VIDEO_TS")
-print(disc.fingerprint)   # e.g. "dvdread1-a55f0dad707e0293e7d2493f2093838f" or "bd2-..."
-print(disc.disc_type)     # "dvd" or "bluray"
-print(len(disc.titles))   # number of titles on the disc
+print(disc.fingerprint)   # e.g. "dvdread1-a55f0dad707e0293e7d2493f2093838f"
+print(disc.title_count)   # number of titles on the disc
+```
+
+```python
+from ovid.bd_disc import BDDisc
+
+disc = BDDisc.from_path("/path/to/disc")  # folder that contains BDMV/
+print(disc.fingerprint)   # "bd2-..." or "uhd2-..."
+print(disc.format_type)   # "bluray" or "uhd"
 ```
 
 ```python
@@ -71,9 +78,9 @@ result = client.lookup("dvdread1-a55f0dad707e0293e7d2493f2093838f")
 
 | Format | Algorithm | Status |
 |--------|-----------|--------|
-| DVD | `dvdread1-*` (`libdvdread` CRC64 primary + `dvd1-*` IFO structural alias) | ✅ Stable |
-| Blu-ray | `bd2-*` (`BD2` MPLS/AACS structural hash) | ✅ Stable |
-| 4K UHD | `bd2-*` (same as Blu-ray) | ✅ Stable |
+| DVD | `dvdread1-*` (`libdvdread` Disc ID primary + `dvd1-*` IFO structural alias) | ✅ Stable |
+| Blu-ray | `bd2-*` (`OVID-BD-2` MPLS structural hash primary + `bd1-aacs-*` AACS Disc ID alias) | ✅ Stable |
+| 4K UHD | `uhd2-*` (same algorithm as Blu-ray + `uhd1-aacs-*` alias) | ✅ Stable |
 
 ## License
 
