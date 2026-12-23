@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "OVID — Open Video Identification Database",
+  title: "OVID — Open Video Disc Identification Database",
   description:
     "Search, verify, and submit disc fingerprints for Blu-ray, DVD, and UHD releases.",
 };

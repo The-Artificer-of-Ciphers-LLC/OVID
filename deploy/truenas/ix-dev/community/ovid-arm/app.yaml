@@ -24,7 +24,7 @@ changelog_url: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/releases
 date_added: "2026-12-14"
 description: >-
   OVID ARM combines the Automatic Ripping Machine (ARM) with OVID
-  (Open Video Identification Database) optical disc fingerprinting,
+  (Open Video Disc Identification Database) optical disc fingerprinting,
   lookup, and community metadata submission.
 home: https://oviddb.org
 host_mounts: []
