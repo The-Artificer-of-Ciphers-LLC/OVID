@@ -37,13 +37,13 @@ You will see `ovid-db-1` (`healthy`), `ovid-api-1` (`Up`), `ovid-snapshots-1` (`
 
 ## 3. Initialize the database and seed a disc
 
-Run the Alembic migrations to create all 21 database tables:
+Run the Alembic migrations to create all 22 database tables:
 
 ```bash
 docker compose exec api alembic upgrade head
 ```
 
-You will see Alembic log lines ending with the latest revision (`900000000016`).
+You will see Alembic log lines ending with the latest revision (`900000000017`).
 
 Now seed the sample disc (*The Matrix*, 1999):
 
