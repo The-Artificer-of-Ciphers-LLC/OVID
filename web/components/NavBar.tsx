@@ -47,6 +47,15 @@ export default function NavBar() {
             Stats
           </Link>
           <a
+            href="https://docs.oviddb.org/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="OVID Documentation"
+            className="hover:text-blue-600 transition-colors"
+          >
+            Docs
+          </a>
+          <a
             href="https://github.com/The-Artificer-of-Ciphers-LLC/OVID"
             target="_blank"
             rel="noopener noreferrer"

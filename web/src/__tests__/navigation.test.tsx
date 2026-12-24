@@ -24,6 +24,25 @@ describe("NavBar GitHub link", () => {
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
+
+  it("renders the Docs link between Stats and GitHub", () => {
+    render(<NavBar />);
+    const docsLink = screen.getByRole("link", { name: "OVID Documentation" });
+    expect(docsLink).toBeVisible();
+    expect(docsLink).toHaveTextContent("Docs");
+    expect(docsLink).toHaveAttribute("href", DOCS_URL);
+    expect(docsLink).toHaveAttribute("target", "_blank");
+    expect(docsLink).toHaveAttribute("rel", "noopener noreferrer");
+
+    const links = screen.getAllByRole("link");
+    const statsIndex = links.findIndex((el) => el.textContent === "Stats");
+    const docsIndex = links.indexOf(docsLink);
+    const githubIndex = links.findIndex((el) => el.textContent === "GitHub");
+
+    expect(statsIndex).toBeGreaterThan(-1);
+    expect(docsIndex).toBe(statsIndex + 1);
+    expect(githubIndex).toBe(docsIndex + 1);
+  });
 });
 
 describe("Footer", () => {
