@@ -67,6 +67,7 @@ A full OVID stack runs on the user's home network (e.g., a NAS or Raspberry Pi).
 ## 2. Disc Fingerprinting Specification
 
 This is the most technically critical part of OVID. The fingerprint must be:
+
 - **Deterministic** — the same disc always produces the same fingerprint
 - **Stable** — unaffected by which drive, OS, or ripping library reads the disc
 - **Unique** — different disc pressings/editions should produce different fingerprints
@@ -130,6 +131,7 @@ VIDEO_TS/
 **Why this is stable:** Title counts, durations (in whole seconds), and chapter layouts are fixed at mastering time and are byte-for-byte identical across every physical copy of the same pressing. No filesystem metadata is used.
 
 **Known edge cases and handling:**
+
 - Malformed or truncated IFO files: fall back to best-effort parse; flag fingerprint confidence as `low`
 - Durations that differ by <2 seconds across drives (rare IFO timing inconsistencies): round to nearest second before hashing
 - Region coding does NOT affect IFO structure — fingerprint is region-agnostic by design (region is stored separately in the OVID record)
@@ -153,6 +155,7 @@ OVID uses a **two-tier approach** for Blu-ray fingerprinting, using whichever so
 #### Tier 1 — AACS Disc ID (preferred, when available)
 
 The AACS protection system stores a file called `Unit_Keys_RO.inf` in the `AACS/` directory of every pressed Blu-ray and UHD disc. The **AACS Disc ID** is the SHA-1 hash of this file. It is:
+
 - A **true industry identifier** — unique per disc pressing by design, assigned during disc mastering
 - **20 bytes (160-bit SHA-1)** — effectively no collision risk
 - **Already computed** by `libaacs` (LGPL-2.1) when the disc is being decrypted for playback or ripping
@@ -522,6 +525,7 @@ GET /v1/disc/{fingerprint}
 ```
 
 **Parameters:**
+
 - `fingerprint` (path) — a valid OVID fingerprint string (e.g., `dvd-a3f92c...`)
 
 **Response 200 — disc found:**
@@ -587,6 +591,7 @@ GET /v1/disc/{fingerprint}
 ```
 
 **Confidence field values:**
+
 - `high` — fingerprint matched a verified entry; multiple contributors confirmed
 - `medium` — fingerprint matched an unverified entry (single submission)
 - `low` — fingerprint matched via fuzzy/fallback matching (edge case)
@@ -995,6 +1000,7 @@ volumes:
 ```
 
 **Key design choices:**
+
 - The `sync` service is in a Docker Compose **profile** called `mirror`. It only starts when you explicitly run `docker compose --profile mirror up`. A plain `docker compose up` starts a standalone local instance with no sync.
 - The `api` container mounts `./api` as a volume so code changes reload instantly during development — no rebuild needed.
 - The database port is exposed locally so developers can connect with standard DB tools.
@@ -1193,6 +1199,7 @@ Returns a URL to a compressed `.ndjson.gz` file (newline-delimited JSON, one rec
 ```
 
 Initial setup workflow:
+
 1. Download snapshot → import into local PostgreSQL
 2. Set `last_synced_seq` to `snapshot_seq`
 3. Pull diff from `snapshot_seq` to current head
@@ -1287,6 +1294,7 @@ def run_daemon(conn):
 OVID uses **last-write-wins** at the canonical server — the canonical database is the authoritative source of truth. Self-hosted mirror nodes are strictly read-only replicas and never introduce conflicts.
 
 For the future **federated** mode, where local nodes can also accept submissions, the conflict model is:
+
 - Local submissions are assigned a `local_` prefixed `source_node_id`
 - When submitted upstream, the canonical server validates and may reject (e.g., if a verified entry for that fingerprint already exists with conflicting data)
 - Rejected submissions are flagged locally for human review

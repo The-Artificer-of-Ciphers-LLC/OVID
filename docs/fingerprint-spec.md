@@ -36,6 +36,7 @@ VIDEO_TS/
 ```
 
 Sources may be:
+
 - An extracted VIDEO_TS folder on disk
 - An ISO 9660 image (read via pycdlib or similar)
 - A mounted optical drive
@@ -45,6 +46,7 @@ Sources may be:
 ### Step 1: Parse VMG (VIDEO_TS.IFO)
 
 Extract from the Video Manager information file:
+
 - `VTS_count` — number of video title sets (byte offset 0x3E, 2 bytes big-endian)
 - `title_count` — number of titles in the title table (TT_SRPT)
 
@@ -82,6 +84,7 @@ Each VTS data section:
 ```
 
 Where:
+
 - `{pgc_dur}` — duration in whole seconds (integer)
 - `{pgc_chaps}` — chapter count (integer)
 - `{pgc_audio}` — comma-joined language codes (e.g. `en,fr,es`), empty string if no audio streams
@@ -221,6 +224,7 @@ Each playlist block:
 ```
 
 Where:
+
 - `play_item_count` — number of PlayItems in the playlist
 - `total_duration` — total seconds as an integer
 - `chapter_count` — number of chapter marks

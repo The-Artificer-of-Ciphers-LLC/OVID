@@ -209,18 +209,21 @@ A person who has contributed metadata to MusicBrainz, TMDB, or similar community
 This is a greenfield open-source project. There are no contractual deadlines, but a suggested phasing based on dependencies:
 
 **Phase 0 — Foundation (Months 1–2)**
+
 - Define and publish the disc fingerprinting specification
 - Build and publish `ovid-client` Python library
 - Stand up basic API (lookup + submit endpoints)
 - Seed the database with ~500 discs from contributors' own collections
 
 **Phase 1 — MVP (Months 3–4)**
+
 - Web UI for search, browse, and submit
 - ARM pull request / integration guide
 - Community moderation tooling (unverified → verified workflow)
 - Public data dump
 
 **Phase 2 — Growth (Months 5–8)**
+
 - UPC barcode lookup
 - Community voting / edit history (MusicBrainz-style)
 - Expanded client libraries
@@ -351,6 +354,7 @@ No features are added in patch releases — only fixes to the preceding mileston
 **Goal:** A working disc fingerprint algorithm and client library. No server required.
 
 **Exit criteria (all must be true to tag `v0.1.0`):**
+
 - [x] `OVID-DVD-1` fingerprint algorithm spec published as a standalone document in `docs/`
 - [x] `ovid-client` generates DVD fingerprints from a live drive and from an ISO
 - [x] Fingerprint stability validated: same disc produces identical fingerprint across ≥3 different drives on Linux and macOS
@@ -370,6 +374,7 @@ No features are added in patch releases — only fixes to the preceding mileston
 **Goal:** A usable product for the home archivist community. Publicly announced.
 
 **Exit criteria (all must be true to tag `v0.2.0`):**
+
 - [x] Web UI live at `oviddb.org`: search, disc detail view, submit form
 - [x] All four headline OAuth providers working: GitHub, Google, Apple, Mastodon (plus opt-in IndieAuth)
 - [x] Linked accounts: multiple providers connectable to one account
@@ -391,6 +396,7 @@ No features are added in patch releases — only fixes to the preceding mileston
 **Goal:** Anyone can run their own OVID node. Community governance tooling in place.
 
 **Exit criteria (all must be true to tag `v0.3.0`):**
+
 - [x] Sync feed endpoints live: `/v1/sync/head`, `/v1/sync/diff`, `/v1/sync/snapshot`
 - [x] `docker compose --profile mirror up` launches a self-hosted mirror node
 - [x] Weekly/monthly snapshot generation and hosting at `snapshots.oviddb.org`
@@ -410,6 +416,7 @@ No features are added in patch releases — only fixes to the preceding mileston
 **Goal:** TV series multi-disc sets fully supported. Community voting, JS/TS SDK, federated nodes, and Tier-2 PQC shipped.
 
 **Exit criteria (all must be true to tag `v0.4.0`):**
+
 - [x] TV series disc entries with episode-to-title mapping (`season_number`, `episode_number`, `episode_name`, TMDB season lookup)
 - [x] Community voting on conflicting disc entries (MusicBrainz edit-voting model, ADR-0003)
 - [x] `ovid-client` JavaScript/TypeScript library (`@oviddb/client`) published to npm with cross-language fingerprint parity
@@ -426,6 +433,7 @@ No features are added in patch releases — only fixes to the preceding mileston
 **Goal:** Create and release the official ARM (Automatic Ripping Machine) plugin so ARM can automatically identify and import discs via OVID identification (movies, multi-disc sets, and TV series episodes), with offline mirror support and non-blocking TMDB/OMDb fallback.
 
 **Exit criteria (all must be true to tag `v0.5.0`):**
+
 - [x] Official ARM plugin implemented and packaged/released for Automatic Ripping Machine (supporting DVD `dvdread1-*`/`dvd1-*`, Blu-ray `bd2-*`/`bd1-aacs-*`, and 4K UHD `uhd2-*`/`uhd1-aacs-*`) — `ovid-arm` package, CLI (`install`/`uninstall`/`doctor`/`lookup`/`rename`/`pending`), and Docker/bare-metal installer
 - [x] ARM auto-imports matched discs from OVID metadata (movie title/year/edition, multi-disc set metadata, and TV series episode-to-title mappings with automatic `play_all`/`combined_episode` deduplication)
 - [x] Unknown discs auto-register via `POST /v1/disc/register` (`pending_identification`) or `auto`-submit via `POST /v1/disc` when `OVID_API_TOKEN` is configured, with local pending queue (`pending.json`) and non-blocking <=5s fallback to ARM's TMDB/OMDb pipeline on miss or error
@@ -443,6 +451,7 @@ No features are added in patch releases — only fixes to the preceding mileston
 **Goal:** Stable public API contract declared. No breaking changes without a major version bump.
 
 **Exit criteria:**
+
 - [ ] All Open Questions from the product spec resolved or explicitly deferred with rationale
 - [ ] API versioning policy documented (`/v1/` frozen; new features go to `/v2/`)
 - [ ] Non-profit foundation or fiscal sponsorship in place

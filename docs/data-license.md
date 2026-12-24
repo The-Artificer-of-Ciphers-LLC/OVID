@@ -11,6 +11,7 @@ The OVID API, Web UI, and `ovid-client` are licensed under **AGPL-3.0-or-later**
 ## Zero-DRM & Anti-Circumvention Policy
 
 OVID stores **structural metadata only**. OVID explicitly prohibits uploading, storing, or distributing:
+
 - Video/audio content or disc images (`.iso`, `.mkv`, `VOB`, `M2TS`)
 - CSS, AACS, or BD+ decryption keys, Media Key Blocks, device keys, or raw `AACS/Unit_Key_RO.inf` files (`bd1-aacs-*` stores only a one-way SHA-1 digest).
 

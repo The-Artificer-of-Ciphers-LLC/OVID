@@ -230,6 +230,7 @@ disc. There are no per-table sequence columns anywhere except `discs.seq_num`.
 | `total_discs`  | integer         | `1`     | |
 
 Set membership application:
+
 - The mirror upserts the nested `disc_set` **before** writing the disc row
   (foreign-key ordering: releases → disc_sets → discs).
 - A record carrying bare `disc_set_id` **without** the nested `disc_set`
