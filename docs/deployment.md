@@ -228,6 +228,7 @@ The prod stack listens on holodeck ports 8100 (API) and 3100 (web). The **redshi
 Redshirt runs nginx inside Docker (`/root/compose/`). The vhost config is appended to `/root/compose/nginx/nginx.conf`. See [`docs/nginx-oviddb-vhosts.conf`](nginx-oviddb-vhosts.conf) for the complete reference blocks (`oviddb.org`, `www.oviddb.org`, `api.oviddb.org`, and `snapshots.oviddb.org`, including `X25519MLKEM768` and HSTS headers).
 
 Key details:
+
 - **TLS certs:** Let's Encrypt ECDSA P-384 (`secp384r1`) SAN certificate at `/etc/letsencrypt/live/oviddb.org/` covering `oviddb.org`, `www.oviddb.org`, `api.oviddb.org`, `snapshots.oviddb.org`, `staging.oviddb.org`, and `staging-api.oviddb.org`.
 - **ACME challenges:** Port-80 blocks serve `/.well-known/acme-challenge/` from `/var/www/certbot` for certbot renewal.
 - **Proxy targets:** holodeck at `192.168.0.28` (LAN IP) — web UI on port `3100`, API on port `8100`, snapshots Caddy on port `8101`.
