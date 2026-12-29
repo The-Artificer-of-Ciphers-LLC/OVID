@@ -52,7 +52,8 @@ services:
         condition: service_healthy
     # Expose on 8100 (bound to WireGuard IP by default) to avoid conflict with dev stack on 8000
     ports: !override
-      - "${OVID_BIND_HOST:-10.100.0.2}:8100:8000"
+      # Set OVID_BIND_HOST=10.100.0.2 in .env.production once wg-ovid WireGuard is active on both redshirt and holodeck
+      - "${OVID_BIND_HOST:-0.0.0.0}:8100:8000"
     # Gunicorn --forwarded-allow-ips requires exact IPs or "*" (no CIDR).
     command: >-
       gunicorn -w "${OVID_WORKERS:-4}" -k uvicorn.workers.UvicornWorker
@@ -93,7 +94,8 @@ services:
         NEXT_PUBLIC_API_URL: 'https://api.oviddb.org'
     # Expose on 3100 (bound to WireGuard IP by default) to avoid conflict with dev stack on 3000
     ports: !override
-      - "${OVID_BIND_HOST:-10.100.0.2}:3100:3000"
+      # Set OVID_BIND_HOST=10.100.0.2 in .env.production once wg-ovid WireGuard is active on both redshirt and holodeck
+      - "${OVID_BIND_HOST:-0.0.0.0}:3100:3000"
     environment:
       NEXT_PUBLIC_API_URL: https://api.oviddb.org
       API_URL: http://api:8000
@@ -105,4 +107,5 @@ services:
     # 80/443 are NOT published: ACME cannot reach this machine behind
     # Cloudflare+redshirt, and TLS terminates at the edge (auto_https off).
     ports:
-      - "${OVID_BIND_HOST:-10.100.0.2}:8101:80"
+      # Set OVID_BIND_HOST=10.100.0.2 in .env.production once wg-ovid WireGuard is active on both redshirt and holodeck
+      - "${OVID_BIND_HOST:-0.0.0.0}:8101:80"

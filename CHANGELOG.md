@@ -4,6 +4,18 @@ All notable changes to OVID are documented in this file.
 
 This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILESTONE.PATCH` during pre-release development. See the [product spec](docs/OVID-product-spec.md) for the versioning scheme.
 
+## [0.5.3] — 2026-12-29
+
+### Security & Hardening
+- **API, auth & Dockerfile hardening (#118):** Hardened API security headers (`api/app/middleware.py`), RBAC checks on disc and set routes, SSRF protections in IndieAuth and Mastodon auth flows, OAuth state validation, and non-root `USER ovid` execution in `api/Dockerfile`.
+- **`ovid-client` & ARM integration hardening (#117):** Hardened path/device handling, TLS/redirect safety, and input validation across `ovid-client` (`client.py`, `login.py`, `config.py`, disc readers/parsers) and `ovid-arm` (`identify.py`, `identify_ovid.py`, `post_rip.py`).
+- **Post-Quantum Cryptography (FIPS 203/204) & CI hardening (#116):** Hardened hybrid snapshot signing v2 (ML-DSA-87 + Ed25519), key rotation, TLS/LAN verification scripts (`verify-pqc-tls.sh`, `verify-pqc-lan.sh`), WireGuard/Rosenpass configs, and release workflow permissions.
+- **Web, infrastructure & CI hardening (#115):** Tightened security headers and redirects (`web/next.config.ts`, `web/lib/api.ts`, `js-client/src/client.ts`), Docker Compose/Caddy/Kubernetes (`NetworkPolicy`, non-root `SecurityContext`) manifests, and docs workflow permissions.
+
+### Added & Fixed
+- **Web UI NavBar Docs link (#113):** Added a `Docs` link (`https://docs.oviddb.org`) to the Web UI `NavBar` between `Stats` and `GitHub`.
+- **Docs & production deployment fixes (#112):** Added required blank lines before Markdown lists for MkDocs rendering across specs and reference docs, defaulted `docker-compose.prod.yml` port bindings to `${OVID_BIND_HOST:-0.0.0.0}` for pre-WireGuard rollouts, and added `--user "$(id -u):$(id -g)"` to `deploy/run_dump.sh` so snapshot cron jobs match host ownership.
+
 ## [0.5.2] — 2026-12-20
 
 ### Fixed & Changed
@@ -131,6 +143,7 @@ This project uses [Semantic Versioning](https://semver.org/) in the form `0.MILE
 
 **Foundation & Core Pipeline** — Initial release proving the end-to-end OVID pipeline (`OVID-DVD-1` fingerprinting, FastAPI CRUD + search, GitHub/Apple/IndieAuth auth, CLI `fingerprint`/`lookup`/`submit`, PostgreSQL + Alembic schema, and initial docs/tests).
 
+[0.5.3]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/The-Artificer-of-Ciphers-LLC/OVID/compare/v0.4.4...v0.5.0
