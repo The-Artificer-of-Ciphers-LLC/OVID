@@ -70,13 +70,18 @@ def test_api_deployment_and_scaling_invariants():
     init_containers = {c["name"]: c for c in pod_spec["initContainers"]}
     migrate = init_containers["migrate"]
     assert migrate["command"] == ["alembic", "upgrade", "head"]
+    assert migrate["securityContext"]["runAsNonRoot"] is True
     assert migrate["securityContext"]["allowPrivilegeEscalation"] is False
+    assert "ALL" in migrate["securityContext"]["capabilities"]["drop"]
+    assert migrate["securityContext"]["seccompProfile"]["type"] == "RuntimeDefault"
 
     api = {c["name"]: c for c in pod_spec["containers"]}["api"]
     assert api["readinessProbe"]["httpGet"]["path"] == "/health"
     assert api["livenessProbe"]["httpGet"]["path"] == "/health"
+    assert api["securityContext"]["runAsNonRoot"] is True
     assert api["securityContext"]["allowPrivilegeEscalation"] is False
     assert "ALL" in api["securityContext"]["capabilities"]["drop"]
+    assert api["securityContext"]["seccompProfile"]["type"] == "RuntimeDefault"
 
     assert ("PodDisruptionBudget", "ovid-api-pdb") in by_kn
     hpa = by_kn[("HorizontalPodAutoscaler", "ovid-api-hpa")]
@@ -94,6 +99,7 @@ def test_web_deployment_and_scaling_invariants():
     assert web["securityContext"]["runAsUser"] == 1001
     assert web["securityContext"]["allowPrivilegeEscalation"] is False
     assert "ALL" in web["securityContext"]["capabilities"]["drop"]
+    assert web["securityContext"]["seccompProfile"]["type"] == "RuntimeDefault"
     assert web["readinessProbe"]["httpGet"]["path"] == "/"
     assert web["livenessProbe"]["httpGet"]["path"] == "/"
 
@@ -109,6 +115,7 @@ def test_postgres_redis_and_network_policies():
     assert pg[("Service", "ovid-db")]["spec"]["type"] == "ClusterIP"
     pg_container = pg[("StatefulSet", "ovid-db")]["spec"]["template"]["spec"]["containers"][0]
     assert pg_container["securityContext"]["allowPrivilegeEscalation"] is False
+    assert pg_container["securityContext"]["seccompProfile"]["type"] == "RuntimeDefault"
 
     rd = _by_kind_name(_load_docs(BASE_DIR / "redis.yaml"))
     assert rd[("Service", "ovid-redis")]["spec"]["type"] == "ClusterIP"
@@ -129,6 +136,31 @@ def test_postgres_redis_and_network_policies():
     assert redis_np["spec"]["podSelector"]["matchLabels"] == {"app": "ovid-redis"}
     assert redis_np["spec"]["ingress"][0]["from"][0]["podSelector"]["matchLabels"] == {"app": "ovid-api"}
     assert redis_np["spec"]["ingress"][0]["ports"][0]["port"] == 6379
+
+    api_np = nps[("NetworkPolicy", "ovid-api-ingress")]
+    assert api_np["spec"]["podSelector"]["matchLabels"] == {"app": "ovid-api"}
+    assert api_np["spec"]["policyTypes"] == ["Ingress"]
+    assert api_np["spec"]["ingress"][0]["ports"][0]["port"] == 8000
+
+    web_np = nps[("NetworkPolicy", "ovid-web-ingress")]
+    assert web_np["spec"]["podSelector"]["matchLabels"] == {"app": "ovid-web"}
+    assert web_np["spec"]["policyTypes"] == ["Ingress"]
+    assert web_np["spec"]["ingress"][0]["ports"][0]["port"] == 3000
+
+
+def test_configmap_and_cronjob_security_hardening():
+    cm = _load_docs(BASE_DIR / "configmap.yaml")[0]
+    assert cm["data"]["OVID_FORWARDED_ALLOW_IPS"] == "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+
+    cronjobs = _load_docs(BASE_DIR / "cronjobs.yaml")
+    assert len(cronjobs) == 2
+    for cj in cronjobs:
+        container = cj["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
+        sc = container["securityContext"]
+        assert sc["runAsNonRoot"] is True
+        assert sc["allowPrivilegeEscalation"] is False
+        assert "ALL" in sc["capabilities"]["drop"]
+        assert sc["seccompProfile"]["type"] == "RuntimeDefault"
 
 
 def test_cloud_managed_db_overlay_deletes_postgres():

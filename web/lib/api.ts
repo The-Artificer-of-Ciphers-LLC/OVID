@@ -517,9 +517,23 @@ export async function linkProvider(
 
   const data = (await res.json()) as { authorize_url?: string };
   if (data.authorize_url) {
-    return data.authorize_url.startsWith("http")
-      ? data.authorize_url
-      : `${base}${data.authorize_url}`;
+    const raw = data.authorize_url;
+    if (raw.startsWith("/") && !raw.startsWith("//")) {
+      return `${base}${raw}`;
+    }
+    try {
+      const parsed = new URL(raw);
+      if (
+        parsed.protocol === "https:" ||
+        (parsed.protocol === "http:" &&
+          (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1"))
+      ) {
+        return raw;
+      }
+    } catch {
+      // Fall through to error below.
+    }
+    throw new ApiError(502, "invalid_redirect", "Untrusted authorize_url returned by server");
   }
   return `${base}/v1/auth/${encodeURIComponent(provider)}/login?web_redirect_uri=${encodeURIComponent(callbackUrl)}${domainParam}`;
 }

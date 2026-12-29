@@ -70,10 +70,33 @@ export class OvidClient {
     this.token = options.token;
     this.fetchImpl = options.fetch ?? globalThis.fetch;
     this.userAgent = options.userAgent ?? "@oviddb/client/0.4.0";
+    this.warnIfInsecureTokenTransport();
   }
 
   setToken(token: string | undefined): void {
     this.token = token;
+    this.warnIfInsecureTokenTransport();
+  }
+
+  private warnIfInsecureTokenTransport(): void {
+    if (!this.token) {
+      return;
+    }
+    try {
+      const parsed = new URL(this.baseUrl);
+      if (
+        parsed.protocol === "http:" &&
+        parsed.hostname !== "localhost" &&
+        parsed.hostname !== "127.0.0.1" &&
+        parsed.hostname !== "[::1]"
+      ) {
+        console.warn(
+          `[OvidClient] Bearer token configured with non-localhost HTTP baseUrl (${parsed.origin}); use https:// in production.`,
+        );
+      }
+    } catch {
+      // Ignore invalid URLs; request() will surface fetch errors.
+    }
   }
 
   private async request<T>(

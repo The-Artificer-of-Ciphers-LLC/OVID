@@ -5,13 +5,15 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
-  pages: write
+  contents: read
 
 jobs:
   deploy-docs:
     name: Deploy MkDocs to GitHub Pages
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
     steps:
       - uses: actions/checkout@v6
 
