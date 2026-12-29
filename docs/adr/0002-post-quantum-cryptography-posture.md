@@ -27,7 +27,7 @@ Adopt a threat-prioritized, three-tier post-quantum cryptography posture modeled
 
 1. **Perimeter & Origin TLS (`Cloudflare ↔ redshirt nginx`)**:
    - Serve `oviddb.org`, `api.oviddb.org`, and `snapshots.oviddb.org` behind Cloudflare with `Full (strict)` SSL/TLS and hybrid PQC key exchange (`X25519MLKEM768`) enabled.
-   - Run `redshirt` nginx on **OpenSSL 3.5+**, enable `TLSv1.2` + `TLSv1.3` with unpinned `ssl_ecdh_curve` defaults so `X25519MLKEM768` negotiates automatically, enforce `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy`, and issue Let's Encrypt **ECDSA P-384 (`secp384r1`)** SAN certificates.
+   - Run `redshirt` nginx on **OpenSSL 3.5+**, enable `TLSv1.2` + `TLSv1.3` with `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;` so `X25519MLKEM768` negotiates first, enforce `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy`, and issue Let's Encrypt **ECDSA P-384 (`secp384r1`)** SAN certificates.
 2. **Outbound API & Mirror Sync TLS (`api/`, `sync`)**:
    - Build `api` on `python:3.12-slim-trixie` (Debian 13 / **OpenSSL 3.5 LTS**) so `httpx` OAuth callbacks and mirror sync clients negotiate `X25519MLKEM768` automatically.
    - Pin `snapshots` Caddy origin to `caddy:2.10-alpine` (Go 1.24+ native `X25519MLKEM768`).
@@ -36,15 +36,15 @@ Adopt a threat-prioritized, three-tier post-quantum cryptography posture modeled
    - Sign OVID JWTs with **`HS384`** (HMAC-SHA384, providing CNSA 2.0-aligned 192-bit post-quantum margin against Grover's algorithm while accepting `HS256` during transition).
    - Encrypt `mastodon_oauth_clients.client_secret` at rest using **AES-256-GCM** (`enc:v1:...` versioned envelope, 256-bit key derived via HKDF-SHA384 from `OVID_ENCRYPTION_KEY` or `OVID_SECRET_KEY`).
 4. **Off-Site Database Backups**:
-   - Encrypt off-site `pg_dump` archives with **`age` v1.3+ hybrid `ML-KEM-768 + X25519`** (`age1pq1...` / `AGE-SECRET-KEY-PQ-1...`) via `deploy/backup_db.sh`.
+   - Encrypt off-site `pg_dump` archives with **`age` v1.3+ hybrid `ML-KEM-768 + X25519`** (`age1pq1...` strictly enforced / `AGE-SECRET-KEY-PQ-1...`) via `deploy/backup_db.sh`.
 
 ### Tier 2 — Implemented (v0.4.0)
 
 1. **Private LAN Proxy Hop (`redshirt ↔ holodeck`)**:
-   - Wrap the `192.168.0.28` reverse-proxy hop in a **WireGuard** tunnel (`10.100.0.1` ↔ `10.100.0.2`) with a mandatory 256-bit **`PresharedKey`** (`deploy/wireguard/`), with optional **Rosenpass** sidecar for ~2-minute `ML-KEM-1024` (+ Classic McEliece) PSK rotation.
+   - Wrap the `192.168.0.28` reverse-proxy hop in a **WireGuard** tunnel (`10.100.0.1` ↔ `10.100.0.2`) with a mandatory 256-bit **`PresharedKey`** (`deploy/wireguard/`), routing `redshirt` nginx `proxy_pass` and `docker-compose.prod.yml` host bindings through `10.100.0.2`, with optional **Rosenpass** sidecar (`rosenpass-ovid.toml.example`, `rosenpass-redshirt.toml.example`) for ~2-minute `ML-KEM-1024` (+ Classic McEliece) PSK rotation.
    - Verified via `scripts/verify-pqc-lan.sh`.
 2. **Offline Snapshot & Release Signatures**:
-   - Attach detached **FIPS 204 `ML-DSA-87` + `Ed25519`** hybrid `.sig.json` signature envelopes via OpenSSL 3.5+ (`api/app/pqc_signing.py`, `scripts/pqc_sign.py`) to weekly/monthly CC0 snapshots (`api/scripts/dump_cc0.py`) and GitHub Release `SHA256SUMS.txt` (`.github/workflows/release.yml`).
+   - Attach detached **FIPS 204 `ML-DSA-87` + `Ed25519`** hybrid `.sig.json` signature envelopes (v2 canonical manifest binding `version`, `algorithm`, `key_id`, `filename`, `sha256`, `signed_at`; v1 backward-compatible verification; multi-key `pubkey-bundle.json` rotation with revocation/`not_after` checks) via OpenSSL 3.5+ (`api/app/pqc_signing.py`, `scripts/pqc_sign.py`) to weekly/monthly CC0 snapshots (`api/scripts/dump_cc0.py`) and GitHub Release `SHA256SUMS.txt` (`.github/workflows/release.yml`, default `key_id`: `ovid-release-v1`).
    - Verified in `api/scripts/sync.py --bootstrap` **Gate 0** prior to Gate 1 SHA-256 verification.
 
 ### Tier 3 — Ecosystem-Gated (Public Standards)

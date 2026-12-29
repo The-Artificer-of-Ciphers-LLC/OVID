@@ -50,9 +50,9 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-    # Expose on 8100 to avoid conflict with dev stack on 8000
+    # Expose on 8100 (bound to WireGuard IP by default) to avoid conflict with dev stack on 8000
     ports: !override
-      - "8100:8000"
+      - "${OVID_BIND_HOST:-10.100.0.2}:8100:8000"
     # Gunicorn --forwarded-allow-ips requires exact IPs or "*" (no CIDR).
     command: >-
       gunicorn -w "${OVID_WORKERS:-4}" -k uvicorn.workers.UvicornWorker
@@ -91,9 +91,9 @@ services:
       context: ./web
       args:
         NEXT_PUBLIC_API_URL: 'https://api.oviddb.org'
-    # Expose on 3100 to avoid conflict with dev stack on 3000
+    # Expose on 3100 (bound to WireGuard IP by default) to avoid conflict with dev stack on 3000
     ports: !override
-      - "3100:3000"
+      - "${OVID_BIND_HOST:-10.100.0.2}:3100:3000"
     environment:
       NEXT_PUBLIC_API_URL: https://api.oviddb.org
       API_URL: http://api:8000
@@ -105,4 +105,4 @@ services:
     # 80/443 are NOT published: ACME cannot reach this machine behind
     # Cloudflare+redshirt, and TLS terminates at the edge (auto_https off).
     ports:
-      - "8101:80"
+      - "${OVID_BIND_HOST:-10.100.0.2}:8101:80"

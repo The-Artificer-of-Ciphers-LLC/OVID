@@ -16,7 +16,7 @@
 public_key = "/etc/rosenpass/pqpk"
 secret_key = "/etc/rosenpass/pqsk"
 listen = ["192.168.0.28:9999"]
-verbosity = "Verbose"
+verbosity = "Quiet"
 
 [[peers]]
 public_key = "/etc/rosenpass/peers/redshirt.pqpk"

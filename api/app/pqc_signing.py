@@ -22,8 +22,9 @@ from pathlib import Path
 from typing import Any
 
 ALGORITHM = "ML-DSA-87+Ed25519"
-ENVELOPE_VERSION = 1
-DEFAULT_KEY_ID = "ovid-signing-v1"
+ENVELOPE_VERSION = 2
+SUPPORTED_ENVELOPE_VERSIONS = (1, 2)
+DEFAULT_KEY_ID = "ovid-release-v1"
 
 _HASH_CHUNK_SIZE = 1024 * 1024
 _OPENSSL_CANDIDATE_PATHS = (
@@ -144,13 +145,14 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _atomic_write_json(dest: Path, payload: dict[str, Any]) -> None:
+def _atomic_write_json(dest: Path, payload: dict[str, Any], mode: int = 0o644) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=f".{dest.name}.", suffix=".tmp", dir=str(dest.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2)
             f.write("\n")
+        os.chmod(tmp_name, mode)
         os.replace(tmp_name, dest)
     except Exception:
         try:
@@ -160,12 +162,61 @@ def _atomic_write_json(dest: Path, payload: dict[str, Any]) -> None:
         raise
 
 
+def _validate_manifest_field(field_name: str, value: Any, error_cls: type[PqcSigningError]) -> str:
+    if not isinstance(value, str) or not value.strip() or "\n" in value or "\r" in value:
+        raise error_cls(f"missing or invalid {field_name}")
+    return value
+
+
+def _build_v2_manifest(
+    *,
+    algorithm: str,
+    key_id: str,
+    filename: str,
+    sha256_hex: str,
+    signed_at: str,
+    error_cls: type[PqcSigningError] = SignatureVerificationError,
+) -> bytes:
+    """Build the domain-separated canonical v2 manifest bytes."""
+    alg = _validate_manifest_field("algorithm", algorithm, error_cls)
+    kid = _validate_manifest_field("key_id", key_id, error_cls)
+    fname = _validate_manifest_field("filename", filename, error_cls)
+    digest = _validate_manifest_field("sha256", sha256_hex, error_cls)
+    ts = _validate_manifest_field("signed_at", signed_at, error_cls)
+    manifest = (
+        "OVID-PQC-SIG-V2\n"
+        "version=2\n"
+        f"algorithm={alg}\n"
+        f"key_id={kid}\n"
+        f"filename={fname}\n"
+        f"sha256={digest}\n"
+        f"signed_at={ts}\n"
+    )
+    return manifest.encode("utf-8")
+
+
+def _parse_iso8601_utc(value: Any, label: str) -> datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise SignatureVerificationError(f"invalid {label}: {value!r}")
+    raw = value.strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError as exc:
+        raise SignatureVerificationError(f"invalid {label}: {value!r}") from exc
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
 def generate_hybrid_keypair(
     out_dir: str | Path,
     key_id: str = DEFAULT_KEY_ID,
     openssl_bin: str | None = None,
 ) -> dict[str, str]:
     """Generate an ML-DSA-87 + Ed25519 keypair and pubkey-bundle.json in *out_dir*."""
+    _validate_manifest_field("key_id", key_id, PqcSigningError)
     bin_path = _require_openssl(openssl_bin)
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
@@ -176,39 +227,56 @@ def generate_hybrid_keypair(
     ed_pub = out_path / "ed25519.pub.pem"
     bundle_path = out_path / "pubkey-bundle.json"
 
-    _run_openssl(
-        [bin_path, "genpkey", "-algorithm", "ML-DSA-87", "-out", str(mldsa_key)],
-        PqcSigningError,
-        "failed to generate ML-DSA-87 private key",
-    )
-    os.chmod(mldsa_key, 0o600)
+    with tempfile.TemporaryDirectory(prefix=".keygen-", dir=str(out_path)) as tmpdir:
+        os.chmod(tmpdir, 0o700)
+        tmp = Path(tmpdir)
+        tmp_mldsa_key = tmp / "mldsa87.key.pem"
+        tmp_ed_key = tmp / "ed25519.key.pem"
+        tmp_mldsa_pub = tmp / "mldsa87.pub.pem"
+        tmp_ed_pub = tmp / "ed25519.pub.pem"
 
-    _run_openssl(
-        [bin_path, "genpkey", "-algorithm", "Ed25519", "-out", str(ed_key)],
-        PqcSigningError,
-        "failed to generate Ed25519 private key",
-    )
-    os.chmod(ed_key, 0o600)
+        _run_openssl(
+            [bin_path, "genpkey", "-algorithm", "ML-DSA-87", "-out", str(tmp_mldsa_key)],
+            PqcSigningError,
+            "failed to generate ML-DSA-87 private key",
+        )
+        os.chmod(tmp_mldsa_key, 0o600)
 
-    _run_openssl(
-        [bin_path, "pkey", "-in", str(mldsa_key), "-pubout", "-out", str(mldsa_pub)],
-        PqcSigningError,
-        "failed to extract ML-DSA-87 public key",
-    )
-    _run_openssl(
-        [bin_path, "pkey", "-in", str(ed_key), "-pubout", "-out", str(ed_pub)],
-        PqcSigningError,
-        "failed to extract Ed25519 public key",
-    )
+        _run_openssl(
+            [bin_path, "genpkey", "-algorithm", "Ed25519", "-out", str(tmp_ed_key)],
+            PqcSigningError,
+            "failed to generate Ed25519 private key",
+        )
+        os.chmod(tmp_ed_key, 0o600)
 
-    bundle = {
-        "version": ENVELOPE_VERSION,
-        "key_id": key_id,
-        "algorithm": ALGORITHM,
-        "mldsa87_public_key_pem": mldsa_pub.read_text(encoding="utf-8"),
-        "ed25519_public_key_pem": ed_pub.read_text(encoding="utf-8"),
-    }
-    _atomic_write_json(bundle_path, bundle)
+        _run_openssl(
+            [bin_path, "pkey", "-in", str(tmp_mldsa_key), "-pubout", "-out", str(tmp_mldsa_pub)],
+            PqcSigningError,
+            "failed to extract ML-DSA-87 public key",
+        )
+        os.chmod(tmp_mldsa_pub, 0o644)
+
+        _run_openssl(
+            [bin_path, "pkey", "-in", str(tmp_ed_key), "-pubout", "-out", str(tmp_ed_pub)],
+            PqcSigningError,
+            "failed to extract Ed25519 public key",
+        )
+        os.chmod(tmp_ed_pub, 0o644)
+
+        bundle = {
+            "version": ENVELOPE_VERSION,
+            "key_id": key_id,
+            "algorithm": ALGORITHM,
+            "mldsa87_public_key_pem": tmp_mldsa_pub.read_text(encoding="utf-8"),
+            "ed25519_public_key_pem": tmp_ed_pub.read_text(encoding="utf-8"),
+        }
+
+        os.replace(tmp_mldsa_key, mldsa_key)
+        os.replace(tmp_ed_key, ed_key)
+        os.replace(tmp_mldsa_pub, mldsa_pub)
+        os.replace(tmp_ed_pub, ed_pub)
+
+    _atomic_write_json(bundle_path, bundle, mode=0o644)
 
     return {
         "mldsa87_private_key": str(mldsa_key),
@@ -227,7 +295,8 @@ def sign_file(
     output_path: str | Path | None = None,
     openssl_bin: str | None = None,
 ) -> dict[str, Any]:
-    """Sign *file_path* with both ML-DSA-87 and Ed25519 and write a detached .sig.json."""
+    """Sign *file_path* metadata+digest (v2 manifest) with ML-DSA-87 and Ed25519."""
+    _validate_manifest_field("key_id", key_id, PqcSigningError)
     bin_path = _require_openssl(openssl_bin)
 
     target = Path(file_path)
@@ -242,9 +311,20 @@ def sign_file(
             raise PqcSigningError(f"missing {label}: {required}")
 
     sha256_hex = _sha256_file(target)
+    signed_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    manifest_bytes = _build_v2_manifest(
+        algorithm=ALGORITHM,
+        key_id=key_id,
+        filename=target.name,
+        sha256_hex=sha256_hex,
+        signed_at=signed_at,
+        error_cls=PqcSigningError,
+    )
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
+        manifest_path = tmp / "manifest.txt"
+        manifest_path.write_bytes(manifest_bytes)
         mldsa_sig_path = tmp / "mldsa87.sig"
         ed_sig_path = tmp / "ed25519.sig"
 
@@ -253,7 +333,7 @@ def sign_file(
                 bin_path, "pkeyutl", "-sign",
                 "-inkey", str(mldsa_key),
                 "-rawin",
-                "-in", str(target),
+                "-in", str(manifest_path),
                 "-out", str(mldsa_sig_path),
             ],
             PqcSigningError,
@@ -264,7 +344,7 @@ def sign_file(
                 bin_path, "pkeyutl", "-sign",
                 "-inkey", str(ed_key),
                 "-rawin",
-                "-in", str(target),
+                "-in", str(manifest_path),
                 "-out", str(ed_sig_path),
             ],
             PqcSigningError,
@@ -278,7 +358,7 @@ def sign_file(
         "version": ENVELOPE_VERSION,
         "algorithm": ALGORITHM,
         "key_id": key_id,
-        "signed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "signed_at": signed_at,
         "filename": target.name,
         "sha256": sha256_hex,
         "mldsa87_sig": mldsa87_b64,
@@ -286,7 +366,7 @@ def sign_file(
     }
 
     dest = Path(output_path) if output_path is not None else Path(f"{target}.sig.json")
-    _atomic_write_json(dest, envelope)
+    _atomic_write_json(dest, envelope, mode=0o644)
     return envelope
 
 
@@ -315,13 +395,70 @@ def _decode_b64_sig(value: Any, field: str) -> bytes:
     return raw
 
 
+def _resolve_bundle_keys(bundle: dict[str, Any], key_id: str) -> tuple[str, str]:
+    """Resolve (mldsa87_pub_pem, ed25519_pub_pem) from single-key or multi-key bundle."""
+    if "version" in bundle:
+        b_ver = bundle.get("version")
+        if isinstance(b_ver, bool) or b_ver not in SUPPORTED_ENVELOPE_VERSIONS:
+            raise SignatureVerificationError(f"unsupported bundle version: {b_ver!r}")
+
+    if "algorithm" in bundle and bundle.get("algorithm") != ALGORITHM:
+        raise SignatureVerificationError(
+            f"unsupported bundle algorithm: {bundle.get('algorithm')!r}"
+        )
+
+    entry: dict[str, Any]
+    if "keys" in bundle:
+        keys_map = bundle.get("keys")
+        if not isinstance(keys_map, dict):
+            raise SignatureVerificationError("bundle 'keys' must be a JSON object")
+        raw_entry = keys_map.get(key_id)
+        if not isinstance(raw_entry, dict):
+            raise SignatureVerificationError(f"key_id {key_id!r} not found in bundle")
+        entry = raw_entry
+        if "algorithm" in entry and entry.get("algorithm") != ALGORITHM:
+            raise SignatureVerificationError(
+                f"unsupported key algorithm for {key_id!r}: {entry.get('algorithm')!r}"
+            )
+    else:
+        bundle_key_id = bundle.get("key_id")
+        if not isinstance(bundle_key_id, str) or not bundle_key_id.strip():
+            raise SignatureVerificationError("missing or empty key_id in public key bundle")
+        if key_id != bundle_key_id:
+            raise SignatureVerificationError(
+                f"key_id mismatch: envelope={key_id!r} bundle={bundle_key_id!r}"
+            )
+        entry = bundle
+
+    if entry.get("revoked"):
+        raise SignatureVerificationError(f"key_id {key_id!r} is revoked")
+
+    not_after = entry.get("not_after")
+    if not_after is not None:
+        expiry = _parse_iso8601_utc(not_after, f"not_after for key_id {key_id!r}")
+        if expiry <= datetime.now(timezone.utc):
+            raise SignatureVerificationError(
+                f"key_id {key_id!r} is expired (not_after={not_after})"
+            )
+
+    mldsa_pub_pem = entry.get("mldsa87_public_key_pem")
+    ed_pub_pem = entry.get("ed25519_public_key_pem")
+    if not isinstance(mldsa_pub_pem, str) or not mldsa_pub_pem.strip():
+        raise SignatureVerificationError("missing mldsa87_public_key_pem in bundle")
+    if not isinstance(ed_pub_pem, str) or not ed_pub_pem.strip():
+        raise SignatureVerificationError("missing ed25519_public_key_pem in bundle")
+
+    return mldsa_pub_pem, ed_pub_pem
+
+
 def verify_file_signature(
     file_path: str | Path,
     sig_path_or_dict: str | Path | dict[str, Any],
     pubkey_bundle_path_or_dict: str | Path | dict[str, Any],
     openssl_bin: str | None = None,
+    allow_filename_mismatch: bool = False,
 ) -> dict[str, Any]:
-    """Verify a detached hybrid signature envelope against *file_path* raw bytes.
+    """Verify a detached hybrid signature envelope (v1 or v2) against *file_path*.
 
     Validates envelope metadata, SHA-256 digest, and BOTH ML-DSA-87 and Ed25519
     signatures. Never downgrades to single-algorithm verification.
@@ -334,7 +471,7 @@ def verify_file_signature(
     bundle = _load_json_dict(pubkey_bundle_path_or_dict, "public key bundle")
 
     version = sig.get("version")
-    if isinstance(version, bool) or version != ENVELOPE_VERSION:
+    if isinstance(version, bool) or version not in SUPPORTED_ENVELOPE_VERSIONS:
         raise SignatureVerificationError(f"unsupported signature version: {version!r}")
 
     if sig.get("algorithm") != ALGORITHM:
@@ -342,21 +479,11 @@ def verify_file_signature(
             f"unsupported signature algorithm: {sig.get('algorithm')!r}"
         )
 
-    if "version" in bundle:
-        b_ver = bundle.get("version")
-        if isinstance(b_ver, bool) or b_ver != ENVELOPE_VERSION:
-            raise SignatureVerificationError(f"unsupported bundle version: {b_ver!r}")
+    key_id = sig.get("key_id")
+    if not isinstance(key_id, str) or not key_id.strip():
+        raise SignatureVerificationError("missing or empty key_id in signature envelope")
 
-    if "algorithm" in bundle and bundle.get("algorithm") != ALGORITHM:
-        raise SignatureVerificationError(
-            f"unsupported bundle algorithm: {bundle.get('algorithm')!r}"
-        )
-
-    bundle_key_id = bundle.get("key_id")
-    if bundle_key_id is not None and sig.get("key_id") != bundle_key_id:
-        raise SignatureVerificationError(
-            f"key_id mismatch: envelope={sig.get('key_id')!r} bundle={bundle_key_id!r}"
-        )
+    mldsa_pub_pem, ed_pub_pem = _resolve_bundle_keys(bundle, key_id)
 
     expected_sha256 = sig.get("sha256")
     if not isinstance(expected_sha256, str) or len(expected_sha256) != 64:
@@ -367,15 +494,26 @@ def verify_file_signature(
             f"sha256 mismatch: expected={expected_sha256} actual={actual_sha256}"
         )
 
+    manifest_bytes: bytes | None = None
+    if version == 2:
+        filename = sig.get("filename")
+        if not isinstance(filename, str) or not filename.strip():
+            raise SignatureVerificationError("missing or empty filename in signature envelope")
+        if not allow_filename_mismatch and filename != target.name:
+            raise SignatureVerificationError(
+                f"filename mismatch: envelope={filename!r} target={target.name!r}"
+            )
+        manifest_bytes = _build_v2_manifest(
+            algorithm=ALGORITHM,
+            key_id=key_id,
+            filename=filename,
+            sha256_hex=expected_sha256,
+            signed_at=sig.get("signed_at"),
+            error_cls=SignatureVerificationError,
+        )
+
     mldsa_sig_bytes = _decode_b64_sig(sig.get("mldsa87_sig"), "mldsa87_sig")
     ed_sig_bytes = _decode_b64_sig(sig.get("ed25519_sig"), "ed25519_sig")
-
-    mldsa_pub_pem = bundle.get("mldsa87_public_key_pem")
-    ed_pub_pem = bundle.get("ed25519_public_key_pem")
-    if not isinstance(mldsa_pub_pem, str) or not mldsa_pub_pem.strip():
-        raise SignatureVerificationError("missing mldsa87_public_key_pem in bundle")
-    if not isinstance(ed_pub_pem, str) or not ed_pub_pem.strip():
-        raise SignatureVerificationError("missing ed25519_public_key_pem in bundle")
 
     bin_path = _require_openssl(openssl_bin)
 
@@ -391,12 +529,18 @@ def verify_file_signature(
         mldsa_sig_path.write_bytes(mldsa_sig_bytes)
         ed_sig_path.write_bytes(ed_sig_bytes)
 
+        if manifest_bytes is not None:
+            signed_input_path = tmp / "manifest.txt"
+            signed_input_path.write_bytes(manifest_bytes)
+        else:
+            signed_input_path = target
+
         _run_openssl(
             [
                 bin_path, "pkeyutl", "-verify",
                 "-pubin", "-inkey", str(mldsa_pub_path),
                 "-rawin",
-                "-in", str(target),
+                "-in", str(signed_input_path),
                 "-sigfile", str(mldsa_sig_path),
             ],
             SignatureVerificationError,
@@ -407,7 +551,7 @@ def verify_file_signature(
                 bin_path, "pkeyutl", "-verify",
                 "-pubin", "-inkey", str(ed_pub_path),
                 "-rawin",
-                "-in", str(target),
+                "-in", str(signed_input_path),
                 "-sigfile", str(ed_sig_path),
             ],
             SignatureVerificationError,

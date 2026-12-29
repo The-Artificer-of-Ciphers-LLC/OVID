@@ -69,7 +69,7 @@ fi
 
 now_epoch="$(date +%s)"
 peer_count=0
-psk_ok=0
+missing_psk=0
 fresh_ok=0
 best_age=""
 
@@ -81,8 +81,8 @@ while IFS=$'\t' read -r pubkey psk _endpoint _allowed handshake _rest; do
     continue
   fi
 
-  if [ -n "$psk" ] && [ "$psk" != "(none)" ]; then
-    psk_ok=1
+  if [ -z "$psk" ] || [ "$psk" = "(none)" ]; then
+    missing_psk=$((missing_psk + 1))
   fi
 
   if [ -n "$handshake" ] && [ "$handshake" -gt 0 ] 2>/dev/null; then
@@ -107,8 +107,8 @@ if [ "$peer_count" -le 1 ]; then
   exit 1
 fi
 
-if [ "$psk_ok" -eq 0 ]; then
-  echo "FAIL: no peer on $IFACE has a preshared-key configured" >&2
+if [ "$missing_psk" -gt 0 ]; then
+  echo "FAIL: $missing_psk peer(s) on $IFACE are missing a preshared-key" >&2
   exit 1
 fi
 
@@ -116,6 +116,22 @@ if [ "$fresh_ok" -eq 0 ]; then
   echo "FAIL: no peer on $IFACE has a handshake within ${MAX_AGE}s (best=${best_age:-never})" >&2
   exit 1
 fi
+
+_check_mode_0600() {
+  local path="$1"
+  if [ -e "$path" ]; then
+    local mode
+    mode="$(stat -c '%a' "$path" 2>/dev/null || stat -f '%Lp' "$path" 2>/dev/null || true)"
+    if [ "$mode" != "600" ]; then
+      echo "FAIL: $path permissions are ${mode:-unknown} (expected 600)" >&2
+      exit 1
+    fi
+    echo "PASS: $path permissions are 0600"
+  fi
+}
+
+_check_mode_0600 "/etc/wireguard/${IFACE}.conf"
+_check_mode_0600 "/etc/rosenpass/pqsk"
 
 # Check optional Rosenpass systemd service status
 if command -v systemctl >/dev/null 2>&1; then
