@@ -28,7 +28,12 @@ spec:
                       name: ovid-secrets
                       key: DATABASE_URL
               securityContext:
+                runAsNonRoot: true
                 allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                seccompProfile:
+                  type: RuntimeDefault
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -61,4 +66,9 @@ spec:
                       name: ovid-secrets
                       key: DATABASE_URL
               securityContext:
+                runAsNonRoot: true
                 allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+                seccompProfile:
+                  type: RuntimeDefault

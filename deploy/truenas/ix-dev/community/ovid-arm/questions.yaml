@@ -101,7 +101,7 @@ questions:
                         empty: false
         - variable: privileged
           label: Privileged Mode
-          description: Grant extended privileges (only enable if device passthrough alone fails)
+          description: "SECURITY WARNING: Grants full host-level kernel capabilities and device access, bypassing container isolation. Only enable if explicit device passthrough fails; keep disabled (false) by default."
           schema:
             type: boolean
             default: false

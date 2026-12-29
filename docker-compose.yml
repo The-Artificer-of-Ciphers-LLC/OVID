@@ -15,7 +15,7 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
 
   api:
     build: ./api
@@ -30,7 +30,7 @@ services:
       OVID_ENV:        ${OVID_ENV:-development}
       LOG_LEVEL:       ${LOG_LEVEL:-info}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./api:/app
     command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
@@ -79,7 +79,7 @@ services:
       NEXT_PUBLIC_API_URL: http://localhost:8000
       API_URL: http://api:8000
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
 
 volumes:
   ovid_pgdata:

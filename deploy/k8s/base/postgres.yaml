@@ -67,6 +67,8 @@ spec:
               memory: 1Gi
           securityContext:
             allowPrivilegeEscalation: false
+            seccompProfile:
+              type: RuntimeDefault
   volumeClaimTemplates:
     - metadata:
         name: pgdata

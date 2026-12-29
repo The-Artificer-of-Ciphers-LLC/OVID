@@ -23,7 +23,18 @@
 	auto_https off
 }
 
+(security_headers) {
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		X-Frame-Options "DENY"
+		Cross-Origin-Resource-Policy "same-site"
+	}
+}
+
 http://snapshots.oviddb.org {
+	import security_headers
 	root * /srv/snapshots
 
 	# /latest is a moving symlink — always revalidate.

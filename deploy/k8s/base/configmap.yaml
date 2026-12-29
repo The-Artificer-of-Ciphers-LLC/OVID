@@ -15,4 +15,6 @@ data:
   NEXT_PUBLIC_API_URL: "https://api.oviddb.example.com"
   API_URL: "http://ovid-api:8000"
   REDIS_URL: "redis://ovid-redis:6379/0"
-  OVID_FORWARDED_ALLOW_IPS: "*"
+  # Restrict trusted proxy CIDRs to RFC1918 cluster/pod networks; narrow to your
+  # ingress controller's specific CIDR in production overlays.
+  OVID_FORWARDED_ALLOW_IPS: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"

@@ -48,15 +48,18 @@ services:
     restart: unless-stopped
 
     # ARM drives the optical hardware directly (MakeMKV, libdvdread, eject).
-    privileged: true
+    # SYS_ADMIN is required by Linux mount(2) for optical drives; paired with
+    # explicit device passthrough below this avoids full --privileged.
+    cap_add:
+      - SYS_ADMIN
     cpuset: "${ARM_CPUSET:-2-7}"
 
     devices:
       - "${ARM_OPTICAL_DEVICE:-/dev/sr0}:${ARM_OPTICAL_DEVICE:-/dev/sr0}"
 
     ports:
-      # ARM web UI on the LAN.
-      - "${ARM_UI_PORT:-8080}:8080"
+      # ARM web UI (localhost by default; set ARM_BIND_HOST=0.0.0.0 for LAN).
+      - "${ARM_BIND_HOST:-127.0.0.1}:${ARM_UI_PORT:-8080}:8080"
 
     environment:
       # ── ARM ──

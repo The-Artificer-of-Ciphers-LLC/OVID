@@ -44,3 +44,40 @@ spec:
       ports:
         - protocol: TCP
           port: 6379
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ovid-api-ingress
+  labels:
+    app.kubernetes.io/part-of: ovid
+spec:
+  podSelector:
+    matchLabels:
+      app: ovid-api
+  policyTypes:
+    - Ingress
+  ingress:
+    # Allow only HTTP traffic on port 8000 (from ingress controller / ovid-web).
+    # Operators may add a `from` namespaceSelector/podSelector for their ingress controller.
+    - ports:
+        - protocol: TCP
+          port: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ovid-web-ingress
+  labels:
+    app.kubernetes.io/part-of: ovid
+spec:
+  podSelector:
+    matchLabels:
+      app: ovid-web
+  policyTypes:
+    - Ingress
+  ingress:
+    # Allow only HTTP traffic on port 3000 (from ingress controller).
+    - ports:
+        - protocol: TCP
+          port: 3000
