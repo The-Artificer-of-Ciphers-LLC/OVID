@@ -43,6 +43,11 @@ def main(argv: list[str] | None = None) -> int:
     p_verify.add_argument("file", help="Path to artifact file to verify")
     p_verify.add_argument("--sig", required=True, help="Path to .sig.json envelope")
     p_verify.add_argument("--pubkey-bundle", required=True, help="Path to pubkey-bundle.json")
+    p_verify.add_argument(
+        "--allow-filename-mismatch",
+        action="store_true",
+        help="Allow envelope filename to differ from target file basename",
+    )
 
     args = parser.parse_args(argv)
 
@@ -62,10 +67,15 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(envelope, indent=2))
             return 0
         if args.command == "verify":
-            envelope = verify_file_signature(args.file, args.sig, args.pubkey_bundle)
+            envelope = verify_file_signature(
+                args.file,
+                args.sig,
+                args.pubkey_bundle,
+                allow_filename_mismatch=args.allow_filename_mismatch,
+            )
             print(
                 f"Verified {args.file} (key_id={envelope.get('key_id')}, "
-                f"algorithm={envelope.get('algorithm')})"
+                f"algorithm={envelope.get('algorithm')}, version={envelope.get('version')})"
             )
             return 0
     except PqcSigningError as exc:

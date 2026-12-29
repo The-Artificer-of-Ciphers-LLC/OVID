@@ -971,6 +971,14 @@ def _truthy_env(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
 
 
+def _build_sig_url(snapshot_url: str) -> str:
+    """Append .sig.json to the URL path before any query string or fragment."""
+    parts = urllib.parse.urlsplit(snapshot_url)
+    return urllib.parse.urlunsplit(
+        (parts.scheme, parts.netloc, f"{parts.path}.sig.json", parts.query, parts.fragment)
+    )
+
+
 def bootstrap(
     source_url: str,
     db: Session,
@@ -1045,11 +1053,24 @@ def _bootstrap_impl(
         meta_resp.raise_for_status()
         meta = meta_resp.json()
 
-        # T-04-02: http(s)-scheme allow-list before any download.
+        # T-04-02: HTTPS-only allow-list (allow HTTP only for localhost or explicit override).
         url = meta.get("url", "")
-        scheme = urllib.parse.urlparse(url).scheme
-        if scheme not in ("http", "https"):
-            logger.error("bootstrap_aborted reason=url_scheme_not_allowed scheme=%s", scheme)
+        parsed_url = urllib.parse.urlsplit(url)
+        scheme = parsed_url.scheme.lower()
+        hostname = (parsed_url.hostname or "").lower()
+        if scheme == "https":
+            pass
+        elif scheme == "http" and (
+            _truthy_env("SYNC_ALLOW_INSECURE_HTTP")
+            or hostname in ("localhost", "127.0.0.1", "::1")
+        ):
+            logger.warning("bootstrap_insecure_http_allowed url=%s", url)
+        else:
+            logger.error(
+                "bootstrap_aborted reason=url_scheme_not_allowed scheme=%s host=%s",
+                scheme,
+                hostname,
+            )
             raise SystemExit(2)
 
         # D-14: staleness gate BEFORE downloading.  Age is measured
@@ -1085,8 +1106,14 @@ def _bootstrap_impl(
             logger.error("bootstrap_gate0_failed reason=missing_pubkey_bundle")
             raise SystemExit(1)
 
-        if pubkey_bundle_path:
-            sig_url = f"{url}.sig.json"
+        if not pubkey_bundle_path:
+            if os.environ.get("OVID_ENV", "").strip().lower() in ("production", "prod"):
+                logger.warning(
+                    "bootstrap_gate0_skipped reason=SYNC_VERIFY_PUBKEY_BUNDLE_unset "
+                    "env=production — set SYNC_VERIFY_PUBKEY_BUNDLE and SYNC_REQUIRE_SIGNATURE=1"
+                )
+        else:
+            sig_url = _build_sig_url(url)
             try:
                 sig_resp = client.get(sig_url)
                 if sig_resp.status_code != 200:
@@ -1104,7 +1131,12 @@ def _bootstrap_impl(
                 raise SystemExit(1)
 
             try:
-                verified = verify_file_signature(gz_path, sig_envelope, pubkey_bundle_path)
+                verified = verify_file_signature(
+                    gz_path,
+                    sig_envelope,
+                    pubkey_bundle_path,
+                    allow_filename_mismatch=True,
+                )
             except PqcSigningError as exc:
                 logger.error("bootstrap_gate0_failed error=%s", exc)
                 raise SystemExit(1)

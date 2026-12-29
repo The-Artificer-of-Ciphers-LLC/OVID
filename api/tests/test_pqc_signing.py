@@ -27,9 +27,9 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 _CLI_PATH = _REPO_ROOT / "scripts" / "pqc_sign.py"
 
 
-def _sample_envelope(payload: bytes, key_id: str = "ovid-release-2026") -> dict:
+def _sample_envelope(payload: bytes, key_id: str = "ovid-release-2026", version: int = 2) -> dict:
     return {
-        "version": 1,
+        "version": version,
         "algorithm": ALGORITHM,
         "key_id": key_id,
         "signed_at": "2026-12-12T00:00:00Z",
@@ -40,9 +40,9 @@ def _sample_envelope(payload: bytes, key_id: str = "ovid-release-2026") -> dict:
     }
 
 
-def _sample_bundle(key_id: str = "ovid-release-2026") -> dict:
+def _sample_bundle(key_id: str = "ovid-release-2026", version: int = 2) -> dict:
     return {
-        "version": 1,
+        "version": version,
         "key_id": key_id,
         "algorithm": ALGORITHM,
         "mldsa87_public_key_pem": "-----BEGIN PUBLIC KEY-----\nTEST\n-----END PUBLIC KEY-----\n",
@@ -60,10 +60,105 @@ class TestEnvelopeValidationAndFailClosed:
         payload = b"hello-ovid"
         artifact.write_bytes(payload)
 
-        env = _sample_envelope(payload)
-        env["version"] = 2
-        with pytest.raises(SignatureVerificationError, match="version"):
+        for bad_ver in (0, 3, True, "2"):
+            env = _sample_envelope(payload, version=bad_ver)
+            with pytest.raises(SignatureVerificationError, match="version"):
+                verify_file_signature(artifact, env, _sample_bundle())
+
+    def test_rejects_missing_or_empty_key_id_in_bundle_or_envelope(self, tmp_path):
+        artifact = tmp_path / "artifact.bin"
+        payload = b"hello-ovid"
+        artifact.write_bytes(payload)
+
+        env_no_kid = _sample_envelope(payload)
+        env_no_kid["key_id"] = ""
+        with pytest.raises(SignatureVerificationError, match="key_id"):
+            verify_file_signature(artifact, env_no_kid, _sample_bundle())
+
+        bundle_no_kid = _sample_bundle()
+        del bundle_no_kid["key_id"]
+        with pytest.raises(SignatureVerificationError, match="key_id"):
+            verify_file_signature(artifact, _sample_envelope(payload), bundle_no_kid)
+
+        bundle_empty_kid = _sample_bundle(key_id="   ")
+        with pytest.raises(SignatureVerificationError, match="key_id"):
+            verify_file_signature(artifact, _sample_envelope(payload), bundle_empty_kid)
+
+    def test_v2_rejects_filename_mismatch_unless_allowed(self, tmp_path, monkeypatch):
+        artifact = tmp_path / "downloaded-temp.bin"
+        payload = b"hello-ovid"
+        artifact.write_bytes(payload)
+
+        env = _sample_envelope(payload)  # filename="artifact.bin"
+        with pytest.raises(SignatureVerificationError, match="filename mismatch"):
             verify_file_signature(artifact, env, _sample_bundle())
+
+        monkeypatch.setattr(pqc_signing, "find_openssl_bin", lambda require_mldsa87=True: "/fake/openssl")
+        monkeypatch.setattr(pqc_signing, "supports_mldsa87", lambda openssl_bin=None: True)
+
+        def _ok_run(cmd, **kwargs):
+            res = MagicMock()
+            res.returncode = 0
+            res.stdout = ""
+            res.stderr = ""
+            return res
+
+        monkeypatch.setattr(pqc_signing.subprocess, "run", _ok_run)
+        verified = verify_file_signature(
+            artifact, env, _sample_bundle(), allow_filename_mismatch=True
+        )
+        assert verified["filename"] == "artifact.bin"
+
+    def test_multikey_bundle_rotation_revoked_and_expired(self, tmp_path, monkeypatch):
+        artifact = tmp_path / "artifact.bin"
+        payload = b"hello-ovid"
+        artifact.write_bytes(payload)
+
+        monkeypatch.setattr(pqc_signing, "find_openssl_bin", lambda require_mldsa87=True: "/fake/openssl")
+        monkeypatch.setattr(pqc_signing, "supports_mldsa87", lambda openssl_bin=None: True)
+
+        def _ok_run(cmd, **kwargs):
+            res = MagicMock()
+            res.returncode = 0
+            res.stdout = ""
+            res.stderr = ""
+            return res
+
+        monkeypatch.setattr(pqc_signing.subprocess, "run", _ok_run)
+
+        multi_bundle = {
+            "version": 2,
+            "algorithm": ALGORITHM,
+            "keys": {
+                "active-key": {
+                    "mldsa87_public_key_pem": "-----BEGIN PUBLIC KEY-----\nA\n-----END PUBLIC KEY-----\n",
+                    "ed25519_public_key_pem": "-----BEGIN PUBLIC KEY-----\nA\n-----END PUBLIC KEY-----\n",
+                    "not_after": "2099-01-01T00:00:00Z",
+                },
+                "revoked-key": {
+                    "mldsa87_public_key_pem": "-----BEGIN PUBLIC KEY-----\nR\n-----END PUBLIC KEY-----\n",
+                    "ed25519_public_key_pem": "-----BEGIN PUBLIC KEY-----\nR\n-----END PUBLIC KEY-----\n",
+                    "revoked": True,
+                },
+                "expired-key": {
+                    "mldsa87_public_key_pem": "-----BEGIN PUBLIC KEY-----\nE\n-----END PUBLIC KEY-----\n",
+                    "ed25519_public_key_pem": "-----BEGIN PUBLIC KEY-----\nE\n-----END PUBLIC KEY-----\n",
+                    "not_after": "2020-01-01T00:00:00Z",
+                },
+            },
+        }
+
+        res = verify_file_signature(artifact, _sample_envelope(payload, key_id="active-key"), multi_bundle)
+        assert res["key_id"] == "active-key"
+
+        with pytest.raises(SignatureVerificationError, match="not found"):
+            verify_file_signature(artifact, _sample_envelope(payload, key_id="unknown-key"), multi_bundle)
+
+        with pytest.raises(SignatureVerificationError, match="revoked"):
+            verify_file_signature(artifact, _sample_envelope(payload, key_id="revoked-key"), multi_bundle)
+
+        with pytest.raises(SignatureVerificationError, match="expired"):
+            verify_file_signature(artifact, _sample_envelope(payload, key_id="expired-key"), multi_bundle)
 
     def test_rejects_bad_algorithm(self, tmp_path):
         artifact = tmp_path / "artifact.bin"
@@ -192,8 +287,9 @@ class TestRealOpenSslRoundtrip:
 
         assert stat.S_IMODE(mldsa_key.stat().st_mode) == 0o600
         assert stat.S_IMODE(ed_key.stat().st_mode) == 0o600
+        assert stat.S_IMODE(bundle_path.stat().st_mode) == 0o644
         bundle = json.loads(bundle_path.read_text())
-        assert bundle["version"] == 1
+        assert bundle["version"] == 2
         assert bundle["key_id"] == "ovid-release-2026"
         assert bundle["algorithm"] == ALGORITHM
 
@@ -203,11 +299,87 @@ class TestRealOpenSslRoundtrip:
         envelope = sign_file(artifact, mldsa_key, ed_key, key_id="ovid-release-2026")
         sig_path = Path(f"{artifact}.sig.json")
         assert sig_path.is_file()
+        assert stat.S_IMODE(sig_path.stat().st_mode) == 0o644
+        assert envelope["version"] == 2
         assert envelope["filename"] == artifact.name
         assert envelope["sha256"] == hashlib.sha256(artifact.read_bytes()).hexdigest()
 
         verified = verify_file_signature(artifact, sig_path, bundle_path)
         assert verified["key_id"] == "ovid-release-2026"
+
+        # Tampered metadata fields in v2 envelope rejected
+        bad_signed_at = dict(envelope)
+        bad_signed_at["signed_at"] = "2026-12-13T00:00:00Z"
+        with pytest.raises(SignatureVerificationError):
+            verify_file_signature(artifact, bad_signed_at, bundle_path)
+
+        renamed_artifact = tmp_path / "renamed.ndjson.gz"
+        renamed_artifact.write_bytes(artifact.read_bytes())
+        with pytest.raises(SignatureVerificationError, match="filename mismatch"):
+            verify_file_signature(renamed_artifact, sig_path, bundle_path)
+        # With allow_filename_mismatch=True, v2 manifest still verifies against original filename
+        assert verify_file_signature(
+            renamed_artifact, sig_path, bundle_path, allow_filename_mismatch=True
+        )["filename"] == artifact.name
+
+        bad_filename_meta = dict(envelope)
+        bad_filename_meta["filename"] = renamed_artifact.name
+        with pytest.raises(SignatureVerificationError):
+            verify_file_signature(renamed_artifact, bad_filename_meta, bundle_path)
+
+        # Multi-key rotation roundtrip with real OpenSSL
+        keys_dir_2 = tmp_path / "keys2"
+        paths_2 = generate_hybrid_keypair(keys_dir_2, key_id="ovid-release-2027")
+        bundle_1 = json.loads(bundle_path.read_text())
+        bundle_2 = json.loads(Path(paths_2["pubkey_bundle"]).read_text())
+        rotated_bundle = {
+            "version": 2,
+            "algorithm": ALGORITHM,
+            "keys": {
+                "ovid-release-2026": {
+                    "mldsa87_public_key_pem": bundle_1["mldsa87_public_key_pem"],
+                    "ed25519_public_key_pem": bundle_1["ed25519_public_key_pem"],
+                },
+                "ovid-release-2027": {
+                    "mldsa87_public_key_pem": bundle_2["mldsa87_public_key_pem"],
+                    "ed25519_public_key_pem": bundle_2["ed25519_public_key_pem"],
+                },
+            },
+        }
+        assert verify_file_signature(artifact, sig_path, rotated_bundle)["key_id"] == "ovid-release-2026"
+        env_2 = sign_file(
+            artifact,
+            paths_2["mldsa87_private_key"],
+            paths_2["ed25519_private_key"],
+            key_id="ovid-release-2027",
+            output_path=tmp_path / "v2.sig.json",
+        )
+        assert verify_file_signature(artifact, env_2, rotated_bundle)["key_id"] == "ovid-release-2027"
+
+        # v1 backward compatibility (raw artifact bytes signed directly)
+        bin_path = find_openssl_bin(require_mldsa87=True)
+        assert bin_path is not None
+        v1_mldsa_sig = tmp_path / "v1.mldsa.sig"
+        v1_ed_sig = tmp_path / "v1.ed.sig"
+        subprocess.run(
+            [bin_path, "pkeyutl", "-sign", "-inkey", str(mldsa_key), "-rawin", "-in", str(artifact), "-out", str(v1_mldsa_sig)],
+            check=True,
+        )
+        subprocess.run(
+            [bin_path, "pkeyutl", "-sign", "-inkey", str(ed_key), "-rawin", "-in", str(artifact), "-out", str(v1_ed_sig)],
+            check=True,
+        )
+        v1_env = {
+            "version": 1,
+            "algorithm": ALGORITHM,
+            "key_id": "ovid-release-2026",
+            "signed_at": "2026-12-12T00:00:00Z",
+            "filename": artifact.name,
+            "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+            "mldsa87_sig": base64.b64encode(v1_mldsa_sig.read_bytes()).decode("ascii"),
+            "ed25519_sig": base64.b64encode(v1_ed_sig.read_bytes()).decode("ascii"),
+        }
+        assert verify_file_signature(artifact, v1_env, bundle_path)["version"] == 1
 
         # Tampered payload rejected
         tampered = tmp_path / "tampered.bin"
@@ -292,3 +464,44 @@ class TestRealOpenSslRoundtrip:
         )
         assert res_bad.returncode != 0
         assert "error:" in res_bad.stderr
+
+        # CLI --allow-filename-mismatch
+        renamed = tmp_path / "renamed-release.ndjson.gz"
+        renamed.write_bytes(b"cli-test-payload")
+        res_mismatch_fail = subprocess.run(
+            [
+                sys.executable, str(_CLI_PATH), "verify", str(renamed),
+                "--sig", str(sig_path),
+                "--pubkey-bundle", str(keys_dir / "pubkey-bundle.json"),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res_mismatch_fail.returncode != 0
+        res_mismatch_ok = subprocess.run(
+            [
+                sys.executable, str(_CLI_PATH), "verify", str(renamed),
+                "--sig", str(sig_path),
+                "--pubkey-bundle", str(keys_dir / "pubkey-bundle.json"),
+                "--allow-filename-mismatch",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res_mismatch_ok.returncode == 0, res_mismatch_ok.stderr
+
+
+class TestSyncSigUrlAndTlsPolicy:
+    def test_build_sig_url_preserves_query_and_fragment(self):
+        from scripts.sync import _build_sig_url
+
+        assert (
+            _build_sig_url("https://snapshots.oviddb.org/2026/snap.ndjson.gz?token=abc#frag")
+            == "https://snapshots.oviddb.org/2026/snap.ndjson.gz.sig.json?token=abc#frag"
+        )
+        assert (
+            _build_sig_url("https://snapshots.oviddb.org/2026/snap.ndjson.gz")
+            == "https://snapshots.oviddb.org/2026/snap.ndjson.gz.sig.json"
+        )
