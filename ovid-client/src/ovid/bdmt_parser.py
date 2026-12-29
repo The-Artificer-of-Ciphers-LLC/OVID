@@ -8,10 +8,14 @@ They use the namespace urn:BDA:bdmv;discinfo with prefix di:.
 from __future__ import annotations
 
 import logging
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+_MAX_BDMT_BYTES = 1 * 1024 * 1024  # 1 MiB cap for bdmt_*.xml
+_UNSAFE_XML_DECL_RE = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 
 _BDMT_NS = {"di": "urn:BDA:bdmv;discinfo"}
 
@@ -87,8 +91,15 @@ def parse_bdmt(path: str | Path) -> dict | None:
         Dict with 'disc_title' and 'title_names' keys, or None on failure.
     """
     try:
-        tree = ET.parse(str(path))
-        root = tree.getroot()
+        with open(path, "rb") as fh:
+            raw = fh.read(_MAX_BDMT_BYTES + 1)
+        if len(raw) > _MAX_BDMT_BYTES:
+            logger.warning("bdmt XML file exceeds %d byte limit: %s", _MAX_BDMT_BYTES, path)
+            return None
+        if _UNSAFE_XML_DECL_RE.search(raw):
+            logger.warning("Rejected bdmt XML with DOCTYPE/ENTITY declaration: %s", path)
+            return None
+        root = ET.fromstring(raw)
 
         # Scoped disc-title lookup (IN-03): the disc-printed title lives at
         # di:discinfo/di:title/di:name; album/track names must not shadow it.

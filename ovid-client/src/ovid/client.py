@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+import urllib.parse
 from typing import Any
 
 import click
@@ -27,6 +28,27 @@ class OVIDClient:
         self.token = resolve_token(self.base_url, token)
         self._session = requests.Session()
 
+    def _auth_headers(self) -> dict[str, str]:
+        """Return Authorization header if token is set, enforcing HTTPS for external hosts."""
+        if not self.token:
+            return {}
+        parsed = urllib.parse.urlparse(self.base_url)
+        if parsed.scheme != "https":
+            host = (parsed.hostname or "").lower()
+            allowed_http = parsed.scheme == "http" and host in {
+                "localhost",
+                "127.0.0.1",
+                "::1",
+                "testserver",
+                "test",
+            }
+            if not allowed_http and os.environ.get("OVID_ALLOW_INSECURE_HTTP") != "1":
+                raise click.ClickException(
+                    f"Refusing to send Bearer token over insecure {parsed.scheme or 'unknown'}:// "
+                    f"to {self.base_url} (set OVID_ALLOW_INSECURE_HTTP=1 to override)"
+                )
+        return {"Authorization": f"Bearer {self.token}"}
+
     # ------------------------------------------------------------------
     # Read
     # ------------------------------------------------------------------
@@ -37,7 +59,8 @@ class OVIDClient:
         Returns parsed JSON on 200, ``None`` on 404.
         Raises ``click.ClickException`` on other HTTP errors.
         """
-        url = f"{self.base_url}/v1/disc/{fingerprint}"
+        encoded_fp = urllib.parse.quote(fingerprint, safe=":")
+        url = f"{self.base_url}/v1/disc/{encoded_fp}"
         resp = self._session.get(url)
 
         if resp.status_code == 200:
@@ -53,9 +76,7 @@ class OVIDClient:
 
     def me(self) -> dict:
         """GET /v1/auth/me with Bearer token header."""
-        headers: dict[str, str] = {}
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
+        headers = self._auth_headers()
         resp = self._session.get(f"{self.base_url}/v1/auth/me", headers=headers)
         if resp.status_code == 200:
             return resp.json()
@@ -89,9 +110,7 @@ class OVIDClient:
         Returns response JSON on 200 (verify/dispute/identify) or 201 (create).
         Raises ``click.ClickException`` on auth/conflict/server errors.
         """
-        headers: dict[str, str] = {}
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
+        headers = self._auth_headers()
 
         url = f"{self.base_url}/v1/disc"
         resp = self._post_with_retry(url, payload, headers)
@@ -106,9 +125,7 @@ class OVIDClient:
 
         Registers an untitled disc fingerprint as ``pending_identification``.
         """
-        headers: dict[str, str] = {}
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
+        headers = self._auth_headers()
 
         url = f"{self.base_url}/v1/disc/register"
         resp = self._post_with_retry(url, payload, headers)
@@ -159,9 +176,7 @@ class OVIDClient:
         Raises:
             click.ClickException: On HTTP error.
         """
-        headers: dict[str, str] = {}
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
+        headers = self._auth_headers()
         url = f"{self.base_url}/v1/set"
         payload: dict[str, str | int] = {
             "release_id": release_id,
@@ -184,10 +199,9 @@ class OVIDClient:
         disc_number: int | None = None,
     ) -> dict:
         """Update set metadata or link an existing disc via PATCH /v1/set/{set_id}."""
-        headers: dict[str, str] = {}
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
-        url = f"{self.base_url}/v1/set/{set_id}"
+        headers = self._auth_headers()
+        encoded_set_id = urllib.parse.quote(set_id, safe="")
+        url = f"{self.base_url}/v1/set/{encoded_set_id}"
         payload: dict[str, str | int] = {}
         if edition_name is not None:
             payload["edition_name"] = edition_name
@@ -210,10 +224,9 @@ class OVIDClient:
         edit_note: str | None = None,
     ) -> dict:
         """Update title/episode metadata on a disc via PATCH /v1/disc/{fingerprint}/titles."""
-        headers: dict[str, str] = {}
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
-        url = f"{self.base_url}/v1/disc/{fingerprint}/titles"
+        headers = self._auth_headers()
+        encoded_fp = urllib.parse.quote(fingerprint, safe=":")
+        url = f"{self.base_url}/v1/disc/{encoded_fp}/titles"
         payload: dict[str, Any] = {"titles": titles}
         if edit_note is not None:
             payload["edit_note"] = edit_note
@@ -234,10 +247,9 @@ class OVIDClient:
         rationale: str | None = None,
     ) -> dict[str, Any]:
         """Cast or update a community vote on a disc via POST /v1/disc/{fingerprint}/vote."""
-        headers: dict[str, str] = {}
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
-        url = f"{self.base_url}/v1/disc/{fingerprint}/vote"
+        headers = self._auth_headers()
+        encoded_fp = urllib.parse.quote(fingerprint, safe=":")
+        url = f"{self.base_url}/v1/disc/{encoded_fp}/vote"
         payload: dict[str, Any] = {"vote": vote}
         if rationale is not None:
             payload["rationale"] = rationale
@@ -249,7 +261,8 @@ class OVIDClient:
 
     def get_disc_votes(self, fingerprint: str) -> dict[str, Any]:
         """Fetch community vote tally for a disc via GET /v1/disc/{fingerprint}/votes."""
-        url = f"{self.base_url}/v1/disc/{fingerprint}/votes"
+        encoded_fp = urllib.parse.quote(fingerprint, safe=":")
+        url = f"{self.base_url}/v1/disc/{encoded_fp}/votes"
         resp = self._session.get(url)
         if resp.status_code == 200:
             return resp.json()

@@ -25,8 +25,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import stat
 import sys
 import tempfile
+import urllib.parse
 from typing import Any
 
 import requests
@@ -124,7 +126,8 @@ def _lookup_api(fingerprint: str, api_url: str) -> dict[str, Any] | None:
 
     Returns parsed JSON on 200, ``None`` on 404 or any error.
     """
-    url = f"{api_url.rstrip('/')}/v1/disc/{fingerprint}"
+    encoded_fp = urllib.parse.quote(fingerprint, safe="")
+    url = f"{api_url.rstrip('/')}/v1/disc/{encoded_fp}"
     resp = requests.get(url, timeout=_TIMEOUT_SECONDS)
 
     if resp.status_code == 200:
@@ -335,6 +338,22 @@ def lookup_ovid(
 # Auto-submit on miss
 # ------------------------------------------------------------------
 
+def _is_safe_token_url(api_url: str) -> bool:
+    """Return True if *api_url* is HTTPS, loopback, single-label Docker host, or explicitly allowed."""
+    parsed = urllib.parse.urlparse(api_url)
+    if parsed.scheme == "https":
+        return True
+    if parsed.scheme != "http":
+        return False
+    if os.environ.get("OVID_ALLOW_INSECURE_HTTP") == "1":
+        return True
+    host = (parsed.hostname or "").lower()
+    if host in {"localhost", "127.0.0.1", "::1"}:
+        return True
+    # Allow single-label Docker service hostnames (e.g. "api", "ovid", "ovid-prod-api")
+    return bool(host) and "." not in host and ":" not in host
+
+
 def _get_api_token() -> str:
     """Resolve the OVID API bearer token from env or .ovid_token file."""
     token = os.environ.get("OVID_API_TOKEN", "")
@@ -342,6 +361,13 @@ def _get_api_token() -> str:
         return token
     for path in ("/home/arm/ovid/.ovid_token",):
         try:
+            st = os.stat(path)
+            if st.st_mode & 0o077:
+                logger.warning(
+                    "OVID token file %s has overly permissive mode %04o; expected 0600",
+                    path,
+                    stat.S_IMODE(st.st_mode),
+                )
             with open(path) as f:
                 token = f.read().strip()
             if token:
@@ -402,6 +428,14 @@ def submit_to_ovid(
     }
     if fingerprint_aliases:
         payload["fingerprint_aliases"] = fingerprint_aliases
+
+    if not _is_safe_token_url(api_url):
+        logger.warning(
+            "Refusing to send Bearer token over insecure HTTP to %s "
+            "(set OVID_ALLOW_INSECURE_HTTP=1 to override)",
+            api_url,
+        )
+        return False
 
     headers = {"Authorization": f"Bearer {token}"}
     url = f"{api_url.rstrip('/')}/v1/disc/register"
@@ -526,6 +560,14 @@ def submit_full_to_ovid(
         payload = build_submit_payload(structure, metadata, identity_set=identity_set)
     except Exception as exc:  # noqa: BLE001
         logger.warning("OVID full submit failed during disc normalization: %s", exc)
+        return False
+
+    if not _is_safe_token_url(api_url):
+        logger.warning(
+            "Refusing to send Bearer token over insecure HTTP to %s "
+            "(set OVID_ALLOW_INSECURE_HTTP=1 to override)",
+            api_url,
+        )
         return False
 
     headers = {"Authorization": f"Bearer {token}"}

@@ -308,7 +308,7 @@ def _parse_pgci(data: bytes, pgci_offset: int) -> list[PGCInfo]:
                     cell_index = data[pgm_map_abs + p]
                     # Cell playback info: 24 bytes per cell, BCD time at bytes 0-3
                     cell_entry_abs = cell_pb_abs + (cell_index - 1) * 24
-                    if cell_entry_abs + 4 > len(data):
+                    if cell_index < 1 or cell_entry_abs < 0 or cell_entry_abs + 4 > len(data):
                         break
                     cell_time_bytes = data[cell_entry_abs: cell_entry_abs + 4]
                     chapter_start_times.append(float(decode_bcd_time(cell_time_bytes)))

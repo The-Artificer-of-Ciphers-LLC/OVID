@@ -10,6 +10,8 @@ from ovid.readers.base import DiscReader
 
 logger = logging.getLogger(__name__)
 
+_MAX_BD_FILE_BYTES = 16 * 1024 * 1024  # 16 MiB cap for MPLS/AACS files
+
 
 class BDFolderReader(DiscReader):
     """Read MPLS and AACS files from a Blu-ray disc folder structure.
@@ -98,7 +100,10 @@ class BDFolderReader(DiscReader):
             if entry.upper() == target:
                 full = os.path.join(self._playlist_dir, entry)
                 with open(full, "rb") as fh:
-                    return fh.read()
+                    data = fh.read(_MAX_BD_FILE_BYTES + 1)
+                if len(data) > _MAX_BD_FILE_BYTES:
+                    raise ValueError(f"MPLS file {name} exceeds {_MAX_BD_FILE_BYTES} byte limit")
+                return data
 
         raise FileNotFoundError(
             f"MPLS file not found: {name} in {self._playlist_dir}"
@@ -127,7 +132,10 @@ class BDFolderReader(DiscReader):
                 full = os.path.join(self._aacs_dir, entry)
                 try:
                     with open(full, "rb") as fh:
-                        return fh.read()
+                        data = fh.read(_MAX_BD_FILE_BYTES + 1)
+                    if len(data) > _MAX_BD_FILE_BYTES:
+                        raise ValueError(f"AACS file {name} exceeds {_MAX_BD_FILE_BYTES} byte limit")
+                    return data
                 except FileNotFoundError:
                     # Race: file existed at listdir() time but is gone now —
                     # treat identically to "not present".
