@@ -21,6 +21,7 @@ import importlib
 import importlib.util
 import logging
 import os
+import subprocess
 import sys
 from typing import Any
 
@@ -270,7 +271,7 @@ def _ensure_mounted(job: Any, retries: int = 6, retry_delay: float = 2.0) -> boo
 
     # Already mounted? Verify with findmnt (not just os.path.ismount —
     # that checks filesystem device IDs, which can be unreliable here).
-    if os.system(f"findmnt -M {mountpoint} >/dev/null 2>&1") == 0:
+    if subprocess.run(["findmnt", "-M", mountpoint], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0:
         logger.info("OVID: disc already mounted at %s", mountpoint)
         return True
 
@@ -283,8 +284,8 @@ def _ensure_mounted(job: Any, retries: int = 6, retry_delay: float = 2.0) -> boo
             return False
 
     for attempt in range(1, retries + 1):
-        mount_rc = os.system(f"mount {mountpoint} >/dev/null 2>&1")
-        findmnt_rc = os.system(f"findmnt -M {mountpoint} >/dev/null 2>&1")
+        mount_rc = subprocess.run(["mount", mountpoint], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode
+        findmnt_rc = subprocess.run(["findmnt", "-M", mountpoint], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode
 
         if findmnt_rc == 0:
             logger.info(

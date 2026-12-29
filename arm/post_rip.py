@@ -115,8 +115,9 @@ def plan_renames(
     or ``manifest["extras"]`` are skipped.
     """
     base_dir = Path(rip_dir)
-    if not base_dir.is_dir():
+    if base_dir.is_symlink() or not base_dir.is_dir():
         return []
+    resolved_base = base_dir.resolve()
 
     show_title = sanitize_filename(str(manifest.get("title") or "")) or "Unknown"
 
@@ -133,7 +134,11 @@ def plan_renames(
             extras_by_idx[int(idx)] = extra
 
     files = sorted(
-        (p for p in base_dir.iterdir() if p.is_file() and not p.name.startswith(".")),
+        (
+            p
+            for p in base_dir.iterdir()
+            if not p.is_symlink() and p.is_file() and not p.name.startswith(".")
+        ),
         key=lambda p: p.name,
     )
 
@@ -148,12 +153,24 @@ def plan_renames(
         ext = src.suffix
         if title_index in episodes_by_idx:
             ep = episodes_by_idx[title_index]
-            season = int(ep["season_number"])
+            raw_season = ep["season_number"]
+            if isinstance(raw_season, str) and (
+                ".." in raw_season or "/" in raw_season or "\\" in raw_season
+            ):
+                raise ValueError(f"Unsafe season_number: {raw_season!r}")
+            season = int(raw_season)
             ep_num = int(ep["episode_number"])
             ep_end = ep.get("episode_end_number")
-            ep_code = ep.get("episode_code") or _format_episode_code(
-                season, ep_num, ep_end
-            )
+            raw_ep_code = ep.get("episode_code")
+            if raw_ep_code is not None:
+                raw_ep_code_str = str(raw_ep_code)
+                if ".." in raw_ep_code_str or "/" in raw_ep_code_str or "\\" in raw_ep_code_str:
+                    raise ValueError(f"Unsafe episode_code: {raw_ep_code!r}")
+                ep_code = sanitize_filename(raw_ep_code_str) or _format_episode_code(
+                    season, ep_num, ep_end
+                )
+            else:
+                ep_code = _format_episode_code(season, ep_num, ep_end)
             ep_name = sanitize_filename(str(ep.get("episode_name") or ""))
             if ep_name:
                 filename = f"{show_title} - {ep_code} - {ep_name}{ext}"
@@ -161,6 +178,8 @@ def plan_renames(
                 filename = f"{show_title} - {ep_code}{ext}"
             raw_dest = base_dir / f"Season {season:02d}" / filename
             dest = _resolve_collision(raw_dest, src, reserved)
+            if not dest.resolve().is_relative_to(resolved_base):
+                raise ValueError(f"Destination escapes rip_dir: {dest}")
             reserved.add(dest)
             plan.append(
                 RenameAction(
@@ -180,6 +199,8 @@ def plan_renames(
             )
             raw_dest = base_dir / subfolder / f"{display_name}{ext}"
             dest = _resolve_collision(raw_dest, src, reserved)
+            if not dest.resolve().is_relative_to(resolved_base):
+                raise ValueError(f"Destination escapes rip_dir: {dest}")
             reserved.add(dest)
             plan.append(
                 RenameAction(
@@ -201,6 +222,10 @@ def rename_rip_dir(
     title_map: Mapping[str | Path, int] | None = None,
 ) -> RenamePlan:
     """Plan and optionally execute post-rip track renames in *rip_dir*."""
+    base_dir = Path(rip_dir)
+    if base_dir.is_symlink():
+        return []
+    resolved_base = base_dir.resolve()
     plan = plan_renames(rip_dir, manifest, title_map=title_map)
     if dry_run:
         return plan
@@ -208,6 +233,10 @@ def rename_rip_dir(
     for action in plan:
         if action.source == action.destination:
             continue
+        if action.source.is_symlink():
+            continue
+        if not action.destination.resolve().is_relative_to(resolved_base):
+            raise ValueError(f"Destination escapes rip_dir: {action.destination}")
         action.destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(action.source), str(action.destination))
     return plan

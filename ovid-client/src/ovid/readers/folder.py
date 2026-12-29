@@ -7,6 +7,8 @@ from typing import List
 
 from ovid.readers.base import DiscReader
 
+_MAX_IFO_BYTES = 16 * 1024 * 1024  # 16 MiB cap for IFO files
+
 
 class FolderReader(DiscReader):
     """Read IFO files from a VIDEO_TS folder (or its parent directory).
@@ -49,7 +51,10 @@ class FolderReader(DiscReader):
             if entry.upper() == target:
                 full = os.path.join(self._video_ts, entry)
                 with open(full, "rb") as fh:
-                    return fh.read()
+                    data = fh.read(_MAX_IFO_BYTES + 1)
+                if len(data) > _MAX_IFO_BYTES:
+                    raise ValueError(f"IFO file {name} exceeds {_MAX_IFO_BYTES} byte limit")
+                return data
         raise FileNotFoundError(f"IFO file not found: {name} in {self._video_ts}")
 
     def close(self) -> None:

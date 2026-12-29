@@ -3,6 +3,7 @@
 
 import os
 import logging
+import subprocess
 import urllib
 import re
 import datetime
@@ -90,7 +91,7 @@ def identify(job):
                          f"disctype: {job.disctype}")
             logging.debug(f"identify.job.end ---- \n\r{job.pretty_table()}")
     # No need to warn if we cant unmount
-    os.system("umount " + job.devpath)
+    subprocess.run(["umount", job.devpath], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
 def identify_bluray(job):

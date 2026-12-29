@@ -9,6 +9,21 @@ import pycdlib
 
 from ovid.readers.base import DiscReader
 
+_MAX_IFO_BYTES = 16 * 1024 * 1024  # 16 MiB cap for IFO files
+
+
+class _BoundedBytesIO(io.BytesIO):
+    """BytesIO buffer that aborts if writes exceed *max_bytes*."""
+
+    def __init__(self, max_bytes: int) -> None:
+        super().__init__()
+        self._max_bytes = max_bytes
+
+    def write(self, b: bytes | bytearray | memoryview) -> int:
+        if self.tell() + len(b) > self._max_bytes:
+            raise ValueError(f"IFO file exceeds {self._max_bytes} byte limit")
+        return super().write(b)
+
 
 class ISOReader(DiscReader):
     """Read IFO files from an ISO image.
@@ -73,7 +88,7 @@ class ISOReader(DiscReader):
         Raises:
             FileNotFoundError: if the file is not present in VIDEO_TS.
         """
-        buf = io.BytesIO()
+        buf = _BoundedBytesIO(_MAX_IFO_BYTES)
         try:
             if self._use_udf:
                 udf_path = f"/VIDEO_TS/{name.upper()}"

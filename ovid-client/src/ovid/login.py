@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import secrets
 import threading
 import webbrowser
@@ -23,6 +24,15 @@ def run_login(
 ) -> dict:
     """Run one-shot loopback OAuth login, exchange the code, and persist the token."""
     client = OVIDClient(base_url=api_url)
+    parsed_api = urlparse(client.base_url)
+    api_host = (parsed_api.hostname or "").lower()
+    if parsed_api.scheme != "https":
+        is_loopback = parsed_api.scheme == "http" and api_host in {"localhost", "127.0.0.1", "::1"}
+        if not is_loopback and os.environ.get("OVID_ALLOW_INSECURE_HTTP") != "1":
+            raise ValueError(
+                f"Refusing insecure login over {parsed_api.scheme or 'unknown'}:// to {client.base_url}; "
+                "use https:// or set OVID_ALLOW_INSECURE_HTTP=1"
+            )
     expected_state = secrets.token_urlsafe(16)
     result_box: dict[str, str] = {}
     done = threading.Event()
@@ -38,7 +48,7 @@ def run_login(
             code_vals = qs.get("code", [])
             err_vals = qs.get("error", [])
 
-            if state_vals and state_vals[0] != expected_state:
+            if not state_vals or not secrets.compare_digest(state_vals[0], expected_state):
                 self.send_response(400)
                 self.end_headers()
                 self.wfile.write(b"State mismatch. Please retry `ovid login`.")
