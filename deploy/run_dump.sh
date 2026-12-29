@@ -70,7 +70,7 @@ fi
 # monthly mode pg_dump runs host-side directly against the db container.
 echo "[$(date -u +%FT%TZ)] run_dump mode=$MODE root=$REPO_ROOT snapshots=$HOST_SNAPSHOTS_ROOT"
 docker compose "${COMPOSE_ARGS[@]}" -f docker-compose.yml -f docker-compose.prod.yml \
-  run --rm ${SIGNING_ENV_ARGS[@]+"${SIGNING_ENV_ARGS[@]}"} \
+  run --rm --user "$(id -u):$(id -g)" ${SIGNING_ENV_ARGS[@]+"${SIGNING_ENV_ARGS[@]}"} \
   api python scripts/dump_cc0.py --snapshots-root "$CONTAINER_SNAPSHOTS_ROOT" \
   2>&1 | tee -a "$LOG_DIR/${MODE}.log"
 
@@ -94,6 +94,6 @@ if [ "$MODE" = "monthly" ]; then
   (cd "$YEAR_DIR" && (sha256sum "$(basename "$DUMP_PATH")" || shasum -a 256 "$(basename "$DUMP_PATH")") > "$(basename "$DUMP_PATH").sha256")
   echo "[$(date -u +%FT%TZ)] monthly_pgdump_complete path=$DUMP_PATH" | tee -a "$LOG_DIR/${MODE}.log"
   docker compose "${COMPOSE_ARGS[@]}" -f docker-compose.yml -f docker-compose.prod.yml \
-    run --rm api python scripts/dump_cc0.py --snapshots-root "$CONTAINER_SNAPSHOTS_ROOT" --retain \
+    run --rm --user "$(id -u):$(id -g)" api python scripts/dump_cc0.py --snapshots-root "$CONTAINER_SNAPSHOTS_ROOT" --retain \
     2>&1 | tee -a "$LOG_DIR/${MODE}.log"
 fi
