@@ -279,7 +279,7 @@ class DiscTitlePatchItem(BaseModel):
 
 
 class DiscTitlesPatchRequest(BaseModel):
-    titles: list[DiscTitlePatchItem]
+    titles: list[DiscTitlePatchItem] = Field(max_length=500)
     edit_note: str | None = Field(default=None, max_length=500)
 
 
@@ -300,7 +300,7 @@ class DisputedDiscsResponse(BaseModel):
 
 class DiscSubmitRequest(BaseModel):
     fingerprint: FingerprintString
-    fingerprint_aliases: list[FingerprintString] = Field(default_factory=list)
+    fingerprint_aliases: list[FingerprintString] = Field(default_factory=list, max_length=32)
     format: str = Field(min_length=1)
     region_code: str | None = None
     upc: str | None = None
@@ -312,7 +312,7 @@ class DiscSubmitRequest(BaseModel):
     total_discs: int = Field(default=1, ge=1)
     disc_set_id: str | None = None  # Phase 2: optional link to existing set
     release: ReleaseCreate
-    titles: list[TitleCreate] = Field(default_factory=list)
+    titles: list[TitleCreate] = Field(default_factory=list, max_length=500)
 
 
 class DiscSubmitResponse(BaseModel):
@@ -330,7 +330,7 @@ class DiscRegisterRequest(BaseModel):
     must later attach release metadata via the web UI or CLI.
     """
     fingerprint: FingerprintString
-    fingerprint_aliases: list[FingerprintString] = Field(default_factory=list)
+    fingerprint_aliases: list[FingerprintString] = Field(default_factory=list, max_length=32)
     format: str = Field(min_length=1)
     disc_label: str | None = None
 

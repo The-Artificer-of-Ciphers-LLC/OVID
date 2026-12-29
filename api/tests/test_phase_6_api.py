@@ -16,12 +16,12 @@ def test_search_returns_linked_disc_summaries(client: TestClient, seeded_disc: d
 
 
 def test_patch_disc_updates_fields_and_records_edit_history_with_username(
-    client: TestClient, seeded_disc: dict, auth_header: dict, test_user
+    client: TestClient, seeded_disc: dict, trusted_auth_header: dict, trusted_user
 ) -> None:
     patch_resp = client.patch(
         "/v1/disc/dvd-ABC123-main",
         json={"edition_name": "Criterion Collection", "region_code": "A", "edit_note": "Fix edition"},
-        headers=auth_header,
+        headers=trusted_auth_header,
     )
     assert patch_resp.status_code == 200
     assert patch_resp.json()["edition_name"] == "Criterion Collection"
@@ -31,8 +31,8 @@ def test_patch_disc_updates_fields_and_records_edit_history_with_username(
     assert edits_resp.status_code == 200
     edits = edits_resp.json()["edits"]
     assert len(edits) >= 2
-    assert edits[0]["username"] == test_user.username
-    assert edits[0]["display_name"] == test_user.display_name
+    assert edits[0]["username"] == trusted_user.username
+    assert edits[0]["display_name"] == trusted_user.display_name
 
 
 def test_flag_dispute_and_resolve_with_reason_and_conflict_data(

@@ -188,7 +188,7 @@ class TestPatchDiscTitles:
         assert resp.status_code == 401
 
     def test_patch_titles_updates_omitted_unchanged_and_explicit_null_clears(
-        self, client, db_session, auth_header, second_auth_header
+        self, client, db_session, auth_header, second_auth_header, trusted_auth_header
     ):
         self._create_verified_disc(client, auth_header, second_auth_header, "bd-TV-PATCH-01")
 
@@ -214,7 +214,7 @@ class TestPatchDiscTitles:
                 ],
                 "edit_note": "Fix episode metadata",
             },
-            headers=auth_header,
+            headers=trusted_auth_header,
         )
         assert resp.status_code == 200
         data = resp.json()
@@ -254,14 +254,14 @@ class TestPatchDiscTitles:
         assert all(e.edit_note == "Fix episode metadata" for e in edits)
 
     def test_patch_titles_404_on_unknown_disc_or_title_index(
-        self, client, auth_header, second_auth_header
+        self, client, auth_header, second_auth_header, trusted_auth_header
     ):
         self._create_verified_disc(client, auth_header, second_auth_header, "bd-TV-404-01")
 
         r_disc = client.patch(
             "/v1/disc/bd-DOES-NOT-EXIST/titles",
             json={"titles": [{"title_index": 0, "episode_name": "X"}]},
-            headers=auth_header,
+            headers=trusted_auth_header,
         )
         assert r_disc.status_code == 404
         assert r_disc.json()["error"] == "not_found"
@@ -269,13 +269,13 @@ class TestPatchDiscTitles:
         r_title = client.patch(
             "/v1/disc/bd-TV-404-01/titles",
             json={"titles": [{"title_index": 99, "episode_name": "X"}]},
-            headers=auth_header,
+            headers=trusted_auth_header,
         )
         assert r_title.status_code == 404
         assert r_title.json()["error"] == "not_found"
 
     def test_patch_titles_422_on_merged_post_patch_inconsistency(
-        self, client, auth_header, second_auth_header
+        self, client, auth_header, second_auth_header, trusted_auth_header
     ):
         self._create_verified_disc(client, auth_header, second_auth_header, "bd-TV-422-01")
 
@@ -283,7 +283,7 @@ class TestPatchDiscTitles:
         r1 = client.patch(
             "/v1/disc/bd-TV-422-01/titles",
             json={"titles": [{"title_index": 0, "season_number": None}]},
-            headers=auth_header,
+            headers=trusted_auth_header,
         )
         assert r1.status_code == 422
 
@@ -291,7 +291,7 @@ class TestPatchDiscTitles:
         r2 = client.patch(
             "/v1/disc/bd-TV-422-01/titles",
             json={"titles": [{"title_index": 1, "episode_number": None}]},
-            headers=auth_header,
+            headers=trusted_auth_header,
         )
         assert r2.status_code == 422
 
@@ -299,7 +299,7 @@ class TestPatchDiscTitles:
         r3 = client.patch(
             "/v1/disc/bd-TV-422-01/titles",
             json={"titles": [{"title_index": 1, "episode_end_number": 1}]},
-            headers=auth_header,
+            headers=trusted_auth_header,
         )
         assert r3.status_code == 422
 

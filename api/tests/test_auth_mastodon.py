@@ -411,7 +411,7 @@ class TestMastodonIPPinning:
         assert kwargs["headers"]["Host"] == "pin.example.com"
         # httpcore uses sni_hostname for the TLS server name, keeping SNI
         # and certificate verification bound to the real domain.
-        assert kwargs["extensions"]["sni_hostname"] == "pin.example.com"
+        assert kwargs["extensions"]["sni_hostname"] == b"pin.example.com"
 
     @patch("httpx.AsyncClient.post")
     @patch("httpx.AsyncClient.get")
@@ -456,7 +456,7 @@ class TestMastodonIPPinning:
         token_url = mock_post.call_args[0][0]
         assert token_url == "https://93.184.216.9/oauth/token"
         assert mock_post.call_args.kwargs["headers"]["Host"] == "pin.example.com"
-        assert mock_post.call_args.kwargs["extensions"]["sni_hostname"] == "pin.example.com"
+        assert mock_post.call_args.kwargs["extensions"]["sni_hostname"] == b"pin.example.com"
 
         verify_url = mock_get.call_args[0][0]
         assert verify_url == "https://93.184.216.9/api/v1/accounts/verify_credentials"
