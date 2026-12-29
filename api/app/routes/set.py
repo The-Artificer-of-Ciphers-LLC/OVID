@@ -154,7 +154,7 @@ def get_set(
 @limiter.limit(_dynamic_limit)
 def search_sets(
     request: Request,
-    q: str | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=200),
     page: int = Query(default=1, ge=1),
     db: Session = Depends(get_db),
 ) -> Any:
@@ -195,7 +195,7 @@ def search_sets(
         token_clauses.append(DiscSet.edition_name.ilike(pat, escape="\\"))
         token_clauses.append(DiscSet.discs.any(Disc.edition_name.ilike(pat, escape="\\")))
         token_clauses.append(DiscSet.discs.any(Disc.disc_label.ilike(pat, escape="\\")))
-    candidates = base_query.filter(or_(*token_clauses)).all()
+    candidates = base_query.filter(or_(*token_clauses)).limit(500).all()
 
     if not candidates:
         candidates = base_query.limit(500).all()

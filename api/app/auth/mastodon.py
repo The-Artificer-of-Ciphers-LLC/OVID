@@ -56,13 +56,7 @@ def validate_mastodon_domain(domain: str) -> tuple[str, str]:
     resolved_ips = list(dict.fromkeys(info[4][0] for info in infos))
     for ip_str in resolved_ips:
         ip = ipaddress.ip_address(ip_str)
-        if (
-            ip.is_private
-            or ip.is_loopback
-            or ip.is_link_local
-            or ip.is_multicast
-            or ip.is_reserved
-        ):
+        if not ip.is_global:
             raise ValueError("Domain resolves to private or restricted IP")
 
     return domain, resolved_ips[0]
@@ -106,7 +100,8 @@ async def get_or_register_client(
     # hostname verification) carry the real domain.
     if pinned_ip is None:
         _, pinned_ip = validate_mastodon_domain(domain)
-    registration_url = f"https://{pinned_ip}/api/v1/apps"
+    ip_host = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
+    registration_url = f"https://{ip_host}/api/v1/apps"
     try:
         async with httpx.AsyncClient() as http_client:
             resp = await http_client.post(
@@ -118,7 +113,7 @@ async def get_or_register_client(
                     "website": website
                 },
                 headers={"Host": domain},
-                extensions={"sni_hostname": domain},
+                extensions={"sni_hostname": domain.encode("ascii")},
                 timeout=10.0
             )
     except httpx.TimeoutException:

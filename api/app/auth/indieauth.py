@@ -11,6 +11,7 @@ import logging
 import os
 import re
 import socket
+from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -20,6 +21,28 @@ logger = logging.getLogger(__name__)
 # Timeout for discovery fetch (seconds)
 _DISCOVERY_TIMEOUT = 10.0
 _MAX_REDIRECTS = 5
+_MAX_DISCOVERY_BYTES = 262144
+
+
+class _LinkRelParser(HTMLParser):
+    """Extract authorization_endpoint and token_endpoint <link> hrefs from HTML."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.endpoints: dict[str, str] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() != "link":
+            return
+        attr_map = {k.lower(): v for k, v in attrs if v is not None}
+        rel_raw = attr_map.get("rel", "")
+        href = attr_map.get("href")
+        if not rel_raw or not href:
+            return
+        rels = {token.lower() for token in rel_raw.split()}
+        for target in ("authorization_endpoint", "token_endpoint"):
+            if target in rels and target not in self.endpoints:
+                self.endpoints[target] = href
 
 
 class DiscoveryError(Exception):
@@ -77,14 +100,7 @@ def resolve_public_ip(hostname: str, *, allow_localhost: bool = False) -> str:
 
     for ip_str in resolved_ips:
         ip = ipaddress.ip_address(ip_str)
-        if (
-            ip.is_private
-            or ip.is_loopback
-            or ip.is_link_local
-            or ip.is_multicast
-            or ip.is_reserved
-            or ip.is_unspecified
-        ):
+        if not ip.is_global:
             raise DiscoveryError("URL resolves to a private or restricted IP address")
 
     return str(ipaddress.ip_address(resolved_ips[0]))
@@ -135,30 +151,45 @@ async def discover_endpoints(url: str, *, allow_localhost: bool = False) -> dict
     Raises ``DiscoveryError`` on failure.
     """
     current_url = url
-    resp: httpx.Response | None = None
+    link_header = ""
+    body = ""
     try:
         async with httpx.AsyncClient(follow_redirects=False) as client:
             for _ in range(_MAX_REDIRECTS + 1):
                 pinned_url, headers, extensions = _build_pinned_request(
                     current_url, allow_localhost=allow_localhost
                 )
-                resp = await client.get(
+                async with client.stream(
+                    "GET",
                     pinned_url,
                     headers=headers,
                     extensions=extensions,
                     timeout=_DISCOVERY_TIMEOUT,
-                )
-                if resp.status_code in (301, 302, 303, 307, 308):
-                    location = resp.headers.get("location")
-                    if not location:
-                        break
-                    current_url = urljoin(current_url, location)
-                    continue
-                break
+                ) as resp:
+                    if resp.status_code in (301, 302, 303, 307, 308):
+                        location = resp.headers.get("location")
+                        if location:
+                            current_url = urljoin(current_url, location)
+                            continue
+                    resp.raise_for_status()
+                    link_header = resp.headers.get("link", "")
+                    chunks: list[bytes] = []
+                    total_bytes = 0
+                    async for chunk in resp.aiter_bytes():
+                        remaining = _MAX_DISCOVERY_BYTES - total_bytes
+                        if remaining <= 0:
+                            break
+                        if len(chunk) > remaining:
+                            chunks.append(chunk[:remaining])
+                            total_bytes += remaining
+                            break
+                        chunks.append(chunk)
+                        total_bytes += len(chunk)
+                    encoding = resp.encoding or "utf-8"
+                    body = b"".join(chunks).decode(encoding, errors="replace")
+                    break
             else:
                 raise DiscoveryError("Too many redirects during endpoint discovery")
-            assert resp is not None
-            resp.raise_for_status()
     except httpx.TimeoutException:
         logger.warning("indieauth_discovery timeout url=%s", url)
         raise DiscoveryError("Endpoint discovery timed out")
@@ -169,7 +200,6 @@ async def discover_endpoints(url: str, *, allow_localhost: bool = False) -> dict
     endpoints: dict[str, str] = {}
 
     # Check HTTP Link headers first
-    link_header = resp.headers.get("link", "")
     for rel_name in ("authorization_endpoint", "token_endpoint"):
         # Match: <https://example.com/auth>; rel="authorization_endpoint"
         pattern = r'<([^>]+)>\s*;\s*rel="?' + re.escape(rel_name) + r'"?'
@@ -177,22 +207,13 @@ async def discover_endpoints(url: str, *, allow_localhost: bool = False) -> dict
         if m:
             endpoints[rel_name] = m.group(1)
 
-    # Parse HTML for <link rel="..."> tags (simple regex — no BS4 needed)
-    body = resp.text
+    # Parse HTML for <link rel="..."> tags using stdlib HTMLParser
+    parser = _LinkRelParser()
+    parser.feed(body)
+    parser.close()
     for rel_name in ("authorization_endpoint", "token_endpoint"):
-        if rel_name in endpoints:
-            continue  # already found in Link header
-        # Match <link rel="authorization_endpoint" href="...">
-        # Handle attributes in either order
-        patterns = [
-            rf'<link[^>]+rel=["\']?{re.escape(rel_name)}["\']?[^>]+href=["\']([^"\']+)["\']',
-            rf'<link[^>]+href=["\']([^"\']+)["\'][^>]+rel=["\']?{re.escape(rel_name)}["\']?',
-        ]
-        for pat in patterns:
-            m = re.search(pat, body, re.IGNORECASE)
-            if m:
-                endpoints[rel_name] = m.group(1)
-                break
+        if rel_name not in endpoints and rel_name in parser.endpoints:
+            endpoints[rel_name] = parser.endpoints[rel_name]
 
     if "authorization_endpoint" not in endpoints:
         raise DiscoveryError("No authorization_endpoint found")

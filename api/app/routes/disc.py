@@ -762,8 +762,8 @@ def lookup_disc_by_upc(
 async def list_disputed_discs(
     request: Request,
     db: Session = Depends(get_db),
-    limit: int = 50,
-    offset: int = 0,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
 ) -> DisputedDiscsResponse:
     """List all discs currently in 'disputed' status."""
     request_id = str(uuid.uuid4())
@@ -1332,6 +1332,31 @@ def submit_disc(
 # ---------------------------------------------------------------------------
 # GET /v1/disc/{fingerprint}/edits
 # ---------------------------------------------------------------------------
+def _check_disc_edit_permission(
+    disc: Disc, current_user: User, request_id: str
+) -> JSONResponse | None:
+    """Enforce status and role gates for disc metadata and title edits."""
+    if disc.status == "rejected" and current_user.role != "admin":
+        return _error_response(
+            request_id,
+            "invalid_state",
+            "Rejected discs cannot be edited",
+            409,
+        )
+    if disc.status == "verified" and current_user.role not in (
+        "trusted",
+        "editor",
+        "admin",
+    ):
+        return _error_response(
+            request_id,
+            "forbidden",
+            "Trusted, editor, or admin role required to edit verified discs",
+            403,
+        )
+    return None
+
+
 @router.patch("/disc/{fingerprint}")
 @limiter.shared_limit(AUTH_WRITE_LIMIT, scope="disc_write:patch")
 @limiter.limit(_dynamic_limit)
@@ -1348,6 +1373,10 @@ def patch_disc(
     if resolution is None:
         return _error_response(request_id, "not_found", f"No disc with fingerprint '{fingerprint}'", 404)
     disc = resolution.disc
+
+    perm_err = _check_disc_edit_permission(disc, current_user, request_id)
+    if perm_err is not None:
+        return perm_err
 
     new_disc_num = body.disc_number if body.disc_number is not None else disc.disc_number
     new_total = body.total_discs if body.total_discs is not None else disc.total_discs
@@ -1435,6 +1464,10 @@ def patch_disc_titles(
     if resolution is None:
         return _error_response(request_id, "not_found", f"No disc with fingerprint '{fingerprint}'", 404)
     disc = resolution.disc
+
+    perm_err = _check_disc_edit_permission(disc, current_user, request_id)
+    if perm_err is not None:
+        return perm_err
 
     titles_by_index = {t.title_index: t for t in disc.titles}
     for item in body.titles:
@@ -1527,6 +1560,8 @@ def flag_disc_dispute(
         return _error_response(request_id, "not_found", f"No disc with fingerprint '{fingerprint}'", 404)
     disc = resolution.disc
 
+    if disc.status == "rejected":
+        return _error_response(request_id, "invalid_state", "Rejected discs cannot be disputed", 409)
     if disc.status == "disputed":
         return _error_response(request_id, "invalid_state", "Disc is already disputed", 409)
 
@@ -1668,7 +1703,7 @@ PAGE_SIZE = 20
 @limiter.limit(_dynamic_limit)
 def search_releases(
     request: Request,
-    q: str | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=200),
     type: str | None = Query(default=None),
     year: int | None = Query(default=None),
     page: int = Query(default=1, ge=1),

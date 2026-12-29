@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from pydantic import BaseModel
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.auth import config
@@ -52,11 +53,18 @@ def _cookie_secure() -> bool:
     return os.environ.get("SESSION_COOKIE_SECURE", "false").strip().lower() in ("true", "1", "yes")
 
 
-def _apply_link_token(request: Request, link_token: str) -> None:
+def _apply_link_token(
+    request: Request, link_token: str, expected_provider: str | None = None
+) -> None:
     if not link_token:
         return
     try:
         data = _LINK_INTENT_SERIALIZER.loads(link_token, max_age=300)
+        if expected_provider is not None and data.get("provider") != expected_provider:
+            raise HTTPException(
+                status_code=400,
+                detail={"error": "invalid_link_token", "reason": "Link token provider mismatch"},
+            )
         uid = data.get("uid")
         if uid:
             request.session["link_to_user_id"] = str(uid)
@@ -328,18 +336,23 @@ def exchange_auth_code(
     """Exchange a single-use authorization code for an HttpOnly session cookie + JWT."""
     now = datetime.now(timezone.utc)
     auth_code = db.query(AuthCode).filter_by(code_hash=_hash_token(body.code)).first()
-    if (
-        auth_code is None
-        or auth_code.used_at is not None
-        or _ensure_utc(auth_code.expires_at) <= now
-    ):
+    if auth_code is None or _ensure_utc(auth_code.expires_at) <= now:
         raise HTTPException(
             status_code=401,
             detail={"error": "invalid_code", "reason": "Authorization code is invalid or expired"},
         )
 
-    auth_code.used_at = now
+    result = db.execute(
+        update(AuthCode)
+        .where(AuthCode.code_hash == auth_code.code_hash, AuthCode.used_at.is_(None))
+        .values(used_at=now)
+    )
     db.commit()
+    if result.rowcount != 1:
+        raise HTTPException(
+            status_code=401,
+            detail={"error": "invalid_code", "reason": "Authorization code is invalid or expired"},
+        )
 
     user = db.query(User).filter(User.id == auth_code.user_id).first()
     if user is None:
@@ -414,7 +427,7 @@ async def github_login(
     if not _GITHUB_CLIENT_ID:
         raise HTTPException(status_code=501, detail="GitHub OAuth not configured")
 
-    _apply_link_token(request, link_token)
+    _apply_link_token(request, link_token, expected_provider="github")
 
     if web_redirect_uri:
         _validate_web_redirect_uri(web_redirect_uri)
@@ -605,7 +618,7 @@ async def apple_login(
             )
         raise HTTPException(status_code=501, detail="Apple Sign-In not configured")
 
-    _apply_link_token(request, link_token)
+    _apply_link_token(request, link_token, expected_provider="apple")
 
     if web_redirect_uri:
         _validate_web_redirect_uri(web_redirect_uri)
@@ -693,10 +706,16 @@ async def apple_callback(request: Request, db: Session = Depends(get_db)):
         else None
     )
     if db_state is not None:
-        if db_state.used_at is not None or _ensure_utc(db_state.expires_at) <= now:
+        if _ensure_utc(db_state.expires_at) <= now:
             return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="State mismatch")
-        db_state.used_at = now
+        result = db.execute(
+            update(OAuthState)
+            .where(OAuthState.state_hash == db_state.state_hash, OAuthState.used_at.is_(None))
+            .values(used_at=now)
+        )
         db.commit()
+        if result.rowcount != 1:
+            return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="State mismatch")
         if db_state.web_redirect_uri and not request.session.get("web_redirect_uri"):
             request.session["web_redirect_uri"] = db_state.web_redirect_uri
         if db_state.link_to_user_id and not request.session.get("link_to_user_id"):
@@ -705,7 +724,7 @@ async def apple_callback(request: Request, db: Session = Depends(get_db)):
             request.session["pending_link_id"] = db_state.pending_link_id
     else:
         expected_state = request.session.pop("apple_state", None)
-        if not expected_state or state != expected_state:
+        if not expected_state or not state or not secrets.compare_digest(state, expected_state):
             return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="State mismatch")
 
     # Generate the JWT client_secret Apple requires
@@ -862,13 +881,13 @@ async def indieauth_callback(request: Request, db: Session = Depends(get_db)):
     if not code:
         raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "No authorization code"})
 
-    # Verify state
-    expected_state = request.session.get("indieauth_state")
-    if not expected_state or state != expected_state:
+    # Verify state (pop before token exchange to prevent replay)
+    expected_state = request.session.pop("indieauth_state", None)
+    code_verifier = request.session.pop("indieauth_code_verifier", "")
+    request.session.pop("indieauth_me", None)
+    token_endpoint = request.session.pop("indieauth_token_endpoint", "")
+    if not expected_state or not state or not secrets.compare_digest(state, expected_state):
         raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "State mismatch"})
-
-    code_verifier = request.session.get("indieauth_code_verifier", "")
-    token_endpoint = request.session.get("indieauth_token_endpoint", "")
 
     if not token_endpoint:
         raise HTTPException(status_code=401, detail={"error": "auth_failed", "reason": "No token endpoint in session"})
@@ -916,10 +935,6 @@ async def indieauth_callback(request: Request, db: Session = Depends(get_db)):
         logger.warning("auth_failed provider=indieauth reason=no_me_field")
         raise HTTPException(status_code=401, detail={"error": "provider_error", "reason": "Token response missing 'me' field"})
 
-    # Clean up session
-    for key in ("indieauth_state", "indieauth_code_verifier", "indieauth_me", "indieauth_token_endpoint"):
-        request.session.pop(key, None)
-
     return finalize_auth(
         request,
         db,
@@ -946,7 +961,7 @@ async def google_login(
     if not _GOOGLE_CLIENT_ID:
         raise HTTPException(status_code=501, detail="Google OAuth not configured")
 
-    _apply_link_token(request, link_token)
+    _apply_link_token(request, link_token, expected_provider="google")
 
     if web_redirect_uri:
         _validate_web_redirect_uri(web_redirect_uri)
@@ -1025,7 +1040,7 @@ async def mastodon_login(
     db: Session = Depends(get_db),
 ):
     """Begin Mastodon OAuth flow."""
-    _apply_link_token(request, link_token)
+    _apply_link_token(request, link_token, expected_provider="mastodon")
 
     if not domain:
         raise HTTPException(status_code=400, detail={"error": "missing_domain", "reason": "domain query param required"})
@@ -1076,11 +1091,11 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
     if not code:
         return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="No authorization code")
         
-    expected_state = request.session.get("mastodon_state")
-    domain = request.session.get("mastodon_domain")
-    pinned_ip = request.session.get("mastodon_ip")
-    
-    if not expected_state or state != expected_state:
+    expected_state = request.session.pop("mastodon_state", None)
+    domain = request.session.pop("mastodon_domain", None)
+    pinned_ip = request.session.pop("mastodon_ip", None)
+
+    if not expected_state or not state or not secrets.compare_digest(state, expected_state):
         return _callback_error_response(request, status_code=401, error_code="auth_failed", reason="State mismatch")
         
     if not domain:
@@ -1099,9 +1114,14 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
     # TLS still verifies the instance certificate against the domain.
     # Sessions created before this fix carry no pin; they keep the old
     # (re-resolving) behavior until they expire.
-    connect_host = pinned_ip or domain
-    pinned_headers = {"Host": domain} if pinned_ip else {}
-    pinned_extensions = {"sni_hostname": domain} if pinned_ip else {}
+    if pinned_ip:
+        connect_host = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
+        pinned_headers = {"Host": domain}
+        pinned_extensions = {"sni_hostname": domain.encode("ascii")}
+    else:
+        connect_host = domain
+        pinned_headers = {}
+        pinned_extensions = {}
 
     try:
         async with httpx.AsyncClient() as http_client:
@@ -1163,11 +1183,6 @@ async def mastodon_callback(request: Request, db: Session = Depends(get_db)):
         logger.warning("auth_failed provider=mastodon reason=request_error detail=%s", str(e))
         return _callback_error_response(request, status_code=502, error_code="bad_gateway", reason="Request to the Mastodon instance failed")
 
-    # Clean up session
-    request.session.pop("mastodon_state", None)
-    request.session.pop("mastodon_domain", None)
-    request.session.pop("mastodon_ip", None)
-    
     # Upsert user
     provider_id = f"{domain}:{account_id}"
     

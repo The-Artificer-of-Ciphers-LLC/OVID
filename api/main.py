@@ -10,7 +10,12 @@ from slowapi.errors import RateLimitExceeded
 
 from app.auth.config import SECRET_KEY
 from app.auth.routes import auth_router, indieauth_router
-from app.middleware import AuthHardeningMiddleware, MirrorModeMiddleware, RequestIdMiddleware
+from app.middleware import (
+    AuthHardeningMiddleware,
+    MirrorModeMiddleware,
+    RequestIdMiddleware,
+    SecurityHeadersMiddleware,
+)
 from app.rate_limit import UNAUTH_LIMIT, limiter, rate_limit_exceeded_handler
 from app.routes.disc import router as disc_router
 from app.routes.federation import router as federation_router
@@ -69,6 +74,7 @@ app.add_middleware(
     same_site="lax",  # load-bearing: the Phase-7 provider-link flow relies on the session cookie surviving a top-level cross-subdomain navigation
 )
 app.add_middleware(AuthHardeningMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestIdMiddleware)
 
 # Mirror-mode guard — when OVID_MODE=mirror, reject all write methods.

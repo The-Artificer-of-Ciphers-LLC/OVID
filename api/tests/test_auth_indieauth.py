@@ -108,14 +108,23 @@ class TestDiscoverEndpoints:
         """Parses authorization_endpoint and token_endpoint from HTML."""
         mock_resp = MagicMock()
         mock_resp.status_code = 200
-        mock_resp.text = _DISCOVERY_HTML
         mock_resp.headers = {}
+        mock_resp.encoding = "utf-8"
         mock_resp.raise_for_status = MagicMock()
+
+        async def _aiter_bytes():
+            yield _DISCOVERY_HTML.encode("utf-8")
+
+        mock_resp.aiter_bytes = _aiter_bytes
+
+        stream_cm = MagicMock()
+        stream_cm.__aenter__ = AsyncMock(return_value=mock_resp)
+        stream_cm.__aexit__ = AsyncMock(return_value=False)
 
         mock_client = MagicMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.get = AsyncMock(return_value=mock_resp)
+        mock_client.stream = MagicMock(return_value=stream_cm)
 
         with patch("app.auth.indieauth.httpx.AsyncClient", return_value=mock_client):
             endpoints = await discover_endpoints("https://example.com/")
@@ -144,10 +153,14 @@ class TestDiscoverEndpointsSSRF:
         redirect_resp.status_code = 302
         redirect_resp.headers = {"location": "http://169.254.169.254/latest/meta-data/"}
 
+        stream_cm = MagicMock()
+        stream_cm.__aenter__ = AsyncMock(return_value=redirect_resp)
+        stream_cm.__aexit__ = AsyncMock(return_value=False)
+
         mock_client = MagicMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.get = AsyncMock(return_value=redirect_resp)
+        mock_client.stream = MagicMock(return_value=stream_cm)
 
         with patch(
             "app.auth.indieauth.socket.getaddrinfo",
@@ -260,10 +273,14 @@ class TestDiscoverEndpointsSSRF:
         redirect_resp.status_code = 302
         redirect_resp.headers = {"location": "http://169.254.169.254/latest/meta-data/"}
 
+        stream_cm = MagicMock()
+        stream_cm.__aenter__ = AsyncMock(return_value=redirect_resp)
+        stream_cm.__aexit__ = AsyncMock(return_value=False)
+
         mock_client = MagicMock()
         mock_client.__aenter__ = AsyncMock(return_value=mock_client)
         mock_client.__aexit__ = AsyncMock(return_value=False)
-        mock_client.get = AsyncMock(return_value=redirect_resp)
+        mock_client.stream = MagicMock(return_value=stream_cm)
 
         with patch(
             "app.auth.indieauth.socket.getaddrinfo",
